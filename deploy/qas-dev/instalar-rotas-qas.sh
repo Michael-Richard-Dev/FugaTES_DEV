@@ -215,13 +215,27 @@ conferir)
 aplicar)
   A="$(alvo)" || { CONCLUIDO=1; exit 1; }
 
-  for r in "${ROTAS_QAS[@]}"; do
+  # ACRESCENTA SO O QUE FALTA, em vez de recusar porque alguma ja existe.
+  #
+  # Ate 07/11/2026 qualquer rota ja presente abortava o aplicar, e a saida mandava "reverter e
+  # aplicar de novo". Isso era PERIGOSO e quase custou caro: o reverter devolve o arquivo ao
+  # backup de 06/11, ou seja, leva embora tudo o que entrou depois - inclusive as liberacoes de
+  # IP do SAP (10.200.2.19) feitas pelo liberar-ip-qas.sh naquela noite. O operador interrompeu a
+  # tempo. Acrescentar uma quinta rota nao pode exigir desfazer as quatro.
+  FALTANDO=()
+  for par in "${PARES[@]}"; do
+    r="${par%%:*}"
     if grep -qE "location[[:space:]]*=[[:space:]]*${r}[[:space:]]*\{" "$A"; then
-      echo "A rota $r ja existe em $A. Nada foi alterado."
-      echo "Para refazer: sudo $0 reverter, e depois aplicar."
-      CONCLUIDO=1; exit 1
+      echo "== ja existe, nao sera tocada: $r"
+    else
+      FALTANDO+=("$par")
     fi
   done
+  if [ "${#FALTANDO[@]}" = 0 ]; then
+    echo "Todas as ${#PARES[@]} rotas do QAS ja estao no ar. Nada a fazer."
+    CONCLUIDO=1; exit 0
+  fi
+  echo "== ${#FALTANDO[@]} rota(s) a acrescentar"
 
   ORIGENS="$(origens_de "$CANONICA_VENDA" "$A")"
   [ -n "$ORIGENS" ] || {
@@ -234,13 +248,13 @@ aplicar)
   # A COPIA PRESERVOU TUDO? Se um sed falhar calado, o bloco do QAS sai com menos controle do que
   # o do DEV - e um allow a menos nao da erro, so deixa entrar menos; um limit_except a menos
   # deixa entrar MAIS. Conferir antes de escrever no arquivo que esta em producao.
-  for par in "${PARES[@]}"; do
+  for par in "${FALTANDO[@]}"; do
     if ! conferir_copia "${par%%:*}" "${par##*:}" "$A"; then
       echo "A copia do bloco ${par##*:} perdeu diretiva. Nada foi alterado."
       CONCLUIDO=1; exit 1
     fi
   done
-  echo "== os ${#PARES[@]} blocos do QAS tem as mesmas diretivas de controle que os do DEV"
+  echo "== os ${#FALTANDO[@]} bloco(s) a acrescentar tem as mesmas diretivas de controle que os do DEV"
 
   # O fim do bloco /venda do DEV: e depois dele que as rotas novas entram. Ficar ao lado da rota
   # irma e proposital - quem for ler isto em janeiro acha as quatro juntas.
@@ -282,7 +296,7 @@ aplicar)
   NOVO="$(mktemp)"
   {
     sed -n "1,${FIM}p" "$A"
-    for par in "${PARES[@]}"; do montar_rota "${par%%:*}" "${par##*:}" "$A"; done
+    for par in "${FALTANDO[@]}"; do montar_rota "${par%%:*}" "${par##*:}" "$A"; done
     sed -n "$((FIM+1)),\$p" "$A"
   } > "$NOVO"
   cat "$NOVO" > "$A"
@@ -354,6 +368,19 @@ reverter)
   [ -n "$ULTIMA" ] || { echo "Nao achei copia .antes-qas-* em $GUARDA."; CONCLUIDO=1; exit 1; }
   echo "Isto devolve $A ao estado de:"
   echo "   $ULTIMA"
+  echo
+  echo "ATENCAO: isto NAO desfaz apenas as rotas. Devolve o ARQUIVO INTEIRO aquele instante,"
+  echo "entao some tudo o que entrou nele depois - em especial as liberacoes de IP feitas pelo"
+  echo "liberar-ip-qas.sh. Em 07/11/2026 isto teria levado embora o 10.200.2.19, do servidor de"
+  echo "aplicacao do SAP, e os contratos parariam de chegar."
+  echo
+  echo "O que mudou desde aquela copia, nas linhas de allow:"
+  diff <(grep -nE '^[[:space:]]*allow ' "$ULTIMA" | sed -E 's/^[0-9]+://') \
+       <(grep -nE '^[[:space:]]*allow ' "$A" | sed -E 's/^[0-9]+://') \
+    | grep -E '^[<>]' | sed 's/^/   /' || echo "   (nenhuma diferenca)"
+  echo
+  echo "Para ACRESCENTAR uma rota nova nao e preciso reverter: o aplicar acrescenta so o que falta."
+  echo
   printf 'Para confirmar, escreva exatamente: REVERTER ROTAS\n> '
   read -r r
   [ "$r" = "REVERTER ROTAS" ] || { echo "Nada foi alterado."; CONCLUIDO=1; exit 1; }
