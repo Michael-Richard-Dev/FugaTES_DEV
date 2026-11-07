@@ -59,6 +59,18 @@ case "$ESCOPO" in
 esac
 CENTROS_OK='3011 3008'   # CentrosAcm.Permitidos; o codigo recusa qualquer outro
 
+# O PIPELINE AcmR57:Normal, que e onde vivem os atestados.
+#
+# AcmR57:Enabled=true e OBRIGATORIO quando a conexao usa o papel ACM
+# (R165R_ACM_ROLE_REQUIRES_R57_ENABLED, HostIntegracaoComposition.cs:64). Mas AcmR57:Normal:Enabled
+# e separado: com false, MvpOrchestrationComposition nao le AcmR57NormalOptions e os 28 campos
+# AcmR57__Normal__* nao existem para o motor.
+#
+# Padrao 0 porque o QAS120 nao tem os atestados dele: assinatura Guardian, autorizacao, rota de
+# callback e evidencias foram concedidas ao DEV. Com R57=1 as chaves voltam, como marcador.
+R57="${R57:-0}"
+case "$R57" in 0|1) ;; *) echo "R57 aceita 0 ou 1."; exit 1 ;; esac
+
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
 CONCLUIDO=0
@@ -106,6 +118,7 @@ argv_de() {
 # As chaves que dizem QUAL E O AMBIENTE. Herdar seria dizer DEV.
 proprias() {
   printf '%s\n' ConnectionStrings__FugaTES Sap__BaseUrl Sap__SapClient MOTOR_MODO_AUTOMATICO \
+    AcmR57__Normal__Enabled \
     MotorIntegracao__AcmPilotNumeroContrato MotorIntegracao__AcmPilotCentro \
     MotorIntegracao__AcmPilotItem \
     MotorIntegracao__AcmAutomatico__Enabled MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc \
@@ -191,6 +204,11 @@ conferir)
     else echo "   linha do $PAPEL_ACM no passfile ... FALTA"; fi
   fi
   echo "   ESCOPO ............................ $ESCOPO"
+  if [ "$R57" = 1 ]; then
+    echo "   R57 ............................... 1  (pipeline AcmR57:Normal LIGADO - exige os atestados do QAS120)"
+  else
+    echo "   R57 ............................... 0  (AcmR57:Normal desligado; as 28 chaves dele nao sao lidas)"
+  fi
   echo
   echo "o recorte do DEV, para comparar - o codigo aceita UM so:"
   for k in MotorIntegracao__AcmAutomatico__Enabled MotorIntegracao__AcmInboundWindow__Enabled MotorIntegracao__AcmPilotNumeroContrato; do
@@ -208,7 +226,7 @@ preparar)
   if [ -f "$ENV_ACM" ]; then
     echo "== $ENV_ACM ja existe, preservado (apague-o para eu remontar)"
   else
-    herdadas=0; vazias=""; atestados=0; lista_at=""; lista_rev=""
+    herdadas=0; vazias=""; atestados=0; lista_at=""; lista_rev=""; naousadas=0
     umask 027
     {
       echo "# Ambiente do motor ACM do QAS120. Montado a partir das CHAVES do $DEV_ACM, com os"
@@ -219,6 +237,22 @@ preparar)
     while read -r k; do
       [ -n "$k" ] || continue
       if proprias | grep -qx "$k"; then continue; fi
+      # O BLOCO AcmR57:Normal SO E LIDO SE Normal:Enabled FOR true.
+      #
+      # MvpOrchestrationComposition.cs:57 entra em AcmR57NormalOptions apenas nesse caso; com
+      # false o codigo vai para AcmR57RuntimeDisabled e nao toca em nenhum destes campos.
+      #
+      # Em 07/11/2026 eu herdei Normal__Enabled=true do DEV, e isso obrigava o operador a
+      # preencher 28 atestados que o QAS120 ainda nao tem - inventar valor ali seria fabricar o
+      # atestado, e deixar em branco faria o motor recusar a partida. Com R57=0 as chaves nem
+      # entram no arquivo: ausente e o que "nao usado" significa.
+      case "$k" in
+        AcmR57__Normal__*)
+          if [ "$R57" != 1 ]; then
+            naousadas=$((naousadas+1)); continue
+          fi
+          ;;
+      esac
       if atestado "$k"; then
         printf '%s=%s\n' "$k" "$MARCADOR" >> "$ENV_ACM"
         atestados=$((atestados+1)); lista_at="$lista_at $k"
@@ -234,6 +268,14 @@ preparar)
     {
       echo ""
       echo "# ---- as do QAS120, trocadas de proposito ----"
+      if [ "$R57" = 1 ]; then
+        echo "AcmR57__Normal__Enabled=true"
+      else
+        echo "# Normal desligado: sem ele os 28 campos AcmR57__Normal__* nao sao lidos"
+        echo "# (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o QAS120 tiver os"
+        echo "# atestados dele - assinatura Guardian, autorizacao, rota de callback, evidencias."
+        echo "AcmR57__Normal__Enabled=false"
+      fi
       echo "ConnectionStrings__FugaTES=Host=127.0.0.1;Port=5433;Database=$BANCO_QAS;Username=$PAPEL_ACM;Search Path=fugates;Passfile=$PASSFILE;Enlist=false;Include Error Detail=false;Timeout=5;Command Timeout=15;Application Name=FugaTES.ACM.QAS120"
       echo "Sap__BaseUrl=$SAP_QAS_URL"
       echo "Sap__SapClient=$SAP_QAS_CLI"
@@ -266,7 +308,12 @@ preparar)
     } >> "$ENV_ACM"
     chmod 0640 "$ENV_ACM"; chown root:"$U" "$ENV_ACM" 2>/dev/null || true
     echo "== $ENV_ACM criado: $herdadas chaves herdadas do DEV, 3 trocadas do ambiente,"
-    echo "   $atestados de atestado ou credencial NAO copiadas, e o contrato do escopo"
+    echo "   $atestados de atestado ou credencial NAO copiadas, e o recorte"
+    if [ "$naousadas" != 0 ]; then
+      echo "   $naousadas chaves AcmR57__Normal__* NAO entraram: com AcmR57__Normal__Enabled=false o"
+      echo "   motor nao as le (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o QAS120"
+      echo "   tiver os atestados dele."
+    fi
     [ -n "$vazias" ] && echo "   chaves que o DEV declara VAZIAS, nao copiadas:$vazias"
     if [ -n "$lista_at" ]; then
       echo
@@ -398,7 +445,8 @@ aplicar)
            echo "Nada foi alterado."; CONCLUIDO=1; exit 1 ;;
       esac
     fi
-    echo "== recorte automatico: autorizacao propria, centros permitidos ($centros), corte em UTC"
+    # $centros tem uma linha por centro; sem achatar, a mensagem trunca no primeiro.
+    echo "== recorte automatico: autorizacao propria, centros permitidos ($(printf '%s' "$centros" | tr '\n' ' ')), corte em UTC"
   else
     pc="$(grep -E '^MotorIntegracao__AcmPilotCentro=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
     pn="$(grep -E '^MotorIntegracao__AcmPilotNumeroContrato=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
@@ -528,6 +576,7 @@ reverter)
 *)
   echo "Uso: sudo $0 {conferir|preparar|aplicar|reverter}"
   echo "     ESCOPO=automatico (padrao, o mesmo do DEV) ou ESCOPO=piloto."
+  echo "     R57=1 liga o pipeline AcmR57:Normal, que exige os atestados do QAS120."
   CONCLUIDO=1; exit 1
   ;;
 esac
