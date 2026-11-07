@@ -38,6 +38,18 @@ PARES=(
   "/venda-qas120:$CANONICA_VENDA"
   "/recebimento-qas120:$CANONICA_RECEB"
   "/contratos-sap-qas120:$CANONICA_SAP"
+  # ROTA HERDADA, e ela existe por causa de contratos JA CRIADOS.
+  #
+  # Ate 07/11/2026 a constante AcmR104Bindings.InternalHmlUrlQas dizia
+  # "/api/guardian/set26/callback/recebimento-qas" - caminho que este nginx nunca expos. Os
+  # contratos criados naquele intervalo (o 0000000003 entre eles) foram gravados NO GUARDIAN com
+  # essa url dentro, e isso nao se corrige daqui: o Guardian guarda a url do pre-cadastro e a
+  # chama depois. Sem esta rota, a pesagem deles bate em 404 para sempre.
+  #
+  # A constante ja foi corrigida para /recebimento-qas120, entao contrato NOVO nao usa este
+  # caminho. Esta linha atende so os antigos, e pode sair quando nenhum deles tiver pesagem
+  # pendente. Correspondencia EXATA, como todas: ela nao encosta no /recebimento do DEV110.
+  "/api/guardian/set26/callback/recebimento-qas:$CANONICA_RECEB"
 )
 
 # As rotas do DEV, que NAO podem mudar de resposta.
