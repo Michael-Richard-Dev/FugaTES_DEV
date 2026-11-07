@@ -30,6 +30,20 @@ PASSFILE="$ENV_QAS/pg.pass"
 
 DEV_ACM="${DEV_ACM:-fugates-acm-motor-dev}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
+
+# RELEASE PROPRIO DO QAS, quando o do DEV nao serve.
+#
+# Ate 07/11/2026 a unidade do QAS apontava para o release do DEV, sem copia - mais simples e sem
+# duplicar binario. Mas o release do DEV em uso (R173_CORTE_20261105) e de 05/11, e o suporte ao
+# QAS120 no codigo entrou em 06/11: a tabela AmbientesBanco com fugates_qas_acm_app e o
+# AcmEnvironmentBinding que deriva o ambiente do par SAP. Para aquele binario o unico ambiente e o
+# DEV110, entao a cadeia do QAS era recusada com R165R_ACM_CONNECTION_METADATA_REQUIRED - erro de
+# metadado, que nao diz que a causa e a VERSAO. Conferido pelos literais dentro do .dll.
+#
+# Com REL_QAS a unidade do QAS passa a ter release proprio e o DEV110 continua no dele. E
+# deliberadamente um caminho que VOCE informa: apontar para um diretorio errado faria o QAS rodar
+# um binario qualquer, e adivinhar isso nao e tarefa de script.
+REL_QAS="${REL_QAS:-}"
 QAS_MT="${QAS_MT:-fugates-sd-protocolo-qas}"
 
 SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
@@ -554,10 +568,30 @@ aplicar)
 
   # O release: o do DEV, lido sem copia. Nao adivinhar o caminho - os tres drop-ins do DEV
   # resetam WorkingDirectory e ExecStart, e so o efetivo vale.
-  REL="$(dir_de "$DEV_ACM")"
-  { [ -n "$REL" ] && [ -d "$REL" ]; } || { echo "Nao achei o WorkingDirectory efetivo do $DEV_ACM. Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  ARGV="$(argv_de "$DEV_ACM")"
-  [ -n "$ARGV" ] || { echo "Nao achei o ExecStart efetivo do $DEV_ACM. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  if [ -n "$REL_QAS" ]; then
+    # RELEASE PROPRIO. O do DEV nao e tocado nem lido aqui.
+    REL="$REL_QAS"
+    [ -d "$REL" ] || { echo "REL_QAS=$REL nao existe. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+    DLL="$REL/FugaTES.HostIntegracao.dll"
+    [ -f "$DLL" ] || { echo "Nao achei $DLL. O pacote foi extraido ai? Nada foi alterado."; CONCLUIDO=1; exit 1; }
+    # O binario TEM de conhecer o QAS120, senao a unidade sobe e morre com
+    # R165R_ACM_CONNECTION_METADATA_REQUIRED - que fala de metadado e nao de versao. Literal do
+    # .NET e UTF-16 no assembly, por isso o tr antes do grep.
+    ALVO="$REL/FugaTES.Aplicacao.dll"
+    [ -f "$ALVO" ] || { echo "Nao achei $ALVO. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+    if [ "$(tr -d '\0' < "$ALVO" | grep -c "$PAPEL_ACM" || true)" = 0 ]; then
+      echo "O release em $REL NAO conhece o $PAPEL_ACM - e anterior ao suporte ao QAS120."
+      echo "Subir assim daria R165R_ACM_CONNECTION_METADATA_REQUIRED. Nada foi alterado."
+      CONCLUIDO=1; exit 1
+    fi
+    echo "== release proprio do QAS: $REL (conhece o $PAPEL_ACM)"
+    ARGV="/usr/bin/dotnet $DLL"
+  else
+    REL="$(dir_de "$DEV_ACM")"
+    { [ -n "$REL" ] && [ -d "$REL" ]; } || { echo "Nao achei o WorkingDirectory efetivo do $DEV_ACM. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+    ARGV="$(argv_de "$DEV_ACM")"
+    [ -n "$ARGV" ] || { echo "Nao achei o ExecStart efetivo do $DEV_ACM. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  fi
   primeiro="$(printf '%s' "$ARGV" | awk '{print $1}')"
   [ -x "$primeiro" ] || { echo "O executavel do ExecStart ($primeiro) nao e executavel. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   echo "== release do DEV lido sem copia: $REL"
