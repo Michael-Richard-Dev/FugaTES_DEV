@@ -31,8 +31,38 @@ public sealed class RegistroPesagemToledoPostgreSql(DbDataSource source, ToledoS
         select v.integracao_id,v.versao,v.fingerprint_sha256,i.fingerprint_sha256,v.payload_contrato::text,i.correlation_id
         from fugates.contrato_sap_toledo_versao v join fugates.integracao i on i.id=v.integracao_id
         where v.numero_contrato=@contrato and v.payload_contrato->>'NumeroContrato'=@contrato
-          and v.payload_contrato->>'Centro'=@centro and v.payload_contrato->>'Material'=@material
-          and v.payload_contrato->>'IdParceiro'=@parceiro
+          and v.payload_contrato->>'Centro'=@centro
+          -- OS DOIS LADOS SAO NORMALIZADOS, e sem isto a correlacao NUNCA acontece.
+          --
+          -- A pesagem volta do Guardian com o CODIGO DELE (material "7000001", parceiro
+          -- "20000091"); o contrato foi gravado com o IDENTIFICADOR DO SAP
+          -- ("000000000007000001", "0020000091"). Comparados como texto cru nunca casam.
+          --
+          -- Medido em 07/11/2026, nao suposto: os 55 itens do DEV110 e o unico do QAS120 estavam
+          -- TODOS em H4_NOT_FOUND. Nenhuma pesagem foi correlacionada em ambiente nenhum, em
+          -- nenhum dia - o defeito e antigo e so apareceu quando o fluxo chegou ate aqui.
+          --
+          -- E a MESMA familia do defeito que deixou a guarda de duplicidade do ACM sem efeito,
+          -- quando "1160" nunca casava com "0000001160".
+          --
+          -- O QUE ISTO ASSUME, e esta escrito para quem for mexer depois: que o codigo do
+          -- Guardian e o identificador do SAP sem os zeros a esquerda. Hoje e verdade em todas as
+          -- entradas de ApprovedMaterialMappings e ApprovedPartnerMappings, mas o DESENHO daquelas
+          -- tabelas nao promete isso - elas existem porque o codigo do Guardian pode ser qualquer
+          -- coisa. Correlacionar pela mapeacao declarada seria o certo; nao cabe aqui, porque esta
+          -- consulta vive na persistencia e nao conhece as opcoes do motor. Se um dia aparecer um
+          -- codigo que nao siga a regra, e AQUI que ele falha, e falha fechado.
+          --
+          -- Vazio depois de tirar os zeros nao e identificador: sem a guarda, um "0000" de um lado
+          -- casaria com "0" do outro.
+          --
+          -- O NUMERO DO CONTRATO FICA NA COMPARACAO EXATA, e isso e decisao, nao esquecimento:
+          -- na pesagem observada ele voltou do Guardian ja na forma do SAP ("0000000005"), e a
+          -- igualdade exata usa o indice. Se um dia voltar sem os zeros, o estado sera
+          -- H4_NOT_FOUND - visivel, e nao um casamento errado.
+          and ltrim(v.payload_contrato->>'Material','0')=ltrim(@material,'0')
+          and ltrim(v.payload_contrato->>'IdParceiro','0')=ltrim(@parceiro,'0')
+          and ltrim(@material,'0')<>'' and ltrim(@parceiro,'0')<>''
           and i.origem='SAP' and i.destino='TOLEDO' and i.operacao='SAP_CONTRATO_TOLEDO'
           and i.chave_negocio=v.numero_contrato
         order by v.versao limit 2;
