@@ -50,6 +50,21 @@ PARES=(
   # caminho. Esta linha atende so os antigos, e pode sair quando nenhum deles tiver pesagem
   # pendente. Correspondencia EXATA, como todas: ela nao encosta no /recebimento do DEV110.
   "/api/guardian/set26/callback/recebimento-qas:$CANONICA_RECEB"
+  # A ROTA QUE O GUARDIAN REALMENTE CHAMA, e ela nasce de como ELE monta a chamada.
+  #
+  # O cadastro da integracao tem dois campos: "URL" e "WebMetodo / API". O Guardian CONCATENA os
+  # dois. No DEV110 isso casa por acaso feliz - base ".../set26/callback/" + metodo "recebimento"
+  # da o caminho canonico, que existe. No QAS o metodo e "recebimento-qas120", e a concatenacao
+  # da ".../set26/callback/recebimento-qas120", que nao existia: as rotas do QAS foram postas na
+  # RAIZ (/recebimento-qas120).
+  #
+  # Quem estava fora do padrao era o nosso nginx, nao o cadastro do operador. Em 07/11/2026 a
+  # pesagem do ticket 0030406 levou 404 por isso, e o diagnostico so fechou quando ele mostrou a
+  # tela: a concatenacao nao aparece em lugar nenhum dos nossos logs.
+  #
+  # As duas formas passam a existir. A da raiz continua valendo para quem a use.
+  "/api/guardian/set26/callback/recebimento-qas120:$CANONICA_RECEB"
+  "/api/guardian/set26/callback/venda-qas120:$CANONICA_VENDA"
 )
 
 # As rotas do DEV, que NAO podem mudar de resposta.
