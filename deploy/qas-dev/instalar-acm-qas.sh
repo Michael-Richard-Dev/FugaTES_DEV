@@ -36,12 +36,28 @@ SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
 SAP_QAS_CLI='120'
 BANCO_QAS='fugates_qas'
 PAPEL_ACM='fugates_qas_acm_app'
-MARCADOR='PREENCHA_O_CONTRATO_DO_QAS120'
+MARCADOR='PREENCHA_COM_O_VALOR_DO_QAS120'
 
-# MOTOR_MODO_AUTOMATICO=1 satisfaz a trava SEM contrato nenhum: o motor passa a despachar tudo.
-# Herdar isso do DEV seria ligar o despacho irrestrito no QAS por omissao.
-AUTOMATICO="${AUTOMATICO:-0}"
-case "$AUTOMATICO" in 0|1) ;; *) echo "AUTOMATICO aceita 0 ou 1."; exit 1 ;; esac
+# O RECORTE E O QUE DECIDE O QUE PODE SER DESPACHADO, E O CODIGO ACEITA UM SO.
+#
+# MotorIntegracaoOptions.EhValida() exige recortes <= 1 entre janela, piloto e automatico:
+# combinar dois tornaria indeterminado qual regra decide, e o motor recusa a partida.
+#
+# E o estado PERIGOSO e nao ter recorte nenhum. Com !UsaEscopoAcm o MotorIntegracaoServico
+# recupera leases expiradas e ingere TODOS os candidatos detectados - varre a fila inteira
+# (MotorIntegracaoServico.cs:63). O ExecStartPre do DEV existe por isso.
+#
+# MOTOR_MODO_AUTOMATICO nao e lido por nenhum .cs: e so a variavel que aquele ExecStartPre
+# procura. Em 07/11/2026 eu disse ao operador que ela ligava "despacho irrestrito"; e o
+# contrario - irrestrito e a ausencia de recorte.
+#
+# O DEV usa o recorte AUTOMATICO: o conferir mostra que ele nao define AcmPilotNumeroContrato.
+ESCOPO="${ESCOPO:-automatico}"
+case "$ESCOPO" in
+  automatico|piloto) ;;
+  *) echo "ESCOPO aceita automatico ou piloto."; exit 1 ;;
+esac
+CENTROS_OK='3011 3008'   # CentrosAcm.Permitidos; o codigo recusa qualquer outro
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
@@ -89,8 +105,11 @@ argv_de() {
 # As chaves que NAO se herdam: elas dizem qual e o ambiente, e herdar seria dizer DEV.
 # As chaves que dizem QUAL E O AMBIENTE. Herdar seria dizer DEV.
 proprias() {
-  printf '%s\n' ConnectionStrings__FugaTES Sap__BaseUrl Sap__SapClient \
-    MotorIntegracao__AcmPilotNumeroContrato MOTOR_MODO_AUTOMATICO
+  printf '%s\n' ConnectionStrings__FugaTES Sap__BaseUrl Sap__SapClient MOTOR_MODO_AUTOMATICO \
+    MotorIntegracao__AcmPilotNumeroContrato MotorIntegracao__AcmPilotCentro \
+    MotorIntegracao__AcmPilotItem \
+    MotorIntegracao__AcmAutomatico__Enabled MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc \
+    MotorIntegracao__AcmInboundWindow__Enabled
 }
 
 # AS CHAVES QUE SAO ATESTADO OU CREDENCIAL, E QUE NAO SE COPIAM.
@@ -171,11 +190,13 @@ conferir)
     if grep -q ":${PAPEL_ACM}:" "$PASSFILE"; then echo "   linha do $PAPEL_ACM no passfile ... presente"
     else echo "   linha do $PAPEL_ACM no passfile ... FALTA"; fi
   fi
-  if [ "$AUTOMATICO" = 1 ]; then
-    echo "   AUTOMATICO ........................ 1  (despacho IRRESTRITO, sem escopo de contrato)"
-  else
-    echo "   AUTOMATICO ........................ 0  (desligado, o padrao)"
-  fi
+  echo "   ESCOPO ............................ $ESCOPO"
+  echo
+  echo "o recorte do DEV, para comparar - o codigo aceita UM so:"
+  for k in MotorIntegracao__AcmAutomatico__Enabled MotorIntegracao__AcmInboundWindow__Enabled MotorIntegracao__AcmPilotNumeroContrato; do
+    if [ -n "$(valor_efetivo "$DEV_ACM" "$k")" ]; then echo "   $k ... definido"; else echo "   $k ... nao definido"; fi
+  done
+  echo "   (sem recorte nenhum o motor varre a fila inteira - MotorIntegracaoServico.cs:63)"
   CONCLUIDO=1
   ;;
 
@@ -217,15 +238,32 @@ preparar)
       echo "Sap__BaseUrl=$SAP_QAS_URL"
       echo "Sap__SapClient=$SAP_QAS_CLI"
       echo ""
-      echo "# ---- A TRAVA DE DESPACHO: ela e sua ----"
-      echo "# Sem contrato aqui, o motor despacharia QUALQUER integracao pendente ao CloudPrix."
-      echo "# NAO repita o numero do DEV: o QAS despacharia com o escopo do outro ambiente, e isso"
-      echo "# nao aparece no journal - a integracao SAI. O aplicar recusa se for igual ao do DEV."
-      echo "MotorIntegracao__AcmPilotNumeroContrato=$MARCADOR"
     } >> "$ENV_ACM"
-    if [ "$AUTOMATICO" = 1 ]; then
-      echo "MOTOR_MODO_AUTOMATICO=1" >> "$ENV_ACM"
-    fi
+    {
+      echo ""
+      echo "# ---- O RECORTE: ele decide o que pode ser despachado, e o codigo aceita UM so ----"
+      echo "# MotorIntegracaoOptions.EhValida() recusa dois recortes ativos. Sem recorte nenhum o"
+      echo "# motor recupera leases e ingere TODOS os candidatos - varre a fila inteira."
+      if [ "$ESCOPO" = automatico ]; then
+        echo "#"
+        echo "# Recorte AUTOMATICO, o mesmo do DEV. AcmAutomaticoOptions.EhValida() exige:"
+        echo "#   - AuthorizationReference nao vazia, e o codigo RECUSA PENDENTE, NOT_APPROVED e"
+        echo "#     NAO VALIDADO: nao da para satisfazer com texto de espera;"
+        echo "#   - ao menos um centro, e so $CENTROS_OK sao permitidos (CentrosAcm.Permitidos);"
+        echo "#   - RecebidoDesdeUtc, se usada, em UTC - terminando em Z."
+        echo "MotorIntegracao__AcmAutomatico__Enabled=true"
+        echo "MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc=$MARCADOR"
+        echo "MotorIntegracao__AcmInboundWindow__Enabled=false"
+      else
+        echo "#"
+        echo "# Recorte PILOTO. UsaPilotoAcm so vale com NumeroContrato E Centro: o numero sozinho"
+        echo "# deixa EhValida() falso e o motor recusa a partida."
+        echo "MotorIntegracao__AcmPilotNumeroContrato=$MARCADOR"
+        echo "MotorIntegracao__AcmPilotCentro=$MARCADOR"
+        echo "MotorIntegracao__AcmAutomatico__Enabled=false"
+        echo "MotorIntegracao__AcmInboundWindow__Enabled=false"
+      fi
+    } >> "$ENV_ACM"
     chmod 0640 "$ENV_ACM"; chown root:"$U" "$ENV_ACM" 2>/dev/null || true
     echo "== $ENV_ACM criado: $herdadas chaves herdadas do DEV, 3 trocadas do ambiente,"
     echo "   $atestados de atestado ou credencial NAO copiadas, e o contrato do escopo"
@@ -253,8 +291,13 @@ preparar)
   echo
   pend="$(grep -cE "^[A-Za-z_][A-Za-z0-9_]*=$MARCADOR$" "$ENV_ACM" || true)"
   echo "  Sao $pend linhas marcadas com $MARCADOR."
-  echo "  Uma e o contrato do escopo piloto; as outras sao atestado ou credencial, e cada uma"
-  echo "  precisa do valor DO QAS120 - nao o do DEV. Para localiza-las:"
+  if [ "$ESCOPO" = automatico ]; then
+    echo "  Uma e o corte RecebidoDesdeUtc do recorte automatico (instante em UTC, terminando em Z);"
+  else
+    echo "  Duas sao o contrato e o centro do recorte piloto;"
+  fi
+  echo "  as outras sao atestado ou credencial, e cada uma precisa do valor DO QAS120 - nao o do"
+  echo "  DEV. Para localiza-las:"
   echo "     sudo grep -n $MARCADOR $ENV_ACM"
   echo
   echo "  Uma validacao que voce nao for usar no QAS recebe false, nao o valor do DEV."
@@ -298,24 +341,86 @@ aplicar)
   grep -qx "Sap__SapClient=$SAP_QAS_CLI" "$ENV_ACM" || { echo "Sap__SapClient nao e $SAP_QAS_CLI. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   echo "== o par SAP e (QAS120, client $SAP_QAS_CLI)"
 
-  # A trava de despacho, conferida contra o DEV.
-  contrato="$(grep -E '^MotorIntegracao__AcmPilotNumeroContrato=' "$ENV_ACM" | tail -1 | cut -d= -f2-)"
-  case "$contrato" in
-    ''|*[!0-9]*) echo "MotorIntegracao__AcmPilotNumeroContrato tem de ser um numero. Nada foi alterado."; CONCLUIDO=1; exit 1 ;;
-  esac
-  contrato_dev="$(valor_efetivo "$DEV_ACM" MotorIntegracao__AcmPilotNumeroContrato)"
-  if [ -n "$contrato_dev" ] && [ "$contrato" = "$contrato_dev" ]; then
-    echo "O contrato do escopo piloto e o MESMO do DEV110."
-    echo "O QAS120 despacharia ao CloudPrix com o escopo do outro ambiente, e isso nao aparece no"
-    echo "journal: a integracao SAI. Peca um contrato piloto do QAS120."
+
+  # EXATAMENTE UM RECORTE. Dois fazem EhValida() falso e o motor recusa a partida; zero faz o
+  # motor recuperar leases e ingerir TODOS os candidatos, varrendo a fila inteira. Nenhum dos
+  # dois se descobre sem olhar o journal.
+  n_rec=0
+  if grep -qiE '^MotorIntegracao__AcmAutomatico__Enabled=true$' "$ENV_ACM"; then n_rec=$((n_rec+1)); fi
+  if grep -qiE '^MotorIntegracao__AcmInboundWindow__Enabled=true$' "$ENV_ACM"; then n_rec=$((n_rec+1)); fi
+  if grep -qE '^MotorIntegracao__AcmPilot(NumeroContrato|Centro|Item)=.' "$ENV_ACM"; then n_rec=$((n_rec+1)); fi
+  if [ "$n_rec" != 1 ]; then
+    echo "Recortes ativos: $n_rec. O codigo aceita exatamente um."
+    if [ "$n_rec" = 0 ]; then
+      echo "Com zero, o motor recupera leases e ingere TODOS os candidatos - varre a fila inteira."
+    else
+      echo "Com dois, MotorIntegracaoOptions.EhValida() fica falso e o motor recusa a partida."
+    fi
     echo "Nada foi alterado."; CONCLUIDO=1; exit 1
   fi
-  echo "== o escopo piloto e proprio do QAS120, diferente do DEV"
+  echo "== exatamente um recorte ativo"
 
-  if grep -qE '^MOTOR_MODO_AUTOMATICO=1' "$ENV_ACM" && [ "$AUTOMATICO" != 1 ]; then
-    echo "$ENV_ACM tem MOTOR_MODO_AUTOMATICO=1, que satisfaz a trava SEM escopo de contrato:"
-    echo "o motor passaria a despachar TUDO. Se e o que voce quer, rode com AUTOMATICO=1."
-    echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+  if grep -qiE '^MotorIntegracao__AcmAutomatico__Enabled=true$' "$ENV_ACM"; then
+    ref="$(grep -E '^MotorIntegracao__AcmAutomatico__AuthorizationReference=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
+    maiuscula="$(printf '%s' "${ref:-}" | tr 'a-z' 'A-Z')"
+    case "$maiuscula" in
+      ""|PENDENTE|NOT_APPROVED|"NAO VALIDADO")
+        echo "MotorIntegracao__AcmAutomatico__AuthorizationReference esta vazia ou e um texto de"
+        echo "espera, e AcmAutomaticoOptions.EhValida() recusa exatamente esses valores. O recorte"
+        echo "automatico precisa de uma autorizacao REAL do QAS120."
+        echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+        ;;
+    esac
+    ref_dev="$(valor_efetivo "$DEV_ACM" MotorIntegracao__AcmAutomatico__AuthorizationReference)"
+    if [ -n "$ref_dev" ] && [ "$ref" = "$ref_dev" ]; then
+      echo "A autorizacao do recorte e a MESMA do DEV110: isso afirma para o QAS120 uma aprovacao"
+      echo "que foi concedida ao DEV. Nada foi alterado."
+      CONCLUIDO=1; exit 1
+    fi
+    # Centro fora de CentrosAcm.Permitidos deixa EhValida() falso, e vazio nunca significa todos.
+    centros="$(grep -E '^MotorIntegracao__AcmAutomatico__(Centro|Centros__[0-9]+)=' "$ENV_ACM" | cut -d= -f2- | sort -u || true)"
+    if [ -z "$centros" ]; then
+      echo "O recorte automatico nao declara centro nenhum, e vazio nao significa todos."
+      echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+    fi
+    for c in $centros; do
+      case " $CENTROS_OK " in
+        *" $c "*) ;;
+        *) echo "Centro $c nao esta em CentrosAcm.Permitidos ($CENTROS_OK). Nada foi alterado."
+           CONCLUIDO=1; exit 1 ;;
+      esac
+    done
+    corte="$(grep -E '^MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
+    if [ -n "$corte" ]; then
+      case "$corte" in
+        *Z|*+00:00) ;;
+        *) echo "RecebidoDesdeUtc tem de ser em UTC (terminar em Z ou +00:00); o codigo recusa fuso local."
+           echo "Nada foi alterado."; CONCLUIDO=1; exit 1 ;;
+      esac
+    fi
+    echo "== recorte automatico: autorizacao propria, centros permitidos ($centros), corte em UTC"
+  else
+    pc="$(grep -E '^MotorIntegracao__AcmPilotCentro=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
+    pn="$(grep -E '^MotorIntegracao__AcmPilotNumeroContrato=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
+    case "$pn" in
+      ""|*[!0-9]*) echo "AcmPilotNumeroContrato tem de ser um numero. Nada foi alterado."
+                   CONCLUIDO=1; exit 1 ;;
+    esac
+    if [ -z "$pc" ]; then
+      echo "UsaPilotoAcm exige TAMBEM o AcmPilotCentro: o numero sozinho deixa EhValida() falso."
+      echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+    fi
+    case " $CENTROS_OK " in
+      *" $pc "*) ;;
+      *) echo "Centro $pc nao esta em CentrosAcm.Permitidos ($CENTROS_OK). Nada foi alterado."
+         CONCLUIDO=1; exit 1 ;;
+    esac
+    pn_dev="$(valor_efetivo "$DEV_ACM" MotorIntegracao__AcmPilotNumeroContrato)"
+    if [ -n "$pn_dev" ] && [ "$pn" = "$pn_dev" ]; then
+      echo "O contrato piloto e o MESMO do DEV110: o QAS despacharia com o escopo do outro ambiente."
+      echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+    fi
+    echo "== recorte piloto: contrato $pn e centro $pc, diferentes do DEV"
   fi
 
   # O passfile: o libpq IGNORA em silencio se estiver mais aberto que 600, e usa a PRIMEIRA linha
@@ -363,7 +468,7 @@ aplicar)
     echo "# A MESMA TRAVA DA UNIDADE DO DEV, e aqui ela confere o arquivo do QAS. Sem contrato no"
     echo "# escopo piloto o motor despacharia qualquer integracao pendente ao CloudPrix, inclusive"
     echo "# se alguem der systemctl start direto, sem passar por este script."
-    echo "ExecStartPre=/bin/sh -c 'grep -qE \"^MotorIntegracao__AcmPilotNumeroContrato=[0-9]+|^MOTOR_MODO_AUTOMATICO=1\" $ENV_ACM'"
+    echo "ExecStartPre=/bin/sh -c 'grep -qiE \"^MotorIntegracao__AcmAutomatico__Enabled=true|^MotorIntegracao__AcmInboundWindow__Enabled=true|^MotorIntegracao__AcmPilotNumeroContrato=[0-9]\" $ENV_ACM'"
     echo "ExecStart=$ARGV"
     echo "Restart=no"
     echo "TimeoutStopSec=45"
@@ -422,7 +527,7 @@ reverter)
 
 *)
   echo "Uso: sudo $0 {conferir|preparar|aplicar|reverter}"
-  echo "     AUTOMATICO=1 liga o despacho irrestrito, sem escopo de contrato."
+  echo "     ESCOPO=automatico (padrao, o mesmo do DEV) ou ESCOPO=piloto."
   CONCLUIDO=1; exit 1
   ;;
 esac
