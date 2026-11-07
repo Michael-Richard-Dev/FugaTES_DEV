@@ -1,3 +1,4 @@
+using FugaTES.Aplicacao.Configuracao;
 using System.Globalization;
 using System.Text.Json;
 using FugaTES.Aplicacao.Modelos.Sd;
@@ -22,6 +23,7 @@ public static class LeitorDevolutivaSd
 {
     public const int CampoOrdemVenda = CamposProtocoloSd.OrdemVenda;   // 1003
     public const int CampoLinhaOrdem = CamposProtocoloSd.LinhaDaOrdem; // 1009
+    public const int CampoAmbiente = CamposProtocoloSd.Ambiente;      // 1006
 
     private static readonly string[] NomesOrdem =
         ["OrdemVendas", "OrdemVenda", "OrdemDeVendas", "SD_DocV", "ReferenceSDDocument"];
@@ -125,8 +127,49 @@ public static class LeitorDevolutivaSd
                 OrdemVenda: ordem, LinhaOrdem: linha,
                 Placa: Texto(raiz, "Placa"), NomeMotorista: Texto(raiz, "NomeMotorista"),
                 PayloadJson: corpoJson)
-            { ContratoAcm = ContratoAcm(raiz) };
+            { ContratoAcm = ContratoAcm(raiz), Ambiente = Ambiente(raiz) };
         }
+    }
+
+    /// <summary>
+    /// O ambiente declarado pelo protocolo, do campo adicional 1006. Nulo quando nao veio.
+    ///
+    /// Le pelo MESMO caminho da ordem e da linha - o array camposAdicionais, por numero -, porque
+    /// e assim que o Guardian devolve o que nos enviamos. Uma chave solta "Ambiente" dentro de
+    /// to_Pesagem nao e lida aqui: ela existe no template da balanca, mas nao e campo numerado.
+    /// </summary>
+    private static string? Ambiente(JsonElement raiz)
+    {
+        var valor = PorNumero(CamposAdicionais(raiz).ToArray(), CampoAmbiente);
+        return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+    }
+
+    /// <summary>
+    /// RECUSA UMA DEVOLUTIVA QUE PERTENCE AO OUTRO AMBIENTE.
+    ///
+    /// O ambiente esperado e o do BANCO em que este receptor escreve - nao um rotulo de
+    /// configuracao. A devolutiva tem de pertencer ao ambiente cujos dados vao ser alterados.
+    ///
+    /// AUSENTE PASSA. O campo 1006 comecou a ser enviado em 07/11/2026; pesagem de protocolo
+    /// criado antes volta sem ele, e recusar derrubaria pesagem legitima no DEV110, que esta em
+    /// producao. A mudanca e aditiva: o que funciona hoje continua, e o cruzamento passa a ser
+    /// impossivel em vez de apenas rotulado.
+    ///
+    /// VALOR DESCONHECIDO TAMBEM E RECUSA, e nao "ausente": um nome que nao esta entre os
+    /// aprovados nao e um ambiente, e tratar como ausente aceitaria qualquer texto.
+    /// </summary>
+    public static void ExigirAmbiente(DevolutivaPesagemSd devolutiva, AmbienteBanco esperado)
+    {
+        ArgumentNullException.ThrowIfNull(devolutiva);
+        ArgumentNullException.ThrowIfNull(esperado);
+        if (devolutiva.Ambiente is null) return;
+        var declarado = AmbientesBanco.PorNome(devolutiva.Ambiente);
+        if (declarado is null)
+            throw new DevolutivaSdInvalidaException("SD_DEVOLUTIVA_AMBIENTE_DESCONHECIDO",
+                "O protocolo declarou um ambiente que nao esta entre os aprovados.");
+        if (!string.Equals(declarado.Nome, esperado.Nome, StringComparison.Ordinal))
+            throw new DevolutivaSdInvalidaException("SD_DEVOLUTIVA_AMBIENTE_CRUZADO",
+                $"Esta pesagem pertence a {declarado.Nome} e este receptor grava em {esperado.Nome}.");
     }
 
     /// <summary>

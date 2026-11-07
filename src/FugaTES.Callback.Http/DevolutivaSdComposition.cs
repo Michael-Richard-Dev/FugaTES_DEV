@@ -42,6 +42,13 @@ public static class DevolutivaSdComposition
             configuration.GetConnectionString("SdDevolutiva") ?? configuration.GetConnectionString("Toledo"),
             ambientes);
         services.AddKeyedSingleton<NpgsqlDataSource>(DataSourceKey, (_, _) => NpgsqlDataSourceFactory.CriarAcm(cs, ambientes));
+
+        // O AMBIENTE DESTE RECEPTOR, tirado da cadeia que acabou de ser validada. O par banco+papel
+        // ja foi conferido junto por ValidateDedicatedBinding; aqui so se le qual dos dois ficou.
+        var cadeia = new Npgsql.NpgsqlConnectionStringBuilder(cs);
+        services.TryAddSingleton(new AmbienteDevolutivaSd(
+            AmbientesBanco.Por(cadeia.Database, cadeia.Username, ambientes)
+            ?? throw new InvalidOperationException("SD_DEVOLUTIVA_AMBIENTE_NAO_DERIVADO")));
         services.TryAddScoped<IDevolutivasSdRepositorio>(sp =>
             new DevolutivasSdPostgreSql(sp.GetRequiredKeyedService<NpgsqlDataSource>(DataSourceKey)));
         return true;

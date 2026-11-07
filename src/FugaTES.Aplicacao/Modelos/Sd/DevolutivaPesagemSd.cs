@@ -36,6 +36,19 @@ public sealed record DevolutivaPesagemSd(
     /// </summary>
     public string? ContratoAcm { get; init; }
 
+    /// <summary>
+    /// O AMBIENTE QUE O PROTOCOLO DECLAROU, lido do campo adicional 1006 da devolutiva.
+    ///
+    /// Nos o preenchemos na CRIACAO, a partir do par SAP deste processo - nao vem do SAP nem da
+    /// balanca. Na volta ele diz de qual ambiente aquela pesagem e, e e por ele que o receptor
+    /// recusa uma devolutiva que pertence ao outro.
+    ///
+    /// NULO E ACEITO, de proposito: o campo comecou a ser enviado em 07/11/2026, e pesagem de
+    /// protocolo criado antes disso volta sem ele. Recusar o ausente derrubaria pesagem legitima
+    /// no DEV110, que esta em producao.
+    /// </summary>
+    public string? Ambiente { get; init; }
+
     public bool EhDoAcm => ContratoAcm is not null;
 
     /// <summary>Chave natural da linha de ordem, no mesmo formato do registro de protocolos.</summary>

@@ -126,6 +126,23 @@ public static class DevolutivaSdEndpoint
             return;
         }
 
+        // O AMBIENTE, CONFERIDO ANTES DE GRAVAR. Decisao do operador em 07/11/2026: devolutiva que
+        // declara outro ambiente e RECUSADA. O preenchimento do campo 1006 e nosso, feito na
+        // criacao a partir do par SAP do processo - nao vem do SAP nem da balanca -, entao um valor
+        // diferente aqui significa que a pesagem pertence ao outro ambiente.
+        //
+        // Recusar faz o Guardian REENVIAR, e isso e deliberado: o alternativa seria responder 200 e
+        // perder a pesagem em silencio, num ambiente que nao e dela. Melhor alto do que perdido.
+        //
+        // Sem o ambiente registrado a conferencia nao acontece, em vez de bloquear o receptor: o
+        // registro vem da composicao, e so existe onde a devolutiva esta habilitada.
+        if (context.RequestServices.GetService<AmbienteDevolutivaSd>() is { } esperado)
+        {
+            try { LeitorDevolutivaSd.ExigirAmbiente(devolutiva, esperado.Valor); }
+            catch (DevolutivaSdInvalidaException erro)
+            { await ResponderAsync(context, 400, erro.Codigo, erro.Detalhe); return; }
+        }
+
         var repositorio = context.RequestServices.GetService<IDevolutivasSdRepositorio>();
         if (repositorio is null)
         { await ResponderAsync(context, 503, "SD_RECEPTOR_NAO_CONFIGURADO"); return; }
