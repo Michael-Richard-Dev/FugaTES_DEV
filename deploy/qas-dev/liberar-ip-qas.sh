@@ -41,9 +41,20 @@ trap 'FALHOU=$LINENO' ERR
 trap '[ "$CONCLUIDO" = 1 ] || echo "
 INTERROMPIDO na linha ${FALHOU:-?}, sem concluir. Defeito DESTE script: me mande esta saida." >&2' EXIT
 
-# O arquivo do nginx que contem os blocos do QAS. Procurado, nao adivinhado.
+# O arquivo do nginx QUE ESTA NO AR, nao qualquer um que mencione a rota.
+#
+# Em 07/11/2026 isto era "grep -rl ... | head -1" e devolveu o /etc/nginx/sites-available desta
+# VM - que esta OBSOLETO desde 28/10 e difere do que roda em 172 linhas. A edicao foi feita no
+# arquivo certo e a CONFERENCIA leu o errado, reportando zero insercoes num arquivo bem editado.
+#
+# sites-enabled e o que o nginx carrega; readlink resolve se for link simbolico, para a edicao
+# cair no alvo e nao por cima do link.
 arquivo_nginx() {
-  grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx 2>/dev/null | head -1
+  local achado
+  achado="$(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx/sites-enabled 2>/dev/null | head -1)"
+  [ -n "$achado" ] || achado="$(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx 2>/dev/null | head -1)"
+  [ -n "$achado" ] || return 0
+  readlink -f "$achado"
 }
 
 no_firewall() { iptables -S "$CADEIA" 2>/dev/null | grep -q -- "-s $IP/32 .*--dport 80 -j ACCEPT"; }
@@ -98,7 +109,19 @@ aplicar)
   if [ "$(no_nginx)" -ge 4 ]; then
     echo "== nginx: $IP ja estava nos blocos do QAS"
   else
-    cp -a "$f" "$f.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+    copia="$f.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+    cp -a "$f" "$copia"
+    # QUANTAS INSERCOES SE ESPERA: uma por lista, e as listas sao as que tem a ancora. Contar
+    # antes evita cravar "4" e errar numa VM com outro numero de blocos.
+    esperado="$(awk '
+      /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+      dentro {
+        prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
+        if ($0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) n++
+        if (prof<=0) dentro=0
+      }
+      END { print n+0 }' "$f")"
+    [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do QAS em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
     # Ancora: a linha "allow 10.30.3.2;" aparece uma vez em cada lista, e so dentro dos blocos.
     # Inserir depois dela acerta o location E o limit_except, sem contar chaves a mao.
     awk -v ip="$IP" '
@@ -113,8 +136,18 @@ aplicar)
         prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
         if (prof<=0) dentro=0
       }' "$f" > "$f.novo"
-    mv "$f.novo" "$f"
-    echo "== nginx: $IP acrescentado ($(no_nginx) ocorrencia(s) nos blocos do QAS)"
+    # cat > preserva o arquivo (e o link simbolico, se houver); mv o substituiria.
+    cat "$f.novo" > "$f"; rm -f "$f.novo"
+    obtido="$(no_nginx)"
+    if [ "$obtido" != "$esperado" ]; then
+      # A CONFERENCIA ABORTA. Ate 07/11/2026 ela imprimia o numero errado e seguia recarregando o
+      # nginx: a saida inteira parecia sucesso enquanto a propria verificacao dizia que nao era.
+      cat "$copia" > "$f"
+      echo "Esperava $esperado insercao(oes) e encontrei $obtido. O arquivo foi RESTAURADO de $copia."
+      echo "Nada foi recarregado."
+      CONCLUIDO=1; exit 1
+    fi
+    echo "== nginx: $IP acrescentado em $obtido lista(s) dos blocos do QAS"
   fi
 
   # --- 3) aplicacao do QAS: proximo indice livre.
