@@ -55,7 +55,14 @@ $marcadores = @(
     # reprova para sempre - e um "o desktop esta atrasado" permanente ensina a ignorar o aviso.
     @{ Arquivo = 'FugaTES.dll';                Marca = 'AmbienteDesktop';           Porque = 'o titulo sai do par do carrier.json, e nao de um literal' },
     @{ Arquivo = 'FugaTES.dll';                Marca = 'SD_AMBIENTE_DA_JANELA_NAO_IDENTIFICADO'; Porque = 'a tela do SD nao cai no DEV por omissao' },
-    @{ Arquivo = 'FugaTES.dll';                Marca = 'SD_BANCO_INVALIDO';         Porque = 'a tela do SD recusa banco de outro ambiente' }
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'SD_BANCO_INVALIDO';         Porque = 'a tela do SD recusa banco de outro ambiente' },
+
+    # 07/11/2026. A tela de Ordens de Venda tinha a rota de retorno como CONSTANTE apontando para
+    # o webhook.site, e esse valor vai dentro do pre-cadastro dizendo ao Guardian onde devolver a
+    # pesagem: o protocolo 69 do QAS120 esta gravado assim. Agora a rota vem do perfil e e
+    # conferida contra o ambiente, e o campo adicional 1006 leva o nome do ambiente na criacao.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE'; Porque = 'a rota de retorno e conferida contra o ambiente' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'GUARDIAN_CAMPO_AMBIENTE_NAO_APROVADO'; Porque = 'o campo 1006 leva o ambiente, e so nome aprovado' }
 )
 
 # Procura nas DUAS codificacoes: nome de tipo e de membro ficam em UTF-8 no assembly, literal de
