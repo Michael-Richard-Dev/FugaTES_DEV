@@ -46,6 +46,18 @@ PAPEL_MM='fugates_qas_mm_app'
 CORTE='2026-11-01'          # igual a MmCollectionPolicy.CreationCutoff; o codigo recusa outro
 INTERVALO=180               # idem
 
+# A VALIDACAO DE MASTERDATA EXIGE UMA ASSINATURA GUARDIAN, E O GUARDIAN E UM SO PARA OS DOIS
+# AMBIENTES (https://guardian.cloudprix.com.br, fixa em MmLinuxComposition). Com
+# MasterdataValidationEnabled=true o motor le retry-policy.json e recusa GuardianSignatureId<=0
+# (MM_RETRY_APPROVED_POLICY_REQUIRED). Copiar o arquivo do DEV faria o QAS120 assinar com a
+# assinatura DO DEV - protocolo de teste entrando com a identidade do outro ambiente, e isso nao
+# aparece no journal: o protocolo SAI, com a identidade errada.
+#
+# Por isso o padrao e DESLIGADO. O ciclo continua criando protocolo no Guardian pelo caminho
+# direto, so sem o portao de masterdata e sem retry. Ligue com MASTERDATA=1 quando o Guardian
+# tiver uma assinatura PROPRIA do QAS120.
+MASTERDATA="${MASTERDATA:-0}"
+case "$MASTERDATA" in 0|1) ;; *) echo "MASTERDATA aceita 0 ou 1."; exit 1 ;; esac
 ATIVACAO="${ATIVACAO:-OPERATOR_QAS120_MM_ATIVACAO_20261106}"
 CORTE_WINDOWS="${CORTE_WINDOWS:-QAS120_SEM_COLETOR_WINDOWS_20261106}"
 
@@ -141,7 +153,7 @@ aplicar)
 {
   "MmPurchaseOrders": {
     "Enabled": true,
-    "MasterdataValidationEnabled": true,
+    "MasterdataValidationEnabled": $([ "$MASTERDATA" = 1 ] && echo true || echo false),
     "RetryCommandsEnabled": false,
     "IntervalSeconds": $INTERVALO,
     "CreationCutoff": "$CORTE",
@@ -185,20 +197,37 @@ EOF
   #
   # A senha NAO e lida aqui: so os tres campos de identidade, que nao sao segredo.
   faltou=0
-  for arq in "$CONFIG_MM/database.credential.json" "$CONFIG_MM/retry-policy.json"; do
+  exigidos="$CONFIG_MM/database.credential.json"
+  if [ "$MASTERDATA" = 1 ]; then exigidos="$exigidos $CONFIG_MM/retry-policy.json"; fi
+  for arq in $exigidos; do
     [ -f "$arq" ] || { echo "   ausente: $arq"; faltou=1; }
   done
   if [ "$faltou" = 0 ]; then
     for campo in "username:$PAPEL_MM" "database:$BANCO_QAS" "port:5433"; do
       k="${campo%%:*}"; v="${campo##*:}"
       lido="$(grep -oE "\"$k\"[[:space:]]*:[[:space:]]*\"?[A-Za-z0-9_]+\"?" "$CONFIG_MM/database.credential.json" \
-              | head -1 | sed 's/.*:[[:space:]]*//; s/"//g')"
+              | head -1 | sed 's/.*:[[:space:]]*//; s/"//g' || true)"
       [ "$lido" = "$v" ] || { echo "   $CONFIG_MM/database.credential.json diz $k=\"$lido\"; o QAS120 e \"$v\""; faltou=1; }
     done
   fi
+  # A ASSINATURA GUARDIAN E DO AMBIENTE, E O GUARDIAN E UM SO PARA OS DOIS.
+  if [ "$MASTERDATA" = 1 ] && [ "$faltou" = 0 ]; then
+    id="$(grep -oE '"guardianSignatureId"[[:space:]]*:[[:space:]]*[0-9]+' "$CONFIG_MM/retry-policy.json" \
+          | head -1 | sed 's/.*:[[:space:]]*//' || true)"
+    case "${id:-0}" in ''|*[!0-9]*|0)
+      echo "   $CONFIG_MM/retry-policy.json nao tem guardianSignatureId > 0 - o motor recusaria com MM_RETRY_APPROVED_POLICY_REQUIRED"
+      faltou=1 ;;
+    esac
+    DEV_POL=/home/michael/.fugates-mm/config/retry-policy.json
+    if [ -f "$DEV_POL" ] && cmp -s "$DEV_POL" "$CONFIG_MM/retry-policy.json"; then
+      echo "   $CONFIG_MM/retry-policy.json e identico ao do DEV: o QAS120 assinaria com a assinatura DO DEV."
+      echo "   Peca ao Guardian uma assinatura do QAS120, ou rode com MASTERDATA=0 (padrao)."
+      faltou=1
+    fi
+  fi
   if [ "$faltou" != 0 ]; then
     echo
-    echo "Crie os dois arquivos do QAS (os caminhos sao os que o CODIGO espera):"
+    echo "Crie o que falta no QAS (os caminhos sao os que o CODIGO espera):"
     echo
     echo "   sudo install -d -m 0700 -o $U -g $U $CONFIG_MM"
     echo
@@ -206,9 +235,13 @@ EOF
     echo "   read -rs -p 'senha do $PAPEL_MM: ' S && printf '{\"username\":\"$PAPEL_MM\",\"database\":\"$BANCO_QAS\",\"port\":5433,\"password\":\"%s\"}\n' \"\$S\" \\"
     echo "     | sudo tee $CONFIG_MM/database.credential.json > /dev/null; unset S"
     echo
-    echo "   # a politica de retry: copie a forma da do DEV e ajuste o que for do QAS"
-    echo "   sudo cp /home/michael/.fugates-mm/config/retry-policy.json $CONFIG_MM/retry-policy.json"
-    echo
+    if [ "$MASTERDATA" = 1 ]; then
+      echo "   # a politica de retry, com a assinatura Guardian DO QAS120 - nao a copia crua do DEV,"
+      echo "   # que faria o QAS assinar como o DEV:"
+      echo "   ID=<o id do QAS120>   # troque antes de colar a linha de baixo"
+      echo "   printf '{\"enabled\":true,\"guardianSignatureId\":%d}\n' \"\$ID\" | sudo tee $CONFIG_MM/retry-policy.json > /dev/null"
+      echo
+    fi
     echo "   sudo chown -R $U:$U $CONFIG_MM && sudo chmod 0400 $CONFIG_MM/*.json"
     echo
     echo "Nada foi alterado."
@@ -245,7 +278,8 @@ EOF
     # As credenciais do QAS, nos caminhos que o PROPRIO CODIGO define:
     # MmRetryPolicyFile.PolicyPathFor(QAS120) e DatabasePathFor(QAS120).
     echo "LoadCredential=carrier-hml-postgres-password:$CONFIG_MM/database.credential.json"
-    echo "LoadCredential=mm-retry-policy:$CONFIG_MM/retry-policy.json"
+    # LoadCredential de arquivo inexistente faz o systemd RECUSAR a partida da unidade.
+    if [ "$MASTERDATA" = 1 ]; then echo "LoadCredential=mm-retry-policy:$CONFIG_MM/retry-policy.json"; fi
     echo "StateDirectory=$(basename "$MM_DIR")"
     echo "StateDirectoryMode=0700"
     echo "ReadWritePaths=$MM_DIR"
