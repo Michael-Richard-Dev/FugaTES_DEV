@@ -31,7 +31,7 @@
 # O DEV110 ainda aponta para o webhook.site (https), entao la isto e so permissivo - nada quebra,
 # e nada passa a funcionar sozinho.
 #
-# Uso:  sudo ./migrar-url-retorno-sd.sh {conferir|ensaio|aplicar|validar|reverter}
+# Uso:  sudo ./migrar-url-retorno-sd.sh {conferir|diagnosticar|ensaio|aplicar|validar|reverter}
 set -euo pipefail
 
 PORTA="${PORTA:-5433}"
@@ -142,6 +142,56 @@ case "$ACAO" in
     pg -c "select count(*) as recusadas from $TABELA where not ($BOA)"
     echo "== o papel do motor pode inserir?"
     pg -c "select has_table_privilege('$PAPEL_APP','$TABELA','INSERT') as insert_ok, has_table_privilege('$PAPEL_APP','$TABELA','UPDATE') as update_ok, has_table_privilege('$PAPEL_APP','$TABELA','DELETE') as delete_deve_ser_false"
+    ;;
+
+  diagnosticar)
+    # POR QUE ESTA ACAO EXISTE. A prova da migracao rodava como postgres, superusuario, e com
+    # centro '3011' - nao exercitava nem o privilegio do papel do motor nem os valores da linha
+    # real. Ela passou, e o motor continuou falhando: prova que nao reproduz o caminho real nao
+    # prova nada. Aqui o insert vai COMO O PAPEL DO MOTOR e com os valores de 14/10.
+    #
+    # Nada e afirmado: cada tentativa imprime o SQLSTATE e a mensagem que o banco devolveu, e
+    # tudo acontece dentro de uma transacao desfeita.
+    echo "== TODAS as restricoes da tabela VIVA, e nao as do repositorio"
+    pg -c "select conname, pg_get_constraintdef(oid) as definicao from pg_constraint where conrelid = '$TABELA'::regclass and contype = 'c' order by conname"
+    echo "== privilegios por COLUNA, se houver (vazio = so os de tabela valem)"
+    pg -c "select grantee, column_name, privilege_type from information_schema.column_privileges where table_schema = 'fugates' and table_name = 'protocolo_sd_ordem_venda' and grantee = '$PAPEL_APP' and privilege_type = 'INSERT' limit 5"
+    echo "== tentando inserir COMO $PAPEL_APP, com variantes"
+    pg -f - <<FIM_DIAG
+begin;
+set role $PAPEL_APP;
+select current_user as papel_em_uso;
+do \$\$
+declare
+  r record;
+begin
+  for r in select * from (values
+      ('centro 3011',            '999999901', '3011', repeat('A',64), 'http://192.168.17.40/venda-qas120'),
+      ('centro 3008 (o de 14/10)','999999902', '3008', repeat('A',64), 'http://192.168.17.40/venda-qas120'),
+      ('sha em minusculo',       '999999903', '3008', repeat('a',64), 'http://192.168.17.40/venda-qas120'),
+      ('estado CRIADO sem id',   '999999904', '3008', repeat('A',64), 'http://192.168.17.40/venda-qas120')
+    ) as v(nome, ordem, centro, sha, url)
+  loop
+    begin
+      insert into fugates.protocolo_sd_ordem_venda
+        (id, chave_natural, ordem_venda, linha_ordem, centro, codigo_item_guardian,
+         codigo_emissor_guardian, protocolo_id, estado, http_status, payload_sha256,
+         url_retorno, criado_em, atualizado_em)
+      values (gen_random_uuid(), r.ordem || '/10', r.ordem, '10', r.centro, '7000000',
+              '20000184', null,
+              case when r.nome like 'estado CRIADO%' then 'CRIADO' else 'DESFECHO_DESCONHECIDO' end,
+              0, r.sha, r.url, now(), now());
+      raise notice '%  ACEITOU', rpad(r.nome, 26);
+    exception when others then
+      raise notice '%  % - %', rpad(r.nome, 26), sqlstate, sqlerrm;
+    end;
+  end loop;
+end \$\$;
+reset role;
+rollback;
+FIM_DIAG
+    echo
+    echo "A variante que falhar nomeia a causa. Nada ficou na tabela."
     ;;
 
   ensaio)
