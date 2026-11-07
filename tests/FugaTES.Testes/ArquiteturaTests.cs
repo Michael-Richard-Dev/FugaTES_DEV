@@ -92,7 +92,12 @@ public sealed class ArquiteturaTests
     {
         using var form = new PainelInicialForm();
 
-        Assert.Equal("FugaTES", form.Text);
+        // O titulo diz o ambiente deste desktop, e nao "FugaTES" seco: ate 05/11/2026 nada na
+        // tela dizia se a pessoa estava no DEV110 ou no QAS120. Sob o runner nao ha
+        // FugaTES.carrier.json ao lado do binario, logo o ambiente e o desconhecido - e e por
+        // isso que esta assercao olha a FORMA do titulo, nao um ambiente escrito.
+        Assert.StartsWith("FugaTES — ", form.Text, StringComparison.Ordinal);
+        Assert.Contains(FugaTES.WinForms.Runtime.AmbienteDesktop.Nome, form.Text, StringComparison.Ordinal);
     }
 
     [Fact]

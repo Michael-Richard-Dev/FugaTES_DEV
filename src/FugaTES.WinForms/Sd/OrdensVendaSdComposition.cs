@@ -171,7 +171,7 @@ public static class OrdensVendaSdComposition
             var (guardian, httpGuardian) = CriarGuardian(config);
             return new FrmOrdensVendaSd(new OrdensVendaSdConsultaAdapter(executor),
                 new Descartavel(http, httpGuardian), cadastro: LerCadastro(),
-                guardian: guardian, abrirRegistro: AbrirRegistroAsync);
+                guardian: guardian, abrirRegistro: AbrirRegistroAsync, ambiente: ambiente.Nome);
         }
         catch (DesktopStartupException ex) { http?.Dispose(); return Bloqueada(ex.Code); }
         catch { http?.Dispose(); return Bloqueada("SD_SAP_PERFIL_INDISPONIVEL"); }

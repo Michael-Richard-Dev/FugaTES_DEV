@@ -19,7 +19,7 @@ public sealed class MmReviewRegressionTests
  [Fact] public async Task Stop_during_pending_HTTP_success_drains_instead_of_aborting_response()
  {
   var db=new Registry();var api=new Pending();using var stop=new CancellationTokenSource();
-  var work=new EnvioAutomaticoMm(db,api,"https://example.invalid/mm").ProcessarAsync([Fixture.Linha()],stop.Token);
+  var work=new EnvioAutomaticoMm(db,api,"https://example.invalid/mm","DEV110").ProcessarAsync([Fixture.Linha()],stop.Token);
   await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));stop.Cancel();
   try{await Task.Delay(50);Assert.False(work.IsCompleted,"An admitted POST must finish under its own bounded drain deadline");}
   finally{api.Release.TrySetResult();try{await work;}catch(OperationCanceledException){}}
@@ -37,7 +37,7 @@ public sealed class MmReviewRegressionTests
   try
   {
    var row=Fixture.Linha() with{DataCriacao=new DateOnly(2026,11,1)};
-   var json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(row,"https://example.invalid/mm"));
+   var json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(row,"https://example.invalid/mm","DEV110"));
    var record=new RegistroProtocoloMm(Guid.NewGuid(),MapeadorProtocoloMm.ChaveNatural(row),MapeadorProtocoloMm.Codigo(row.Pedido),MapeadorProtocoloMm.Codigo(row.Item),row.Centro,json,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))),EstadoProtocoloMm.Criado,200,42,null,DateTimeOffset.UtcNow,new string('A',64));
    var snapshot=new MmPurchaseOrderSnapshot{RuntimeMode="VM",Host="vm-fugatesbio",State="MM_SAP_COMPLETE",LastSuccessUtc=DateTimeOffset.UtcNow,RegistryReadUtc=DateTimeOffset.UtcNow,GuardianCallback="https://example.invalid/mm",GuardianRecords=[record]};
    snapshot=attack switch
@@ -61,7 +61,7 @@ public sealed class MmReviewRegressionTests
  {
   using var http=new HttpClient(new PedidosCompraMmTests.Transport(_=>PedidosCompraMmTests.Page(PedidosCompraMmTests.Header())));
   var row=Assert.Single((await PedidosCompraMmTests.Query(http).ConsultarAsync(default)).Itens);
-  var json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(row,"https://example.invalid/mm"));
+  var json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(row,"https://example.invalid/mm","DEV110"));
   var record=new RegistroProtocoloMm(Guid.NewGuid(),MapeadorProtocoloMm.ChaveNatural(row),MapeadorProtocoloMm.Codigo(row.Pedido),MapeadorProtocoloMm.Codigo(row.Item),row.Centro,json,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))),EstadoProtocoloMm.Criado,200,42,"DO_NOT_EXPORT secret",DateTimeOffset.UtcNow,new string('A',64));
   var dir=Path.Combine(Path.GetTempPath(),"mm-valid-"+Guid.NewGuid().ToString("N"));var store=new MmFileSnapshotStore(dir);
   try

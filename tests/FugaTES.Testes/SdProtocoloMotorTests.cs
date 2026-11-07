@@ -105,7 +105,8 @@ public sealed class SdProtocoloMotorTests
     private static SdProtocoloWorker Motor(SdProtocoloOptions o, IConsultaOrdensVendaSdSap consulta,
         IRegistroProtocolosSd registro, IEnviarProtocoloSdGateway guardian)
         => new(Options.Create(o), consulta, registro, guardian, TimeProvider.System,
-            NullLogger<SdProtocoloWorker>.Instance);
+            NullLogger<SdProtocoloWorker>.Instance,
+            FugaTES.Aplicacao.Configuracao.AmbientesSap.Dev110);
 
     // --- O corte por data -----------------------------------------------------------------
 

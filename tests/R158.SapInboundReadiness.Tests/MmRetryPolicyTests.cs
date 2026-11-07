@@ -6,7 +6,7 @@ namespace FugaTES.Testes;
 public sealed class MmRetryPolicyTests
 {
  public static PedidoCompraMmLeitura Source()=>new("3000","4500002991","10","NB","3008","1000247","000010004",9000,"M3","20000162","05","{}",new DateOnly(2026,11,3));
- public static RegistroProtocoloMm Record(){var s=Source();var j=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(s,"https://example.invalid/mm"));return new(Guid.NewGuid(),MapeadorProtocoloMm.ChaveNatural(s),s.Pedido,s.Item,s.Centro,j,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(j))),EstadoProtocoloMm.Recusado,null,null,"MM_PRECHECK_MASTERS_MISSING",DateTimeOffset.UtcNow,MapeadorProtocoloMm.SourceHash(s));}
+ public static RegistroProtocoloMm Record(){var s=Source();var j=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(s,"https://example.invalid/mm","DEV110"));return new(Guid.NewGuid(),MapeadorProtocoloMm.ChaveNatural(s),s.Pedido,s.Item,s.Centro,j,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(j))),EstadoProtocoloMm.Recusado,null,null,"MM_PRECHECK_MASTERS_MISSING",DateTimeOffset.UtcNow,MapeadorProtocoloMm.SourceHash(s));}
  [Fact] public void Correctible_pre_post_failure_can_request_retry(){Assert.True(MmRetryPolicy.Evaluate(new(Source(),Record(),true,false),[]).Allowed);}
  [Theory][InlineData("CRIADO",201)][InlineData("INDETERMINADO",0)][InlineData("RECUSADO",400)][InlineData("RECUSADO",401)][InlineData("RECUSADO",500)]
  public void Terminal_unknown_or_unclassified_HTTP_error_never_gets_blind_retry(string state,int status){var r=Record() with{Estado=state,Http=status==0?null:status,Mensagem="UNCLASSIFIED"};Assert.False(MmRetryPolicy.Evaluate(new(Source(),r,true,false),[]).Allowed);}

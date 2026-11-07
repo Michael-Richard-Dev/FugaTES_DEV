@@ -32,7 +32,14 @@ public sealed class UnifiedDesktopTests
             using var form=new PainelInicialForm(carrier:lifecycle,unified:new(new(),Path.GetTempPath()));
             form.ShowInTaskbar=false;form.StartPosition=System.Windows.Forms.FormStartPosition.Manual;form.Location=new(-20000,-20000);
             form.Show();System.Windows.Forms.Application.DoEvents();
-            Assert.Equal(0,starts);Assert.Contains("DEV110",form.Text);Assert.Contains("UNIFICADO",form.Text);
+            // O titulo diz o ambiente DESTE desktop, nao "DEV110" escrito. Sob o runner nao ha
+            // FugaTES.carrier.json ao lado do binario, e por isso o ambiente e o desconhecido -
+            // que e a resposta certa: um titulo que afirmasse DEV110 sem ler perfil nenhum
+            // mentiria num desktop de QAS120.
+            Assert.Equal(0,starts);
+            Assert.StartsWith("FugaTES — ",form.Text,StringComparison.Ordinal);
+            Assert.Contains(FugaTES.WinForms.Runtime.AmbienteDesktop.Nome,form.Text,StringComparison.Ordinal);
+            Assert.Contains("UNIFICADO",form.Text);
             var modules=GuardianProtocolFormTests.Descendants(form).OfType<System.Windows.Forms.DataGridView>().Single(x=>x.Name=="UnifiedModules");
             Assert.Equal(6,modules.Rows.Count);form.Close();
         });

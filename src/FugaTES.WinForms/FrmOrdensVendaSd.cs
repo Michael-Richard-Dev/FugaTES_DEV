@@ -61,6 +61,7 @@ public partial class FrmOrdensVendaSd : Form
     /// Url de retorno do protocolo. Editavel na tela de proposito: ela ainda vai ser trocada pelo
     /// receptor do FugaTES, e por enquanto aponta para a caixa de captura do operador.
     /// </summary>
+    private readonly string? ambiente;
     public const string UrlRetornoInicial = "https://webhook.site/717543aa-e052-4a2d-95b1-53983c881c1e";
 
     /// <param name="bloqueio">
@@ -71,8 +72,12 @@ public partial class FrmOrdensVendaSd : Form
         string? bloqueio = null, CadastroGuardianConhecido? cadastro = null,
         IEnviarProtocoloSdGateway? guardian = null, IRegistroProtocolosSd? registro = null,
         string? motivoSemRegistro = null,
-        Func<CancellationToken, Task<(IRegistroProtocolosSd?, IDisposable?, string?)>>? abrirRegistro = null)
+        Func<CancellationToken, Task<(IRegistroProtocolosSd?, IDisposable?, string?)>>? abrirRegistro = null,
+        string? ambiente = null)
     {
+        // Nulo quando a tela abre bloqueada, sem perfil: ai nenhuma linha vira protocolo,
+        // e o mapeador diz o motivo em vez de estourar.
+        this.ambiente = ambiente;
         this.cadastro = cadastro ?? CadastroGuardianConhecido.Desconhecido;
         this.guardian = guardian;
         this.registro = registro;
@@ -300,7 +305,7 @@ public partial class FrmOrdensVendaSd : Form
         var chave = "";
         try
         {
-            pedido = MapeadorProtocoloSd.Montar(linha, UrlRetornoInicial, cadastro);
+            pedido = MapeadorProtocoloSd.Montar(linha, UrlRetornoInicial, ambiente!, cadastro);
             chave = MapeadorProtocoloSd.ChaveNatural(linha);
             texto = "// Nada foi enviado ainda. Previsualizacao do POST em"
                 + "\r\n// https://guardian.cloudprix.com.br/api/v1/Guardian/ProtocoloPreCadastro"
@@ -492,7 +497,7 @@ public partial class FrmOrdensVendaSd : Form
             // Linha bloqueada (item ou emissor fora do Guardian) e pulada em silencio: ela ja
             // aparece com o motivo na previsualizacao, e insistir a cada 30 segundos so faria
             // barulho.
-            try { chave = MapeadorProtocoloSd.ChaveNatural(l); pedido = MapeadorProtocoloSd.Montar(l, UrlRetornoInicial, cadastro); }
+            try { chave = MapeadorProtocoloSd.ChaveNatural(l); pedido = MapeadorProtocoloSd.Montar(l, UrlRetornoInicial, ambiente!, cadastro); }
             catch (ProtocoloSdBloqueadoException) { continue; }
 
             // Qualquer desfecho ja registrado tira a linha do automatico, INCLUSIVE recusa - ao

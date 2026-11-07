@@ -47,7 +47,11 @@ public static class MmPurchaseOrderComposition
         }
         catch{throw new InvalidOperationException("MM_HOST_BINDING_INVALID");}
     }
-    private static FugaTES.Aplicacao.Configuracao.AmbienteSap ConfiguredSap()=>Ambiente(CarrierDesktopProfile.Load(Path.Combine(AppContext.BaseDirectory,"FugaTES.carrier.json")));
+    /// <summary>
+    /// O ambiente deste desktop, lido do perfil. Publico porque a tela de Pedidos de Compra
+    /// precisa dele para o campo adicional 1006 da previa do protocolo.
+    /// </summary>
+    public static FugaTES.Aplicacao.Configuracao.AmbienteSap ConfiguredSap()=>Ambiente(CarrierDesktopProfile.Load(Path.Combine(AppContext.BaseDirectory,"FugaTES.carrier.json")));
     public static MmSnapshotStore CreateStore(string directory)
     {
         var sap=Ambiente(CarrierDesktopProfile.Load(Path.Combine(directory,"FugaTES.carrier.json")));

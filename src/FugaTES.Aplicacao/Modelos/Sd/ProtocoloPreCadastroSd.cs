@@ -39,7 +39,19 @@ public static class CamposProtocoloSd
     public const int OrdemVenda = 1003;
     public const int Remessa = 1004;
     public const int PedidoCompra = 1005;
-    public const int Lacre = 1006;
+    /// <summary>
+    /// O 1006 PASSOU A SER O AMBIENTE em 07/11/2026, por decisao do operador.
+    ///
+    /// Ele era o lacre. Em 05/11/2026 saiu a LEITURA por numero - o lacre passou a vir da
+    /// "Observacao" - mas o campo continuou sendo enviado como "0" no pre-cadastro, porque
+    /// naquele momento o lacre ainda nao existe. Era peso morto, e e isso que permite
+    /// reaproveitar o numero sem perder informacao nenhuma do nosso lado.
+    ///
+    /// O que o pre-cadastro NAO manda mais e o "0" de lacre. Se algo do lado do Guardian ou da
+    /// Toledo ainda mapear 1006 como lacre, o nome do ambiente cai la - o operador foi avisado
+    /// disso e escolheu o 1006. Ver <see cref="FugaTES.Aplicacao.Configuracao.CampoAmbienteGuardian"/>.
+    /// </summary>
+    public const int Ambiente = FugaTES.Aplicacao.Configuracao.CampoAmbienteGuardian.Numero;
     public const int Silo = 1007;
     public const int Quadrante = 1008;
     public const int LinhaDaOrdem = 1009;
@@ -50,9 +62,9 @@ public static class CamposProtocoloSd
     // que o lacre vem da "Observacao" e que esses numeros nao serao mais usados, depois de a
     // pesagem 0030384 mostrar os lacres justamente la e nenhum 1010-1013 na devolutiva.
     //
-    // O 1006 (<see cref="Lacre"/>) CONTINUA EXISTINDO e continua sendo enviado por nos como "0"
-    // no protocolo de pre-cadastro - naquele momento o lacre ainda nao existe. O que saiu foi a
-    // LEITURA por numero, nao o campo.
+    // O 1006 CONTINUOU EXISTINDO, enviado como "0", ate 07/11/2026 - veja Ambiente acima. Naquele
+    // dia o operador o reaproveitou para o nome do ambiente. O que saiu em 05/11 foi a LEITURA por
+    // numero; o que saiu em 07/11 foi o "0" de lacre no pre-cadastro.
     //
     // ATENCAO ao reaproveitar 1010 a 1013: eles ja foram reservados duas vezes e abandonados nas
     // duas (transportadora/carreta, depois lacre). Quem for usa-los comeca de um numero sem
@@ -61,7 +73,7 @@ public static class CamposProtocoloSd
     /// <summary>Os dez campos, na ordem do mapeamento. Nem um a mais, nem um a menos.</summary>
     public static readonly int[] Todos =
         [TipoDocumento, Centro, Operacao, OrdemVenda, Remessa,
-         PedidoCompra, Lacre, Silo, Quadrante, LinhaDaOrdem];
+         PedidoCompra, Ambiente, Silo, Quadrante, LinhaDaOrdem];
 
     /// <summary>Venda e saida. Entrada ("E") existe no dominio do Guardian, nao neste fluxo.</summary>
     public const string Saida = "S";

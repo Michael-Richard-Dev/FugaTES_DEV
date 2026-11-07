@@ -30,7 +30,7 @@ public sealed class ProtocoloPreCadastroSdTests
     public void Cada_linha_da_mesma_ordem_vira_um_protocolo_distinto()
     {
         var protocolos = new[] { "000010", "000020", "000030" }
-            .Select(l => Json(MapeadorProtocoloSd.Montar(Linha(linha: l), Retorno))).ToArray();
+            .Select(l => Json(MapeadorProtocoloSd.Montar(Linha(linha: l), Retorno, "DEV110"))).ToArray();
 
         Assert.All(protocolos, p => Assert.Equal("5000001", Campo(p, CamposProtocoloSd.OrdemVenda)));
         // Mesmo material nas tres linhas: o item NAO distingue os protocolos.
@@ -43,7 +43,7 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Mapeamento_campo_a_campo_segue_o_combinado()
     {
-        var raiz = Json(MapeadorProtocoloSd.Montar(Linha(), Retorno));
+        var raiz = Json(MapeadorProtocoloSd.Montar(Linha(), Retorno, "DEV110"));
         var dados = raiz.GetProperty("dadosProtocoloPreCadastro");
 
         Assert.Equal(Retorno, raiz.GetProperty("configuracao").GetProperty("urlParaRetorno").GetString());
@@ -58,7 +58,7 @@ public sealed class ProtocoloPreCadastroSdTests
         Assert.Equal("5000001", Campo(raiz, CamposProtocoloSd.OrdemVenda));
         Assert.Equal("0", Campo(raiz, CamposProtocoloSd.Remessa));
         Assert.Equal("0", Campo(raiz, CamposProtocoloSd.PedidoCompra));
-        Assert.Equal("0", Campo(raiz, CamposProtocoloSd.Lacre));
+        Assert.Equal("DEV110", Campo(raiz, CamposProtocoloSd.Ambiente));
         Assert.Equal("0", Campo(raiz, CamposProtocoloSd.Silo));
         Assert.Equal("0", Campo(raiz, CamposProtocoloSd.Quadrante));
         Assert.Equal("10", Campo(raiz, CamposProtocoloSd.LinhaDaOrdem));
@@ -68,7 +68,7 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Sao_exatamente_os_dez_campos_do_fluxo()
     {
-        var raiz = Json(MapeadorProtocoloSd.Montar(Linha(), Retorno));
+        var raiz = Json(MapeadorProtocoloSd.Montar(Linha(), Retorno, "DEV110"));
         var numeros = raiz.GetProperty("dadosProtocoloPreCadastro").GetProperty("camposAdicionais")
             .EnumerateArray().Select(c => c.GetProperty("numero").GetInt32()).ToArray();
         Assert.Equal(CamposProtocoloSd.Todos, numeros);
@@ -79,7 +79,7 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Campos_nao_usados_vao_como_texto()
     {
-        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha(), Retorno));
+        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha(), Retorno, "DEV110"));
         Assert.Contains("\"valor\":\"0\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"valor\":0", json, StringComparison.Ordinal);
     }
@@ -92,7 +92,7 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Nao_envia_campo_que_nao_foi_pedido()
     {
-        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha(), Retorno));
+        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha(), Retorno, "DEV110"));
         foreach (var ausente in new[]
                  { "codigoFluxo", "codigoContrato", "codigoTransportadora", "codigoMotorista",
                    "idAgenda", "placaVeiculo", "documentos", "dataAgendamento" })
@@ -141,13 +141,13 @@ public sealed class ProtocoloPreCadastroSdTests
 
     [Fact]
     public void Linha_com_codigos_cadastrados_passa()
-        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(), Retorno, Cadastro));
+        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(), Retorno, "DEV110", Cadastro));
 
     [Fact]
     public void Item_fora_do_cadastro_do_guardian_bloqueia_a_linha()
     {
         var erro = Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha(material: "0009999999"), Retorno, Cadastro));
+            () => MapeadorProtocoloSd.Montar(Linha(material: "0009999999"), Retorno, "DEV110", Cadastro));
         Assert.Equal("SD_ITEM_NAO_CADASTRADO", erro.Codigo);
         Assert.Contains("9999999", erro.Detalhe, StringComparison.Ordinal);
     }
@@ -155,36 +155,36 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Recebedor_fora_do_cadastro_do_guardian_bloqueia_a_linha()
         => Assert.Equal("SD_RECEBEDOR_NAO_CADASTRADO", Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha(recebedor: "0020009999"), Retorno, Cadastro)).Codigo);
+            () => MapeadorProtocoloSd.Montar(Linha(recebedor: "0020009999"), Retorno, "DEV110", Cadastro)).Codigo);
 
     // O emissor deixou de participar: nao vai no protocolo e nao e conferido. Um emissor fora do
     // cadastro do Guardian nao bloqueia mais nada - quem precisa existir la e o recebedor.
     [Fact]
     public void Emissor_fora_do_cadastro_nao_bloqueia_mais()
-        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(emissor: "0020009999"), Retorno, Cadastro));
+        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(emissor: "0020009999"), Retorno, "DEV110", Cadastro));
 
     // Lista vazia significa "nao sei", e nao "pode tudo": sem cadastro conhecido a conferencia
     // simplesmente nao acontece e quem decide e o Guardian, no POST.
     [Fact]
     public void Sem_cadastro_conhecido_a_conferencia_nao_acontece()
-        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(material: "0009999999"), Retorno));
+        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(material: "0009999999"), Retorno, "DEV110"));
 
     [Theory]
     [InlineData(null, null, "SD_ITEM_AUSENTE")]
     [InlineData("", null, "SD_ITEM_AUSENTE")]
     public void Linha_sem_material_nao_vira_protocolo(string? material, string? _, string codigo)
         => Assert.Equal(codigo, Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha() with { Material = material }, Retorno)).Codigo);
+            () => MapeadorProtocoloSd.Montar(Linha() with { Material = material }, Retorno, "DEV110")).Codigo);
 
     [Fact]
     public void Linha_sem_recebedor_nao_vira_protocolo()
         => Assert.Equal("SD_RECEBEDOR_AUSENTE", Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha(recebedor: null), Retorno)).Codigo);
+            () => MapeadorProtocoloSd.Montar(Linha(recebedor: null), Retorno, "DEV110")).Codigo);
 
     [Fact]
     public void Linha_sem_emissor_continua_virando_protocolo()
         // O emissor saiu do protocolo em 04/11/2026; faltar nao bloqueia mais.
-        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(emissor: null), Retorno));
+        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(emissor: null), Retorno, "DEV110"));
 
     /// <summary>
     /// O caso que motivou a troca: a ordem 4274, em que emissor e recebedor sao PESSOAS
@@ -195,7 +195,7 @@ public sealed class ProtocoloPreCadastroSdTests
     public void Quando_emissor_e_recebedor_diferem_vai_o_recebedor()
     {
         var raiz = Json(MapeadorProtocoloSd.Montar(
-            Linha(emissor: "0020000610", recebedor: "0020000733"), Retorno));
+            Linha(emissor: "0020000610", recebedor: "0020000733"), Retorno, "DEV110"));
         var codigo = raiz.GetProperty("dadosProtocoloPreCadastro")
             .GetProperty("codigoEmissor").GetString();
         Assert.Equal("20000733", codigo);
@@ -205,11 +205,11 @@ public sealed class ProtocoloPreCadastroSdTests
     [Fact]
     public void Centro_fora_do_fluxo_nao_vira_protocolo()
         => Assert.Equal("SD_CENTRO_FORA_DO_FLUXO", Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha(centro: "9999"), Retorno)).Codigo);
+            () => MapeadorProtocoloSd.Montar(Linha(centro: "9999"), Retorno, "DEV110")).Codigo);
 
     [Fact]
     public void Centro_3008_tambem_e_aceito()
-        => Assert.Equal("3008", Campo(Json(MapeadorProtocoloSd.Montar(Linha(centro: "3008"), Retorno)),
+        => Assert.Equal("3008", Campo(Json(MapeadorProtocoloSd.Montar(Linha(centro: "3008"), Retorno, "DEV110")),
             CamposProtocoloSd.Centro));
 
     // A url de retorno recebe dados de pesagem: sem TLS e sem credencial embutida.
@@ -220,7 +220,7 @@ public sealed class ProtocoloPreCadastroSdTests
     [InlineData("")]
     public void Url_de_retorno_insegura_bloqueia_o_protocolo(string url)
         => Assert.Equal("SD_URL_RETORNO_INVALIDA", Assert.Throws<ProtocoloSdBloqueadoException>(
-            () => MapeadorProtocoloSd.Montar(Linha(), url)).Codigo);
+            () => MapeadorProtocoloSd.Montar(Linha(), url, "DEV110")).Codigo);
 }
 
 /// <summary>
@@ -239,7 +239,7 @@ public sealed class ReferenciaProtocoloSdTests
         { PedidoDoCliente = pedido };
 
     private static string Referencia(string? pedido)
-        => MapeadorProtocoloSd.Montar(Linha(pedido), Retorno)
+        => MapeadorProtocoloSd.Montar(Linha(pedido), Retorno, "DEV110")
             .DadosProtocoloPreCadastro.NumeroReferencia;
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class ReferenciaProtocoloSdTests
     [Fact]
     public void A_referencia_vai_no_json_enviado_ao_guardian()
     {
-        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha("49580"), Retorno));
+        var json = MapeadorProtocoloSd.Serializar(MapeadorProtocoloSd.Montar(Linha("49580"), Retorno, "DEV110"));
         Assert.Contains("\"numeroReferencia\":\"OV4274-10-49580\"", json, StringComparison.Ordinal);
     }
 

@@ -28,6 +28,11 @@ public sealed class SdProtocoloWorker(
     IEnviarProtocoloSdGateway guardian,
     TimeProvider relogio,
     ILogger<SdProtocoloWorker> log,
+    // O AMBIENTE DESTE PROCESSO, derivado do par SAP em SdProtocoloComposition e registrado la.
+    // Entra por injecao em vez de sair de SdProtocoloOptions de proposito: em Options ele seria
+    // sobrescritivel por configuracao, e um valor trocado no arquivo marcaria o protocolo com o
+    // ambiente errado - exatamente o que o campo 1006 existe para impedir.
+    FugaTES.Aplicacao.Configuracao.AmbienteSap ambiente,
     MotorSdCredenciais? credenciais = null) : BackgroundService
 {
     private readonly SdProtocoloOptions config = opcoes.Value;
@@ -122,6 +127,7 @@ public sealed class SdProtocoloWorker(
             {
                 chave = MapeadorProtocoloSd.ChaveNatural(linha);
                 pedido = MapeadorProtocoloSd.Montar(linha, config.UrlParaRetorno!,
+                    ambiente.Nome,
                     CadastroGuardianConhecido.Desconhecido);
             }
             // Linha que o mapeador bloqueia (campo faltando) e pulada: insistir a cada volta so

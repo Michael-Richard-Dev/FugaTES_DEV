@@ -86,7 +86,7 @@ public sealed class MmLinuxRuntime:IAsyncDisposable,IMmGuardianDispatcher
    delivery=new MmValidatedGuardianGateway(gate,raw);
    if(options.RetryCommandsEnabled&&retryOptions.Enabled)retry=new(new MmRetryPostgreSqlStore(database,options.AmbienteBanco),gate,raw,retryOptions);
   }
-  sender=new(registry,delivery,options.CallbackUrl,lease.CheckAsync);
+  sender=new(registry,delivery,options.CallbackUrl,options.AmbienteBanco.Nome,lease.CheckAsync);
  }
  public static async Task<MmLinuxRuntime> CreateAsync(MmLinuxOptions options,CancellationToken ct)
  {

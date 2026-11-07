@@ -1,3 +1,4 @@
+using FugaTES.Aplicacao.Configuracao;
 using FugaTES.Aplicacao.Modelos.Guardian;
 using FugaTES.Aplicacao.Modelos.Sd;
 
@@ -46,10 +47,25 @@ public static class MapeadorProtocoloSd
     public static string Serializar(ProtocoloPreCadastroSdRequest pedido)
         => System.Text.Json.JsonSerializer.Serialize(pedido, JsonOpcoes);
 
+    /// <param name="ambiente">
+    /// O nome do ambiente deste processo - "DEV110" ou "QAS120" -, que vai no campo adicional
+    /// 1006 e e por onde a devolutiva do Guardian sabe para qual ambiente responder.
+    ///
+    /// E OBRIGATORIO de proposito, e nao um opcional com DEV110 por padrao: esquecer de passar
+    /// seria um protocolo do QAS120 marcado como DEV, que e exatamente o que este campo existe
+    /// para impedir. Melhor quebrar a compilacao de quem esqueceu.
+    /// </param>
     public static ProtocoloPreCadastroSdRequest Montar(
-        OrdemVendaSdLeitura linha, string urlParaRetorno, CadastroGuardianConhecido? cadastro = null)
+        OrdemVendaSdLeitura linha, string urlParaRetorno, string ambiente,
+        CadastroGuardianConhecido? cadastro = null)
     {
         ArgumentNullException.ThrowIfNull(linha);
+        // Ambiente ausente ou nao aprovado bloqueia a LINHA pelo caminho de sempre, e nao com uma
+        // excecao que ninguem pega: os dois sitios do desktop estao dentro de
+        // catch(ProtocoloSdBloqueadoException), entao a previa mostra o motivo e o automatico pula.
+        var nomeAmbiente = AmbientesBanco.PorNome(ambiente)?.Nome
+            ?? throw new ProtocoloSdBloqueadoException("SD_AMBIENTE_NAO_APROVADO",
+                "Sem o ambiente deste processo o protocolo nao pode dizer de onde veio, e a devolutiva do Guardian nao saberia para onde responder.");
         cadastro ??= CadastroGuardianConhecido.Desconhecido;
 
         if (!Uri.TryCreate(urlParaRetorno, UriKind.Absolute, out var retorno)
@@ -107,7 +123,7 @@ public static class MapeadorProtocoloSd
                     new(CamposProtocoloSd.OrdemVenda, ordem),
                     new(CamposProtocoloSd.Remessa, CamposProtocoloSd.NaoSeAplica),
                     new(CamposProtocoloSd.PedidoCompra, CamposProtocoloSd.NaoSeAplica),
-                    new(CamposProtocoloSd.Lacre, CamposProtocoloSd.NaoSeAplica),
+                    new(CamposProtocoloSd.Ambiente, nomeAmbiente),
                     new(CamposProtocoloSd.Silo, CamposProtocoloSd.NaoSeAplica),
                     new(CamposProtocoloSd.Quadrante, CamposProtocoloSd.NaoSeAplica),
                     new(CamposProtocoloSd.LinhaDaOrdem, item_linha)

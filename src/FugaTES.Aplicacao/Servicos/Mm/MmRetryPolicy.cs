@@ -20,7 +20,16 @@ public static class MmRetryPolicy
   {
    if(r.Chave!=MapeadorProtocoloMm.ChaveNatural(s)||r.Pedido!=MapeadorProtocoloMm.Codigo(s.Pedido)||r.Item!=MapeadorProtocoloMm.Codigo(s.Item)||r.Centro!=s.Centro||r.SourceSha256!=MapeadorProtocoloMm.SourceHash(s)||!MmRetryOptions.Hash(r.Sha256)||Encoding.UTF8.GetByteCount(r.JsonEnviado)>65536||Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.JsonEnviado)))!=r.Sha256)return Deny("MM_RETRY_SOURCE_CHANGED");
    var original=JsonSerializer.Deserialize<ProtocoloPreCadastroMmRequest>(r.JsonEnviado,JsonSerializerOptions.Web);
-   if(original?.Configuracao?.UrlParaRetorno is not{} callback||MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(s,callback))!=r.JsonEnviado)return Deny("MM_RETRY_SOURCE_CHANGED");
+      // O AMBIENTE VEM DO PROPRIO JSON GUARDADO, campo adicional 1006.
+   //
+   // Esta conferencia prova que o JSON armazenado e exatamente o que montariamos de novo; por
+   // isso ela precisa do MESMO ambiente da ida, e nao do ambiente de quem esta avaliando agora.
+   // Se o 1006 de la nao for um ambiente aprovado, Exigir lanca e o catch abaixo devolve
+   // MM_RETRY_SOURCE_CHANGED - que e a resposta certa para um payload guardado que diz um
+   // ambiente que nao existe.
+   var ambienteOriginal=original?.DadosProtocoloPreCadastro?.CamposAdicionais
+       ?.FirstOrDefault(c=>c is not null&&c.Numero==FugaTES.Aplicacao.Configuracao.CampoAmbienteGuardian.Numero)?.Valor;
+   if(original?.Configuracao?.UrlParaRetorno is not{} callback||MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(s,callback,ambienteOriginal!))!=r.JsonEnviado)return Deny("MM_RETRY_SOURCE_CHANGED");
   }
   catch{return Deny("MM_RETRY_SOURCE_CHANGED");}
   if(r.Http is null&&IsPrecheck(r.Mensagem))return new(true,"MM_RETRY_MASTERDATA_RECHECK_REQUIRED","Revalidar emissor e material antes da recuperação.");

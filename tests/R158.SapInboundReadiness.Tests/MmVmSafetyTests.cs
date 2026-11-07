@@ -14,7 +14,7 @@ public sealed class MmVmSafetyTests
  public async Task Lost_session_lock_blocks_POST_before_or_after_reservation(bool afterReserve)
  {
   var db=new Registry();var gateway=new Gateway();var checks=0;
-  var sender=new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm",_=>Task.FromResult(afterReserve&&++checks==1));
+  var sender=new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm","DEV110",_=>Task.FromResult(afterReserve&&++checks==1));
   await sender.ProcessarAsync([Fixture.Linha()],default);
   Assert.Equal(0,gateway.Calls);Assert.Equal(afterReserve?1:0,db.Rows.Count);
   if(afterReserve)Assert.Equal(EstadoProtocoloMm.Indeterminado,Assert.Single(db.Rows.Values).Estado);
@@ -28,13 +28,13 @@ public sealed class MmVmSafetyTests
    db.Rows[key]=new(Guid.NewGuid(),key,row.Pedido,row.Item,row.Centro,"{}","HISTORICAL_TEST",created?EstadoProtocoloMm.Criado:EstadoProtocoloMm.Recusado,created?200:400,created?13L+i:null,"preserved",DateTimeOffset.UtcNow);
   }
   var before=db.Rows.ToDictionary(x=>x.Key,x=>x.Value);
-  for(var restart=0;restart<2;restart++)await new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm",_=>Task.FromResult(true)).ProcessarAsync(rows,default);
+  for(var restart=0;restart<2;restart++)await new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm","DEV110",_=>Task.FromResult(true)).ProcessarAsync(rows,default);
   Assert.Equal(0,gateway.Calls);Assert.Equal(166,db.Rows.Count);foreach(var old in before)Assert.Equal(old.Value,db.Rows[old.Key]);
  }
  [Fact] public async Task Shutdown_after_external_success_still_closes_the_same_reservation()
  {
   var db=new Registry();using var stop=new CancellationTokenSource();var gateway=new Gateway{Handle=_=>{stop.Cancel();return Task.FromResult(new ResultadoProtocoloMm(EstadoProtocoloMm.Criado,200,111,"ok"));}};
-  await new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm",_=>Task.FromResult(true)).ProcessarAsync([Fixture.Linha()],stop.Token);
+  await new EnvioAutomaticoMm(db,gateway,"https://example.invalid/mm","DEV110",_=>Task.FromResult(true)).ProcessarAsync([Fixture.Linha()],stop.Token);
   Assert.Equal(1,gateway.Calls);Assert.Equal(EstadoProtocoloMm.Criado,Assert.Single(db.Rows.Values).Estado);
  }
  [Fact] public async Task Inert_host_can_start_and_stop_without_database_secret_or_network()

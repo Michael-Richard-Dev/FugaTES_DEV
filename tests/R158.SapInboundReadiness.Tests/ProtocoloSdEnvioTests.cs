@@ -89,15 +89,19 @@ public sealed class ProtocoloSdEnvioTests
     // era F096D7785DE97524554FDE99A754B514A085EC9C4B04ED5F124024A9963EA96A, e em 04/11 mudou de
     // novo, ao entrar o campo numeroReferencia (01A1D6F7...63CD -> 5414408B...4FC6). Esta linha so pode
     // mudar junto com uma decisao escrita; se ela quebrar sem uma, o mapeamento regrediu.
+    //
+    // 07/11/2026, DECISAO DO OPERADOR: o campo adicional 1006 passou a levar o NOME DO AMBIENTE
+    // ("DEV110" ou "QAS120") no lugar do "0" que sobrou do lacre, para a devolutiva do Guardian
+    // saber para qual ambiente responder (5414408B...4FC6 -> 2A2109F2...5407).
     [Fact]
     public void Impressao_do_protocolo_6_continua_a_mesma()
     {
         var linha = new OrdemVendaSdLeitura("3011", "0000000782", "0007000000", "000010",
             "A", "ZBAL", "3000", "0020000184", "01", "0020000733", "{}");
         var pedido = MapeadorProtocoloSd.Montar(linha,
-            "https://webhook.site/717543aa-e052-4a2d-95b1-53983c881c1e");
+            "https://webhook.site/717543aa-e052-4a2d-95b1-53983c881c1e", "DEV110");
         Assert.Equal("782/10", MapeadorProtocoloSd.ChaveNatural(linha));
-        Assert.Equal("5414408BC83FB3CBA3A1430E8488E9B23A8B4724C744CBB755B570DD48DC4FC6",
+        Assert.Equal("2A2109F2DE5B2D7A5B74A0FBDE0017AC95CBDEBCD1BC54B7E87995DC906D5407",
             GuardianProtocoloSdClient.Impressao(pedido));
     }
 }

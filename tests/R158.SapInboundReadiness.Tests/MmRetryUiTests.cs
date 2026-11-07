@@ -5,7 +5,7 @@ using FugaTES.WinForms.Mm;
 namespace FugaTES.Testes;
 public sealed class MmRetryUiTests
 {
- static MmGuardianMonitorRow Row(bool success=false)=>new(MmRetryPolicyTests.Source(),MmRetryPolicyTests.Record() with{Estado=success?EstadoProtocoloMm.Criado:EstadoProtocoloMm.Recusado,ProtocoloId=success?42:null,Http=success?201:null},"https://example.invalid/mm","MM_GUARDIAN_VERIFICADO");
+ static MmGuardianMonitorRow Row(bool success=false)=>new(MmRetryPolicyTests.Source(),MmRetryPolicyTests.Record() with{Estado=success?EstadoProtocoloMm.Criado:EstadoProtocoloMm.Recusado,ProtocoloId=success?42:null,Http=success?201:null},"https://example.invalid/mm","MM_GUARDIAN_VERIFICADO","DEV110");
  [Fact] public async Task Double_click_does_not_submit_two_commands()
  {
   var fake=new Client{Pause=true};var controller=new MmRetryController(fake);var row=Row();fake.CurrentReservation=row.Registro!.ReservaId;

@@ -32,7 +32,11 @@ public static class MmSnapshotDocumentGuard
    if(row.Estado!=EstadoProtocoloMm.Criado&&row.ProtocoloId is not null)Reject();
    if(row.ProtocoloId is {} protocol&&!protocols.Add(protocol))Reject();
    if(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.JsonEnviado)))!=row.Sha256)Reject();
-   ValidateGuardianDocument(row,value.GuardianCallback!);
+   // O AMBIENTE SAI DO PROPRIO SNAPSHOT (Origin+Client), e nao de quem esta validando: um
+   // snapshot do QAS120 lido por um processo do DEV tem de continuar valido, e o que precisa
+   // casar e o campo 1006 do payload com o ambiente DAQUELE snapshot.
+   ValidateGuardianDocument(row,value.GuardianCallback!,
+    FugaTES.Aplicacao.Configuracao.AmbientesSap.Por(value.Origin,value.Client)?.Nome);
   }
  }
  private static void ValidateSource(PedidoCompraMmLeitura row)
@@ -42,13 +46,15 @@ public static class MmSnapshotDocumentGuard
    _PurchaseOrderItem=new{PurchaseOrder=row.Pedido,PurchaseOrderItem=row.Item,Plant=row.Centro,Material=row.Material,MaterialGroup=row.GrupoMaterial,OrderQuantity=row.Quantidade,PurchaseOrderQuantityUnit=row.Unidade}});
   if(!JsonNode.DeepEquals(expected,JsonNode.Parse(row.Json,new JsonNodeOptions(),new JsonDocumentOptions{MaxDepth=8})))Reject();
  }
- private static void ValidateGuardianDocument(RegistroProtocoloMm row,string callback)
+ private static void ValidateGuardianDocument(RegistroProtocoloMm row,string callback,string? ambiente)
  {
   using var document=JsonDocument.Parse(row.JsonEnviado,new JsonDocumentOptions{MaxDepth=8});NoDuplicates(document.RootElement);
   var dto=JsonSerializer.Deserialize<ProtocoloPreCadastroMmRequest>(row.JsonEnviado,Strict);
   if(dto?.Configuracao?.UrlParaRetorno!=callback||dto.DadosProtocoloPreCadastro is not {} data||data.Id!=0||!Code(data.CodigoItem,30)||!Code(data.CodigoEmissor,20)||data.CodigoItem=="0"||data.CodigoEmissor=="0")Reject();
   var fields=dto!.DadosProtocoloPreCadastro.CamposAdicionais;
-  string[] expected=["E",row.Centro,"0","0","0",row.Pedido,"0","0","0",row.Item];
+  // O 1006 (indice 6) era "0" e passou a levar o AMBIENTE em 07/11/2026.
+  if(FugaTES.Aplicacao.Configuracao.AmbientesBanco.PorNome(ambiente) is null)Reject();
+  string[] expected=["E",row.Centro,"0","0","0",row.Pedido,ambiente!,"0","0",row.Item];
   if(fields is null||fields.Count!=10||fields.Any(x=>x is null)||fields.Select(x=>x.Numero).Distinct().Count()!=10)Reject();
   foreach(var field in fields)if(field.Numero is <1000 or >1009||field.Valor!=expected[field.Numero-1000])Reject();
  }

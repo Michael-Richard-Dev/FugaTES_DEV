@@ -5,7 +5,7 @@ using FugaTES.Aplicacao.Modelos.Mm;
 namespace FugaTES.Aplicacao.Servicos.Mm;
 public sealed record MmCicloEnvio(int Criados,int Bloqueados,string Estado);
 /// <summary>Reserva antes do POST; nenhuma resposta ambígua libera a chave. Sem UI ou retry.</summary>
-public sealed class EnvioAutomaticoMm(IRegistroProtocolosMm registro,IEnviarProtocoloMmGateway guardian,string callback,Func<CancellationToken,Task<bool>>? ownershipProof=null)
+public sealed class EnvioAutomaticoMm(IRegistroProtocolosMm registro,IEnviarProtocoloMmGateway guardian,string callback,string ambiente,Func<CancellationToken,Task<bool>>? ownershipProof=null)
 {
     private int ocupado;
     public async Task<MmCicloEnvio> ProcessarAsync(IReadOnlyList<PedidoCompraMmLeitura> linhas,CancellationToken ct,Func<bool>? admissaoAtual=null)
@@ -20,7 +20,7 @@ public sealed class EnvioAutomaticoMm(IRegistroProtocolosMm registro,IEnviarProt
                 ct.ThrowIfCancellationRequested();
                 if(admitidos>=10||admissaoAtual?.Invoke()==false)break;
                 string chave,json;
-                try{chave=MapeadorProtocoloMm.ChaveNatural(linha);json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(linha,callback));}
+                try{chave=MapeadorProtocoloMm.ChaveNatural(linha);json=MapeadorProtocoloMm.Serializar(MapeadorProtocoloMm.Montar(linha,callback,ambiente));}
                 catch(InvalidOperationException){bloqueados++;continue;}
                 if(anteriores.ContainsKey(chave))continue;
                 var bytes=Encoding.UTF8.GetBytes(json);var hash=Convert.ToHexString(SHA256.HashData(bytes));

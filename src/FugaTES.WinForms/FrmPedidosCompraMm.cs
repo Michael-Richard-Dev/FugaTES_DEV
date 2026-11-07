@@ -97,7 +97,12 @@ public partial class FrmPedidosCompraMm : Form
         var term=filtro.Text.Trim();var plant=centros.SelectedItem?.ToString()??"Todos";
         var rows=current.Items.Where(x=>(plant=="Todos"||x.Centro==plant)&&(term.Length==0||x.Pedido.Contains(term,StringComparison.OrdinalIgnoreCase)||x.Material.Contains(term,StringComparison.OrdinalIgnoreCase)||x.Fornecedor.Contains(term,StringComparison.OrdinalIgnoreCase))).ToList();
         var registros=current.GuardianRecords.ToDictionary(x=>x.Chave,StringComparer.Ordinal);
-        grid.DataSource=rows.Select(x=>new MmGuardianMonitorRow(x,registros.GetValueOrDefault(FugaTES.Aplicacao.Servicos.Mm.MapeadorProtocoloMm.ChaveNatural(x)),current.GuardianCallback,current.GuardianState)).ToList();
+        grid.DataSource=rows.Select(x=>new MmGuardianMonitorRow(x,registros.GetValueOrDefault(FugaTES.Aplicacao.Servicos.Mm.MapeadorProtocoloMm.ChaveNatural(x)),            // O AMBIENTE VEM DO SNAPSHOT OBSERVADO, nao do perfil em disco. Ler o perfil aqui
+            // fazia a montagem das linhas depender de um arquivo ao lado do binario, e o grid
+            // ficava VAZIO onde ele nao existe - foi o que quebrou quatro telas em 07/11/2026.
+            // O snapshot ja diz de qual par SAP ele veio, e e esse o ambiente daquele dado.
+            current.GuardianCallback,current.GuardianState,
+            FugaTES.Aplicacao.Configuracao.AmbientesSap.Por(current.Origin,current.Client)?.Nome??"")).ToList();
         if(selected is not null)
             foreach(DataGridViewRow row in grid.Rows)
                 if(row.DataBoundItem is MmGuardianMonitorRow item&&item.Pedido==selected.Pedido&&item.Item==selected.Item){row.Selected=true;grid.CurrentCell=row.Cells[0];break;}

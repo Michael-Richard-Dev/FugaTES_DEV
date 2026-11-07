@@ -70,6 +70,10 @@ public static class SdProtocoloComposition
         // cluster, nao do banco.
         ExigirBancoDoAmbiente(conexao, ambiente);
 
+        // O AMBIENTE DESTE PROCESSO, para quem precisa dele depois - hoje o campo adicional 1006
+        // do protocolo. Registrado como o objeto derivado do par SAP, nao como string de
+        // configuracao: assim nao ha um segundo lugar onde alguem possa dizer outro ambiente.
+        services.AddSingleton(ambiente);
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(conexao).Build());
         services.AddSingleton<IRegistroProtocolosSd>(sp =>
             new RegistroProtocolosSdPostgreSql(sp.GetRequiredService<NpgsqlDataSource>()));
