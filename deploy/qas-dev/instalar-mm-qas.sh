@@ -28,7 +28,14 @@ ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
 UNIDADES="${UNIDADES:-/etc/systemd/system}"
 MM_DIR="${MM_DIR:-/var/lib/fugates-mm-qas}"
 RUNTIME="$ENV_QAS/mm-runtime.json"
-UNIDADE=fugates-mm-qas
+CONFIG_MM="${CONFIG_MM:-/home/michael/.fugates-mm-qas/config}"   # MmRetryPolicyFile.PolicyPathFor(QAS120)
+# O NOME DA UNIDADE NAO E ESCOLHA MINHA. MmRetryPolicyFile.RuntimeDirectoryFor(QAS120) devolve
+# "/run/credentials/fugates-mm-qas-purchase-orders.service", e o systemd monta as credenciais em
+# /run/credentials/<nome da unidade>. Qualquer outro nome faz o motor recusar com
+# MM_RETRY_RUNTIME_SCOPE_REJECTED - o nome da unidade E parte do contrato.
+#
+# Eu havia inventado "fugates-mm-qas" sem olhar o que o codigo esperava.
+UNIDADE=fugates-mm-qas-purchase-orders
 DEV_MM="${DEV_MM:-fugates-mm-purchase-orders}"
 QAS_MT="${QAS_MT:-fugates-sd-protocolo-qas}"
 
@@ -169,12 +176,53 @@ EOF
     CONCLUIDO=1; exit 1; }
   echo "== passfile tem a linha do papel MM do QAS e o servico consegue le-la"
 
+  # OS DOIS ARQUIVOS DE CREDENCIAL DO QAS, conferidos pela IDENTIDADE que declaram.
+  #
+  # O motor le a senha do banco de um JSON e confere username, database e port DENTRO dele contra
+  # o que esta configurado (MM_PROVIDER_IDENTITY_REJECTED). Herdar o LoadCredential do DEV - que
+  # foi o que eu fiz primeiro - entrega um arquivo que diz fugates_mm_app/fugates_dev, e a guarda
+  # recusa, corretamente.
+  #
+  # A senha NAO e lida aqui: so os tres campos de identidade, que nao sao segredo.
+  faltou=0
+  for arq in "$CONFIG_MM/database.credential.json" "$CONFIG_MM/retry-policy.json"; do
+    [ -f "$arq" ] || { echo "   ausente: $arq"; faltou=1; }
+  done
+  if [ "$faltou" = 0 ]; then
+    for campo in "username:$PAPEL_MM" "database:$BANCO_QAS" "port:5433"; do
+      k="${campo%%:*}"; v="${campo##*:}"
+      lido="$(grep -oE "\"$k\"[[:space:]]*:[[:space:]]*\"?[A-Za-z0-9_]+\"?" "$CONFIG_MM/database.credential.json" \
+              | head -1 | sed 's/.*:[[:space:]]*//; s/"//g')"
+      [ "$lido" = "$v" ] || { echo "   $CONFIG_MM/database.credential.json diz $k=\"$lido\"; o QAS120 e \"$v\""; faltou=1; }
+    done
+  fi
+  if [ "$faltou" != 0 ]; then
+    echo
+    echo "Crie os dois arquivos do QAS (os caminhos sao os que o CODIGO espera):"
+    echo
+    echo "   sudo install -d -m 0700 -o $U -g $U $CONFIG_MM"
+    echo
+    echo "   # a senha nao fica no historico:"
+    echo "   read -rs -p 'senha do $PAPEL_MM: ' S && printf '{\"username\":\"$PAPEL_MM\",\"database\":\"$BANCO_QAS\",\"port\":5433,\"password\":\"%s\"}\n' \"\$S\" \\"
+    echo "     | sudo tee $CONFIG_MM/database.credential.json > /dev/null; unset S"
+    echo
+    echo "   # a politica de retry: copie a forma da do DEV e ajuste o que for do QAS"
+    echo "   sudo cp /home/michael/.fugates-mm/config/retry-policy.json $CONFIG_MM/retry-policy.json"
+    echo
+    echo "   sudo chown -R $U:$U $CONFIG_MM && sudo chmod 0400 $CONFIG_MM/*.json"
+    echo
+    echo "Nada foi alterado."
+    CONCLUIDO=1; exit 1
+  fi
+  echo "== os dois arquivos de credencial do QAS existem e declaram a identidade do QAS120"
+
   # A UNIDADE E A DO DEV COPIADA, com o Mode e as credenciais que ela ja declara. O texto, e nao
   # o relatorio: foi assim que o LoadCredential apareceu nos outros servicos.
   herdadas="$(systemctl cat "$DEV_MM" 2>/dev/null \
     | awk '/^\[Service\]/{d=1;next} /^\[/{d=0} d' \
     | grep -vE '^[[:space:]]*([#;]|$)' \
-    | grep -vE '^[[:space:]]*(ExecStart|ExecStartPre|EnvironmentFile|WorkingDirectory|SyslogIdentifier|SetCredential|User|Group|StateDirectory|StateDirectoryMode|ReadWritePaths|Environment=HostIntegracao__Mode)[[:space:]]*=')"
+    | grep -vE '^[[:space:]]*(ExecStart|ExecStartPre|EnvironmentFile|WorkingDirectory|SyslogIdentifier|SetCredential|User|Group|StateDirectory|StateDirectoryMode|ReadWritePaths|Environment=HostIntegracao__Mode)[[:space:]]*=' \
+    | grep -v '/\.fugates-mm/')"   # os LoadCredential do DEV: o QAS tem os dele, escritos abaixo
 
   {
     echo "[Unit]"
@@ -194,6 +242,10 @@ EOF
     # E a mesma armadilha do ExecStart e do WorkingDirectory, que eu ja excluia: diretiva que
     # carrega caminho do ambiente de origem nao se copia. So que estas duas eu nao tinha visto -
     # de novo, a lista do que excluir era o que eu tinha lembrado.
+    # As credenciais do QAS, nos caminhos que o PROPRIO CODIGO define:
+    # MmRetryPolicyFile.PolicyPathFor(QAS120) e DatabasePathFor(QAS120).
+    echo "LoadCredential=carrier-hml-postgres-password:$CONFIG_MM/database.credential.json"
+    echo "LoadCredential=mm-retry-policy:$CONFIG_MM/retry-policy.json"
     echo "StateDirectory=$(basename "$MM_DIR")"
     echo "StateDirectoryMode=0700"
     echo "ReadWritePaths=$MM_DIR"
