@@ -55,7 +55,7 @@ if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh'
 Write-Host ''
 Write-Host '  # 1) nada e alterado: so mostra o que existe e as CHAVES de ambiente do DEV'
 Write-Host '  sudo ~/instalar-servicos-qas.sh conferir'
