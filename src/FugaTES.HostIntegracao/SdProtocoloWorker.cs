@@ -109,6 +109,12 @@ public sealed class SdProtocoloWorker(
         var criados = 0;
         var recusados = 0;
         var pulados = 0;
+        // POR QUE a linha ficou fora do recorte. "Fora do recorte" sozinho nao distingue duas
+        // causas muito diferentes: ordem ANTERIOR ao corte (dado, esperado) e ordem SEM data de
+        // criacao (defeito de leitura, porque o $filter do SAP ja exige a data). Em 07/11/2026
+        // uma ordem do QAS120 apareceu como "1 fora do recorte" e levou horas para separar isso.
+        var semDataCriacao = 0;
+        var anterioresAoCorte = 0;
 
         foreach (var linha in resultado.Dados)
         {
@@ -118,8 +124,19 @@ public sealed class SdProtocoloWorker(
             // Cinto e suspensorio: o corte ja vai no $filter do SAP, mas quem cria protocolo real
             // confere de novo aqui. Ordem sem data de criacao nao passa - nao saber quando foi
             // criada nao e o mesmo que ser recente.
-            if (linha.DataCriacao is not DateTime criada
-                || DateOnly.FromDateTime(criada) < config.CorteCriacao) { pulados++; continue; }
+            if (linha.DataCriacao is not DateTime criada)
+            {
+                // O SAP devolveu a linha, logo ela passou no $filter por CreationDate la. Chegar
+                // aqui sem data e o NOSSO lado nao ter entendido o campo - formato de data, por
+                // exemplo. Nomear a ordem poupa o trabalho de adivinhar qual era.
+                semDataCriacao++; pulados++;
+                log.LogWarning("SD_MOTOR_SEM_DATA_CRIACAO: ordem {Ordem}, linha {Linha}. "
+                    + "O SAP a devolveu sob o filtro de data, entao o campo veio e nao foi lido.",
+                    linha.CodigoOrdemVenda, linha.LinhaItem);
+                continue;
+            }
+            if (DateOnly.FromDateTime(criada) < config.CorteCriacao)
+            { anterioresAoCorte++; pulados++; continue; }
 
             string chave;
             ProtocoloPreCadastroSdRequest pedido;
@@ -171,8 +188,11 @@ public sealed class SdProtocoloWorker(
         // tem como saber se o servico esta vivo.
         log.LogInformation(
             "SD_MOTOR_VOLTA: {Linhas} linha(s) lidas, {Criados} criado(s), {Recusados} recusado(s), "
-            + "{Pulados} fora do recorte, {Conhecidas} ja com protocolo.",
+            + "{Pulados} fora do recorte ({SemData} sem data de criacao, {Antes} anterior(es) a {Corte}), "
+            + "{Conhecidas} ja com protocolo.",
             resultado.Dados.Count, criados, recusados, pulados,
+            semDataCriacao, anterioresAoCorte, config.CorteCriacao.ToString("yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture),
             resultado.Dados.Count - criados - recusados - pulados);
     }
 }
