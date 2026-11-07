@@ -29,3 +29,45 @@ public sealed class ToledoSystemdCredentialScopeTests
  public void Runtime_proof_does_not_allow_other_credential_permission_bits(UnixFileMode extra)=>Assert.Throws<CarrierServiceStartupException>(()=>CarrierSystemdCredentials.ValidateMode(File440|extra,true));
  [Fact] public void Legacy_owner_read_only_policy_stays_compatible()=>CarrierSystemdCredentials.ValidateMode(UnixFileMode.UserRead,false);
 }
+
+/// <summary>
+/// O RECEPTOR DO QAS120 TEM DIRETORIO PROPRIO, e ate 07/11/2026 ele nao era aprovado.
+///
+/// O caminho estava cravado no nome da unidade do DEV. O receptor do QAS roda como
+/// fugates-callback-qas.service, entao o diretorio de credenciais dele e outro: deixava de ser
+/// diretorio aprovado, a conferencia de permissao reprovava, e a CarrierServiceStartupException
+/// era engolida por um catch vazio no DocumentoToledoSapGateway. Na tela, "Falha / acao manual"
+/// sem motivo, com a pesagem ja correlacionada.
+///
+/// Ampliar e acrescentar o nome NA LISTA, como o par (Environment, porta) e o par (banco, papel).
+/// Diretorio de qualquer outro servico continua fora - e e isso que o segundo teste prova.
+/// </summary>
+public sealed class ToledoSystemdCredentialScopeQasTests
+{
+    const string Qas="/run/credentials/fugates-callback-qas.service";
+    const string Dev="/run/credentials/fugates-toledo-callback.service";
+    const UnixFileMode Dir550=UnixFileMode.UserRead|UnixFileMode.UserExecute|UnixFileMode.GroupRead|UnixFileMode.GroupExecute;
+    const UnixFileMode Parent755=Dir550|UnixFileMode.UserWrite|UnixFileMode.OtherRead|UnixFileMode.OtherExecute;
+
+    [Theory][InlineData(Qas)][InlineData(Dev)]
+    public void Os_dois_receptores_sao_aprovados(string diretorio)
+        => Assert.True(CarrierSystemdCredentials.IsApprovedToledoRuntimeDirectory(
+            "carrier-hml-sap-password",diretorio,diretorio,Dir550,Parent755,false));
+
+    [Theory]
+    [InlineData("/run/credentials/fugates-sd-protocolo-qas.service")]
+    [InlineData("/run/credentials/fugates-acm-motor-qas.service")]
+    [InlineData("/run/credentials/fugates-callback-qas.service.evil")]
+    [InlineData("/run/credentials/qas.service")]
+    public void Diretorio_de_outro_servico_continua_fora(string diretorio)
+        => Assert.False(CarrierSystemdCredentials.IsApprovedToledoRuntimeDirectory(
+            "carrier-hml-sap-password",diretorio,diretorio,Dir550,Parent755,false));
+
+    /// <summary>O diretorio declarado e o do runtime tem de ser o MESMO: cruzar os dois nao passa.</summary>
+    [Fact]
+    public void Cruzar_o_diretorio_do_dev_com_o_do_qas_nao_passa()
+    {
+        Assert.False(CarrierSystemdCredentials.IsApprovedToledoRuntimeDirectory("carrier-hml-sap-password",Qas,Dev,Dir550,Parent755,false));
+        Assert.False(CarrierSystemdCredentials.IsApprovedToledoRuntimeDirectory("carrier-hml-sap-password",Dev,Qas,Dir550,Parent755,false));
+    }
+}

@@ -20,11 +20,23 @@ public sealed class CarrierSystemdCredentials(string directory,AmbienteBanco? am
     public static bool IsApprovedToledoRuntimeDirectory(string name,string directory,string? runtimeDirectory,
         UnixFileMode directoryMode,UnixFileMode parentMode,bool hasLinks)
     {
-        const string expected="/run/credentials/fugates-toledo-callback.service";
+        // OS DOIS RECEPTORES, e ampliar aqui e deliberado - nao um afrouxamento.
+        //
+        // Era um nome so, o da unidade do DEV. O receptor do QAS roda como
+        // fugates-callback-qas.service, entao o diretorio de credenciais dele e outro e NAO
+        // casava: deixava de ser diretorio aprovado, a conferencia de permissao seguinte
+        // reprovava, e a CarrierServiceStartupException resultante era engolida pelo catch do
+        // DocumentoToledoSapGateway. Na tela isso aparecia como "Falha / acao manual" sem motivo.
+        //
+        // E o mesmo desenho do par (Environment, porta) em ToledoCallbackAdmission e do par
+        // (banco, papel) em AmbientesBanco: o nome da unidade e CONTRATO, e atender um ambiente
+        // novo e acrescenta-lo na lista, nominalmente. Diretorio de outro servico continua fora.
+        string[] aprovados=["/run/credentials/fugates-toledo-callback.service",
+                            "/run/credentials/fugates-callback-qas.service"];
         var owner=UnixFileMode.UserRead|UnixFileMode.UserExecute;
         var serviceGroup=owner|UnixFileMode.GroupRead|UnixFileMode.GroupExecute;
         return (name is "carrier-hml-sap-user" or "carrier-hml-sap-password") &&
-            directory==expected&&runtimeDirectory==expected&&!hasLinks&&
+            Array.IndexOf(aprovados,directory)>=0&&runtimeDirectory==directory&&!hasLinks&&
             (directoryMode==owner||directoryMode==serviceGroup)&&
             (parentMode&(UnixFileMode.GroupWrite|UnixFileMode.OtherWrite))==0;
     }
