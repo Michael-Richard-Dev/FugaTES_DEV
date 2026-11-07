@@ -106,6 +106,17 @@ public static partial class ToledoSapODataPayload
  {
   var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var p in value)if(!seen.Add(p.Key))throw Bad("SAP_DUPLICATE_PROPERTY");
   foreach(var expected in names){var actual=value.Select(p=>p.Key).SingleOrDefault(k=>string.Equals(k,expected,StringComparison.OrdinalIgnoreCase));if(actual is not null&&actual!=expected){var node=value[actual];value.Remove(actual);value.Add(expected,node);}}
+  // CAMPO FORA DA LISTA SAI, e isto nao e zelo: a entidade OData do SAP tem forma FIXA e recusa
+  // propriedade desconhecida. Em 07/11/2026 o Guardian passou a mandar "Ambiente" dentro de
+  // to_Pesagem - campo NOSSO, para a devolutiva saber a qual ambiente responder - e o SAP
+  // respondeu 400 com "Property 'Ambiente' is invalid". Ate aqui o Names so normalizava caixa e
+  // barrava duplicata, entao tudo o que o Guardian acrescentasse ao payload dele viajava para o
+  // SAP e derrubava a perna final do fluxo.
+  //
+  // Esta lista e o CONTRATO do que nos enviamos. O Guardian pode crescer o payload dele a
+  // vontade; o que vai ao SAP continua sendo exatamente o que esta declarado.
+  foreach(var extra in value.Select(p=>p.Key).Where(k=>!names.Contains(k,StringComparer.Ordinal)).ToArray())
+   value.Remove(extra);
  }
  static string Text(JsonNode? n)=>n is null?"":n.GetValueKind()==JsonValueKind.String?n.GetValue<string>():throw Bad("SAP_TEXT_REQUIRED");
  static string Scalar(JsonNode? n)=>n is null?"":n.GetValueKind()==JsonValueKind.String?n.GetValue<string>():n.GetValueKind()==JsonValueKind.Number?n.ToJsonString():throw Bad("SAP_SCALAR_REQUIRED");

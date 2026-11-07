@@ -71,10 +71,37 @@ public sealed class DocumentoToledoSapGateway(SapODataHttpExecutor executor,Tole
             if(proof is not null)return Confirmed(ResultadoToledoSapCodigo.RecebimentoConfirmadoSap,code,true,proof,prepared);
             var result=code is >=200 and <300?ResultadoToledoSapCodigo.AceiteHttpSemConfirmacaoEmpresarial:
                 code is >=400 and <500&&code is not(408 or 429)?ResultadoToledoSapCodigo.RejeicaoHttp:ResultadoToledoSapCodigo.ResultadoIndeterminado;
-            return new(result,code,true){RequestSha256=prepared.Sha256,PayloadVersion=ToledoSapPreparedPayload.Version};
+            // A MENSAGEM DO SAP VAI JUNTO. Ela estava aqui, em response.Body, e era descartada:
+            // o registro dizia "RejeicaoHttp 400" e mais nada, entao sabia-se QUE o SAP recusou e
+            // nunca POR QUE. Quarto ponto cego do mesmo tipo em 07/11/2026.
+            //
+            // E texto de erro de validacao do SAP - nao credencial, nao cabecalho, nao corpo
+            // inteiro: so o <message> (ou error.message.value), normalizado e cortado em 300.
+            return new(result,code,true){RequestSha256=prepared.Sha256,PayloadVersion=ToledoSapPreparedPayload.Version,
+                DetailCode=MensagemSap(response.Body)};
         }
         catch{return new(ResultadoToledoSapCodigo.ResultadoIndeterminado,null,true){RequestSha256=prepared.Sha256,PayloadVersion=ToledoSapPreparedPayload.Version};}
     }
+    /// <summary>
+    /// A mensagem de erro que o SAP devolveu, curta e sem nada em volta.
+    ///
+    /// O OData do SAP devolve o erro em XML (&lt;message&gt;) ou em JSON (error.message.value).
+    /// Procura os dois, cai no corpo cru quando nenhum casa, normaliza espaco e corta em 300 -
+    /// o suficiente para "parceiro X nao cadastrado" e curto demais para arrastar um documento.
+    /// </summary>
+    public static string? MensagemSap(string? body)
+    {
+        if(string.IsNullOrWhiteSpace(body))return null;
+        const System.Text.RegularExpressions.RegexOptions o=
+            System.Text.RegularExpressions.RegexOptions.Singleline|System.Text.RegularExpressions.RegexOptions.IgnoreCase;
+        var xml=System.Text.RegularExpressions.Regex.Match(body,"<message[^>]*>(.*?)</message>",o);
+        var json=System.Text.RegularExpressions.Regex.Match(body,"\"message\"\\s*:\\s*\\{[^}]*?\"value\"\\s*:\\s*\"(.*?)\"",o);
+        var texto=xml.Success?xml.Groups[1].Value:json.Success?json.Groups[1].Value:body;
+        texto=System.Text.RegularExpressions.Regex.Replace(texto,"\\s+"," ").Trim();
+        if(texto.Length==0)return null;
+        return texto.Length<=300?texto:texto[..300];
+    }
+
     static RetornoToledoSap Confirmed(ResultadoToledoSapCodigo code,int status,bool sent,ToledoSapAtomConfirmation proof,ToledoSapPreparedPayload prepared)
         =>new(code,status,sent){EntityId=proof.EntityId,RequestSha256=prepared.Sha256,ResponseSha256=proof.ResponseSha256,PayloadVersion=ToledoSapPreparedPayload.Version};
 }
