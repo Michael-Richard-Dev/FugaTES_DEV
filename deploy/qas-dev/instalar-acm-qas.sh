@@ -496,11 +496,25 @@ aplicar)
       esac
     done
     corte="$(grep -E '^MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc=' "$ENV_ACM" | tail -1 | cut -d= -f2- || true)"
+    # Tira \r e espaco nas pontas ANTES de conferir. O systemd nao os tira, entao um valor com
+    # espaco sobrando chegaria assim ao .NET e o DateTimeOffset recusaria - mas a minha guarda
+    # recusava antes sem DIZER o que tinha lido, o que custou uma rodada inteira em 07/11/2026.
+    corte="$(printf '%s' "$corte" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
     if [ -n "$corte" ]; then
       case "$corte" in
-        *Z|*+00:00) ;;
-        *) echo "RecebidoDesdeUtc tem de ser em UTC (terminar em Z ou +00:00); o codigo recusa fuso local."
-           echo "Nada foi alterado."; CONCLUIDO=1; exit 1 ;;
+        *Z|*+00:00)
+          # Reescreve a linha limpa: se havia espaco sobrando, ele ia junto para o processo.
+          perl -i -pe "s/^MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc=.*/MotorIntegracao__AcmAutomatico__RecebidoDesdeUtc=${corte}/" "$ENV_ACM"
+          ;;
+        *)
+          echo "RecebidoDesdeUtc tem de terminar em Z ou +00:00; o codigo recusa fuso local"
+          echo "(AcmAutomaticoOptions.EhValida() exige offset zero)."
+          echo
+          echo "   o arquivo diz: RecebidoDesdeUtc=$corte"
+          echo "   a forma que passa: 2026-11-07T00:00:00Z"
+          echo
+          echo "Nada foi alterado."; CONCLUIDO=1; exit 1
+          ;;
       esac
     fi
     # $centros tem uma linha por centro; sem achatar, a mensagem trunca no primeiro.
