@@ -102,7 +102,14 @@ conferir)
   echo "o que falta:"
   [ -f "$RUNTIME" ] && echo "   $RUNTIME ... ja existe" || echo "   $RUNTIME ... sera criado"
   [ -d "$MM_DIR" ] && echo "   $MM_DIR ... presente" || echo "   $MM_DIR ... sera criado"
-  echo "   CALLBACK_QAS ...................... ${CALLBACK_QAS:+informado: $CALLBACK_QAS}${CALLBACK_QAS:-NAO INFORMADO}"
+  # ${V:+a}${V:-b} imprime OS DOIS quando V esta definido, e foi por isso que a URL saiu duas
+  # vezes colada na tela em 07/11/2026.
+  if [ -n "${CALLBACK_QAS:-}" ]; then
+    echo "   CALLBACK_QAS ...................... informado: $CALLBACK_QAS"
+  else
+    echo "   CALLBACK_QAS ...................... NAO INFORMADO"
+  fi
+  echo "   MASTERDATA ........................ $MASTERDATA  ($([ "$MASTERDATA" = 1 ] && echo "validacao de masterdata LIGADA - exige assinatura Guardian do QAS120" || echo "desligada, o padrao"))"
   echo
   echo "o binario instalado ja deriva o caminho do runtime pelo ambiente?"
   if [ -n "$r" ] && tem_literal "$r/FugaTES.HostIntegracao.dll" "qas120/mm-runtime.json"; then
@@ -147,7 +154,24 @@ aplicar)
   install -d -m 0750 "$MM_DIR"; chown "$U":"$U" "$MM_DIR" 2>/dev/null || true
 
   if [ -f "$RUNTIME" ]; then
-    echo "== $RUNTIME ja existe, preservado"
+    # UM ARQUIVO PRESERVADO PODE CONTRADIZER A CHAVE, E E ELE QUE MANDA: no Program.cs o
+    # AddJsonFile entra DEPOIS do AddEnvironmentVariables, e a ultima fonte vence. Em 07/11/2026
+    # este runtime.json, escrito antes de MASTERDATA existir, dizia true enquanto a unidade ia
+    # subir sem LoadCredential=mm-retry-policy - e o motor ficou em activating para sempre.
+    atual="$(grep -oE '"MasterdataValidationEnabled"[[:space:]]*:[[:space:]]*(true|false)' "$RUNTIME" \
+             | head -1 | sed 's/.*:[[:space:]]*//' || true)"
+    quero="$([ "$MASTERDATA" = 1 ] && echo true || echo false)"
+    if [ "$atual" != "$quero" ]; then
+      echo "$RUNTIME diz MasterdataValidationEnabled=${atual:-ausente}, e MASTERDATA=$MASTERDATA pede $quero."
+      echo "E ele que manda: o AddJsonFile do Program.cs entra depois das variaveis de ambiente."
+      echo
+      echo "Apague-o para eu reescrever com o valor da chave:"
+      echo "   sudo rm $RUNTIME"
+      echo
+      echo "Nada foi alterado."
+      CONCLUIDO=1; exit 1
+    fi
+    echo "== $RUNTIME ja existe e concorda com MASTERDATA=$MASTERDATA, preservado"
   else
     cat > "$RUNTIME" <<EOF
 {
@@ -254,7 +278,7 @@ EOF
   herdadas="$(systemctl cat "$DEV_MM" 2>/dev/null \
     | awk '/^\[Service\]/{d=1;next} /^\[/{d=0} d' \
     | grep -vE '^[[:space:]]*([#;]|$)' \
-    | grep -vE '^[[:space:]]*(ExecStart|ExecStartPre|EnvironmentFile|WorkingDirectory|SyslogIdentifier|SetCredential|User|Group|StateDirectory|StateDirectoryMode|ReadWritePaths|Environment=HostIntegracao__Mode)[[:space:]]*=' \
+    | grep -vE '^[[:space:]]*(ExecStart|ExecStartPre|EnvironmentFile|WorkingDirectory|SyslogIdentifier|SetCredential|User|Group|StateDirectory|StateDirectoryMode|ReadWritePaths|Environment=HostIntegracao__Mode|Environment=MmPurchaseOrders__MasterdataValidationEnabled|Environment=MmPurchaseOrders__RetryCommandsEnabled)[[:space:]]*=' \
     | grep -v '/\.fugates-mm/')"   # os LoadCredential do DEV: o QAS tem os dele, escritos abaixo
 
   {
