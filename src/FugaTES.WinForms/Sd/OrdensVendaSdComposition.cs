@@ -168,10 +168,22 @@ public static class OrdensVendaSdComposition
                 new CookieContainer());
             // O envio ao Guardian e opcional: sem perfil de Guardian a tela abre so com a leitura
             // e a previsualizacao, em vez de nao abrir.
+            // A ROTA DE RETORNO, DO PERFIL E CONFERIDA CONTRA O AMBIENTE. Ela vai dentro do
+            // pre-cadastro dizendo ao Guardian onde devolver a pesagem; rota do outro ambiente
+            // grava no banco dele, e por isso a tela abre BLOQUEADA em vez de criar protocolo que
+            // volta no lugar errado.
+            var retorno = config["SdProtocolo:UrlParaRetorno"];
+            if (RotasRetornoSd.Motivo(retorno, ambiente.Nome) is { } motivo)
+            {
+                http.Dispose();
+                return Bloqueada(motivo);
+            }
+
             var (guardian, httpGuardian) = CriarGuardian(config);
             return new FrmOrdensVendaSd(new OrdensVendaSdConsultaAdapter(executor),
                 new Descartavel(http, httpGuardian), cadastro: LerCadastro(),
-                guardian: guardian, abrirRegistro: AbrirRegistroAsync, ambiente: ambiente.Nome);
+                guardian: guardian, abrirRegistro: AbrirRegistroAsync, ambiente: ambiente.Nome,
+                urlRetorno: retorno);
         }
         catch (DesktopStartupException ex) { http?.Dispose(); return Bloqueada(ex.Code); }
         catch { http?.Dispose(); return Bloqueada("SD_SAP_PERFIL_INDISPONIVEL"); }

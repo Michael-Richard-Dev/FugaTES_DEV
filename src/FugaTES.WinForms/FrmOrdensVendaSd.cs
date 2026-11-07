@@ -62,7 +62,18 @@ public partial class FrmOrdensVendaSd : Form
     /// receptor do FugaTES, e por enquanto aponta para a caixa de captura do operador.
     /// </summary>
     private readonly string? ambiente;
-    public const string UrlRetornoInicial = "https://webhook.site/717543aa-e052-4a2d-95b1-53983c881c1e";
+    /// <summary>
+    /// A ROTA DE RETORNO VEM DO PERFIL, nao do codigo.
+    ///
+    /// Era uma constante apontando para https://webhook.site/<uuid> - servico publico de captura.
+    /// Esse valor vai DENTRO do pre-cadastro dizendo ao Guardian onde devolver a pesagem, entao
+    /// toda pesagem de protocolo criado por esta tela era devolvida la, nunca chegava a nossa rota,
+    /// e a guarda de ambiente da devolutiva (campo 1006) nunca a via.
+    ///
+    /// Nulo quando a tela abre sem perfil valido: ai nenhuma linha vira protocolo, e o mapeador diz
+    /// o motivo em vez de mandar o Guardian devolver em lugar nenhum.
+    /// </summary>
+    private readonly string? urlRetorno;
 
     /// <param name="bloqueio">
     /// Quando informado, a tela abre sem poder consultar e exibe este motivo. Existe porque o
@@ -73,11 +84,13 @@ public partial class FrmOrdensVendaSd : Form
         IEnviarProtocoloSdGateway? guardian = null, IRegistroProtocolosSd? registro = null,
         string? motivoSemRegistro = null,
         Func<CancellationToken, Task<(IRegistroProtocolosSd?, IDisposable?, string?)>>? abrirRegistro = null,
-        string? ambiente = null)
+        string? ambiente = null,
+        string? urlRetorno = null)
     {
         // Nulo quando a tela abre bloqueada, sem perfil: ai nenhuma linha vira protocolo,
         // e o mapeador diz o motivo em vez de estourar.
         this.ambiente = ambiente;
+        this.urlRetorno = urlRetorno;
         this.cadastro = cadastro ?? CadastroGuardianConhecido.Desconhecido;
         this.guardian = guardian;
         this.registro = registro;
@@ -305,7 +318,7 @@ public partial class FrmOrdensVendaSd : Form
         var chave = "";
         try
         {
-            pedido = MapeadorProtocoloSd.Montar(linha, UrlRetornoInicial, ambiente!, cadastro);
+            pedido = MapeadorProtocoloSd.Montar(linha, urlRetorno!, ambiente!, cadastro);
             chave = MapeadorProtocoloSd.ChaveNatural(linha);
             texto = "// Nada foi enviado ainda. Previsualizacao do POST em"
                 + "\r\n// https://guardian.cloudprix.com.br/api/v1/Guardian/ProtocoloPreCadastro"
@@ -497,7 +510,7 @@ public partial class FrmOrdensVendaSd : Form
             // Linha bloqueada (item ou emissor fora do Guardian) e pulada em silencio: ela ja
             // aparece com o motivo na previsualizacao, e insistir a cada 30 segundos so faria
             // barulho.
-            try { chave = MapeadorProtocoloSd.ChaveNatural(l); pedido = MapeadorProtocoloSd.Montar(l, UrlRetornoInicial, ambiente!, cadastro); }
+            try { chave = MapeadorProtocoloSd.ChaveNatural(l); pedido = MapeadorProtocoloSd.Montar(l, urlRetorno!, ambiente!, cadastro); }
             catch (ProtocoloSdBloqueadoException) { continue; }
 
             // Qualquer desfecho ja registrado tira a linha do automatico, INCLUSIVE recusa - ao
