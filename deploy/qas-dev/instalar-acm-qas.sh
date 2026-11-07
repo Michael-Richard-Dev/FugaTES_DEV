@@ -71,6 +71,43 @@ CENTROS_OK='3011 3008'   # CentrosAcm.Permitidos; o codigo recusa qualquer outro
 R57="${R57:-0}"
 case "$R57" in 0|1) ;; *) echo "R57 aceita 0 ou 1."; exit 1 ;; esac
 
+# A CONTA DO GUARDIAN PODE SER A MESMA NOS DOIS AMBIENTES - mas isso e um FATO que o operador
+# conhece, nao uma suposicao minha.
+#
+# O Guardian e uma instancia so (guardian.cloudprix.com.br, HML). Email, senha e assinatura
+# identificam a CONTA da empresa; "DEV110 contra QAS120" e distincao do FugaTES e do SAP, e pode
+# nao existir do lado do Guardian. Se a conta e a mesma, reusa-la nao afirma nada de falso.
+#
+# O que NAO entra aqui em nenhuma hipotese e a AuthorizationReference: ela registra que alguem
+# autorizou aquele despacho, naquele ambiente. Essa continua sendo do QAS120, sempre.
+#
+# Com CONTA_GUARDIAN preenchido com uma referencia sua, as tres credenciais e o
+# ContratoSoapInternalHmlHttpApproved sao herdados do DEV de DISCO PARA DISCO, sem passar pela
+# tela, e o arquivo registra em comentario que a declaracao foi sua e qual foi a referencia.
+#
+# Vazio, o padrao, deixa as quatro como marcador para voce digitar.
+CONTA_GUARDIAN="${CONTA_GUARDIAN:-}"
+case "$CONTA_GUARDIAN" in
+  *[!A-Za-z0-9_.-]*) echo "CONTA_GUARDIAN aceita letras, numeros, ponto, hifen e sublinhado."; exit 1 ;;
+esac
+
+# AS TRES QUE CONTA_GUARDIAN COBRE, e so elas.
+#
+# Em 07/11/2026 o operador declarou que Email, Password e Signature sao os mesmos do DEV - a conta
+# da empresa no Guardian HML e uma so. Eu havia incluido tambem o
+# ContratoSoapInternalHmlHttpApproved no mesmo pacote, e nao devia: aquilo nao e credencial de
+# conta, e uma APROVACAO de usar HTTP interno no endpoint SOAP. Ele nao falou dela, e juntar seria
+# alargar a frase dele. Fica como marcador.
+#
+# A AuthorizationReference tambem nao esta aqui, pela razao de sempre: ela registra que alguem
+# autorizou aquele despacho, naquele ambiente.
+conta_guardian_cobre() {
+  case "$1" in
+    Guardian__Email|Guardian__Password|Guardian__Signature) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
 CONCLUIDO=0
@@ -226,14 +263,24 @@ preparar)
   if [ -f "$ENV_ACM" ]; then
     echo "== $ENV_ACM ja existe, preservado (apague-o para eu remontar)"
   else
-    herdadas=0; vazias=""; atestados=0; lista_at=""; lista_rev=""; naousadas=0
+    herdadas=0; vazias=""; atestados=0; lista_at=""; lista_rev=""; naousadas=0; conta=0
     umask 027
+    # O cabecalho vai com ">" e TRUNCA: qualquer coisa escrita antes dele seria apagada. A
+    # declaracao da conta Guardian vem depois, por isso, e nao antes.
     {
       echo "# Ambiente do motor ACM do QAS120. Montado a partir das CHAVES do $DEV_ACM, com os"
       echo "# valores EFETIVOS - nao a pilha de drop-ins do DEV."
       echo "#"
-      echo "# A linha a preencher e sua: o numero de contrato do escopo piloto do QAS120."
+      echo "# As linhas marcadas com $MARCADOR sao suas."
     } > "$ENV_ACM"
+    if [ -n "$CONTA_GUARDIAN" ]; then
+      {
+        echo "#"
+        echo "# A conta do Guardian aqui e a MESMA do $DEV_ACM, por declaracao do operador em"
+        echo "# $(date -u +%Y-%m-%dT%H:%M:%SZ), referencia $CONTA_GUARDIAN."
+        echo "# A AuthorizationReference do recorte NAO vem dessa declaracao: ela e do QAS120."
+      } >> "$ENV_ACM"
+    fi
     while read -r k; do
       [ -n "$k" ] || continue
       if proprias | grep -qx "$k"; then continue; fi
@@ -254,6 +301,13 @@ preparar)
           ;;
       esac
       if atestado "$k"; then
+        if [ -n "$CONTA_GUARDIAN" ] && conta_guardian_cobre "$k"; then
+          v="$(valor_efetivo "$DEV_ACM" "$k")"
+          if [ -n "$v" ]; then
+            printf '%s=%s\n' "$k" "$v" >> "$ENV_ACM"
+            conta=$((conta+1)); continue
+          fi
+        fi
         printf '%s=%s\n' "$k" "$MARCADOR" >> "$ENV_ACM"
         atestados=$((atestados+1)); lista_at="$lista_at $k"
         continue
@@ -309,6 +363,10 @@ preparar)
     chmod 0640 "$ENV_ACM"; chown root:"$U" "$ENV_ACM" 2>/dev/null || true
     echo "== $ENV_ACM criado: $herdadas chaves herdadas do DEV, 3 trocadas do ambiente,"
     echo "   $atestados de atestado ou credencial NAO copiadas, e o recorte"
+    if [ "$conta" != 0 ]; then
+      echo "   $conta da conta Guardian herdadas por sua declaracao ($CONTA_GUARDIAN), de disco"
+      echo "   para disco - nenhuma passou pela tela. A AuthorizationReference nao esta entre elas."
+    fi
     if [ "$naousadas" != 0 ]; then
       echo "   $naousadas chaves AcmR57__Normal__* NAO entraram: com AcmR57__Normal__Enabled=false o"
       echo "   motor nao as le (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o QAS120"
@@ -577,6 +635,9 @@ reverter)
   echo "Uso: sudo $0 {conferir|preparar|aplicar|reverter}"
   echo "     ESCOPO=automatico (padrao, o mesmo do DEV) ou ESCOPO=piloto."
   echo "     R57=1 liga o pipeline AcmR57:Normal, que exige os atestados do QAS120."
+  echo "     CONTA_GUARDIAN=<sua referencia> declara que a conta Guardian e a mesma do DEV e"
+  echo "     herda email, senha e assinatura - nunca a AuthorizationReference nem o"
+  echo "     ContratoSoapInternalHmlHttpApproved, que sao decisao do QAS120."
   CONCLUIDO=1; exit 1
   ;;
 esac
