@@ -122,8 +122,24 @@ estranhos_no_enabled() {
 no_firewall() { iptables -S "$CADEIA" 2>/dev/null | grep -q -- "-s $IP/32 .*--dport 80 -j ACCEPT"; }
 no_app()      { grep -qE "^SapInbound__PrivateIngress__AllowedSourceAddresses__[0-9]+=$IP$" "$CALLBACK_ENV" 2>/dev/null; }
 
-# Quantas vezes o IP aparece DENTRO dos blocos do QAS. Esperado depois do aplicar: 4
-# (dois blocos x duas listas cada).
+# Quantas vezes o IP aparece DENTRO dos blocos do QAS.
+#
+# QUANTAS SE ESPERA NAO E CONSTANTE: e uma por lista que tem a ancora, e esta VM tem OITO, nao as
+# quatro que eu supus quando escrevi isto. Por isso o numero vem de contar_listas() e o rotulo do
+# conferir e derivado - cravar "4" fez o conferir descrever errado um arquivo correto.
+# Quantas listas do QAS tem a ancora - ou seja, quantas insercoes o aplicar deve fazer.
+contar_listas() {
+  local f; f="$(arquivo_nginx)" || return 0; [ -n "$f" ] || { echo 0; return; }
+  awk '
+    /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+    dentro {
+      prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
+      if ($0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) n++
+      if (prof<=0) dentro=0
+    }
+    END { print n+0 }' "$f"
+}
+
 no_nginx() {
   local f; f="$(arquivo_nginx)"; [ -n "$f" ] || { echo 0; return; }
   awk -v ip="$IP" '
@@ -144,7 +160,7 @@ conferir)
   echo "=============================================================="
   f="$(arquivo_nginx)"
   printf '  %-46s %s\n' "firewall (cadeia $CADEIA)" "$(no_firewall && echo PRESENTE || echo FALTA)"
-  printf '  %-46s %s\n' "nginx, blocos do QAS (esperado 4)" "$(no_nginx) ocorrencia(s)  [${f:-arquivo nao encontrado}]"
+  printf '  %-46s %s\n' "nginx, blocos do QAS (esperado $(contar_listas))" "$(no_nginx) ocorrencia(s)  [${f:-arquivo nao encontrado}]"
   printf '  %-46s %s\n' "aplicacao do QAS (AllowedSourceAddresses)" "$(no_app && echo PRESENTE || echo FALTA)"
   echo
   echo "o que cada falta provoca no cliente:"
@@ -192,22 +208,14 @@ aplicar)
     echo "== firewall: $IP liberado (regra em memoria; nao sobrevive a reboot sem persistencia)"
   fi
 
-  # --- 2) nginx: so nos blocos do QAS, nas DUAS listas de cada um.
-  if [ "$(no_nginx)" -ge 4 ]; then
+  # --- 2) nginx: so nos blocos do QAS, em TODAS as listas que tem a ancora.
+  # O teto e contado, nao cravado: com oito listas, "-ge 4" daria "ja estava" com metade feita.
+  esperado="$(contar_listas)"
+  [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do QAS em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  if [ "$(no_nginx)" -ge "$esperado" ]; then
     echo "== nginx: $IP ja estava nos blocos do QAS"
   else
     copia="$(copiar_para_backup "$f")"
-    # QUANTAS INSERCOES SE ESPERA: uma por lista, e as listas sao as que tem a ancora. Contar
-    # antes evita cravar "4" e errar numa VM com outro numero de blocos.
-    esperado="$(awk '
-      /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
-      dentro {
-        prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
-        if ($0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) n++
-        if (prof<=0) dentro=0
-      }
-      END { print n+0 }' "$f")"
-    [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do QAS em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
     # Ancora: a linha "allow 10.30.3.2;" aparece uma vez em cada lista, e so dentro dos blocos.
     # Inserir depois dela acerta o location E o limit_except, sem contar chaves a mao.
     awk -v ip="$IP" '
