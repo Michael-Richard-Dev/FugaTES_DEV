@@ -82,10 +82,17 @@ public static class MapeadorProtocoloSd
         //
         // O que continua recusado: credencial embutida, e qualquer coisa que nao seja URL
         // absoluta. A url de retorno vai DENTRO do protocolo e o Guardian a chama depois.
+        //
+        // http SO PARA A REDE INTERNA, e essa parte nao e zelo: a restricao
+        // ck_protocolo_sd_ordem_venda_url_retorno no banco aplica a MESMA regra, e a reserva e
+        // gravada ANTES do envio. Aceitar aqui o que o banco recusa nao abre uma porta - faz o
+        // motor falhar na reserva (23514) e nao enviar nada, que foi o dia 07/11/2026 inteiro.
         if (!Uri.TryCreate(urlParaRetorno, UriKind.Absolute, out var retorno)
-            || retorno.Scheme is not ("http" or "https") || retorno.UserInfo.Length != 0)
+            || retorno.Scheme is not ("http" or "https") || retorno.UserInfo.Length != 0
+            || (retorno.Scheme == "http" && !RotasRetornoSd.EhHttpDaRedeInterna(retorno)))
             throw new ProtocoloSdBloqueadoException("SD_URL_RETORNO_INVALIDA",
-                "A url de retorno precisa ser http ou https, absoluta e sem credencial embutida.");
+                "A url de retorno precisa ser absoluta, sem credencial embutida, e https - ou http "
+                + "para endereco da rede interna, que e o unico caso em que o banco a aceita.");
 
         var item = CodigoGuardian(linha.Material, "SD_ITEM_AUSENTE", "material");
 

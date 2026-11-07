@@ -54,6 +54,9 @@ public static class RotasRetornoSd
         // http e https, igual ao MapeadorProtocoloSd desde 07/11/2026: a rota real e o nginx
         // interno da VM, que nao tem TLS, e o callback do ACM ja aceita http no mesmo ingresso.
         if (uri.Scheme is not ("http" or "https")) return "SD_RETORNO_ESQUEMA_INVALIDO";
+        // http SO para a rede interna, igual a restricao do banco. Fora dela seria dado de
+        // pesagem atravessando a rede em texto claro, e o insert falharia na reserva.
+        if (uri.Scheme == "http" && !EhHttpDaRedeInterna(uri)) return "SD_RETORNO_HTTP_EXTERNO";
         // Credencial embutida, query e fragmento nao pertencem a uma rota de callback: o Guardian
         // guarda esta string e a chama depois, e o que estiver nela sai do nosso controle.
         if (uri.UserInfo.Length != 0) return "SD_RETORNO_COM_CREDENCIAL";
@@ -63,6 +66,30 @@ public static class RotasRetornoSd
         if (!string.Equals(uri.AbsolutePath.TrimEnd('/'), rota.Caminho, StringComparison.Ordinal))
             return "SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE";
         return null;
+    }
+
+    /// <summary>
+    /// Se esta URL, sendo http, aponta para um endereco da REDE INTERNA - unico caso em que texto
+    /// claro e aceito.
+    ///
+    /// A regra e a MESMA da restricao ck_protocolo_sd_ordem_venda_url_retorno no banco, e isso nao
+    /// e coincidencia: em 07/11/2026 o codigo foi afrouxado para aceitar http e o banco NAO, e o
+    /// motor do QAS120 passou o dia reservando e falhando com 23514 sem dizer o motivo. Duas
+    /// guardas sobre o mesmo valor tem de concordar; quando discordam, a mais estrita decide em
+    /// silencio. Se alterar uma, altere a outra.
+    ///
+    /// Exige ENDERECO LITERAL, e nao nome: "http://192.168.1.1.exemplo.com" e um host publico que
+    /// so se parece com endereco privado, e um prefixo textual o aceitaria.
+    /// </summary>
+    public static bool EhHttpDaRedeInterna(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (uri.HostNameType != UriHostNameType.IPv4) return false;
+        var o = uri.Host.Split('.');
+        if (o.Length != 4 || !byte.TryParse(o[0], out var a) || !byte.TryParse(o[1], out var b))
+            return false;
+        // 127/8 (laco), 10/8, 192.168/16 e 172.16/12 - RFC 1918 mais o laco.
+        return a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
     }
 
     /// <summary>Se esta URL e a rota de retorno aprovada deste ambiente.</summary>
@@ -84,6 +111,8 @@ public static class RotasRetornoSd
             "SD_RETORNO_NAO_ABSOLUTA" => "A rota de retorno precisa ser uma URL absoluta.",
             "SD_RETORNO_ESQUEMA_INVALIDO" =>
                 "A rota de retorno precisa ser http ou https. O ingresso interno da VM nao tem TLS, e por isso http e aceito desde 07/11/2026 - mas o esquema tem de ser um dos dois.",
+            "SD_RETORNO_HTTP_EXTERNO" =>
+                "http e aceito apenas para endereco da rede interna (10/8, 172.16/12, 192.168/16 ou laco). Fora dela a pesagem atravessaria a rede em texto claro, e o banco recusa a gravacao pela mesma regra.",
             "SD_RETORNO_COM_CREDENCIAL" => "A rota de retorno nao pode levar credencial embutida.",
             "SD_RETORNO_COM_QUERY" => "A rota de retorno nao pode ter query nem fragmento.",
             "SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE" =>

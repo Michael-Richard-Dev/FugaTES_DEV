@@ -49,13 +49,13 @@ foreach ($par in $pacotes.GetEnumerator()) {
 Write-Host ''
 Write-Host 'enviando pacotes e scripts'
 scp publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/liberar-ip-qas.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/liberar-ip-qas.sh ~/migrar-url-retorno-sd.sh'
 Write-Host ''
 Write-Host '  # 1) nada e alterado: so mostra o que existe e as CHAVES de ambiente do DEV'
 Write-Host '  sudo ~/instalar-servicos-qas.sh conferir'
@@ -69,7 +69,11 @@ Write-Host '  sudo nano /etc/fugates/qas120/motor.env'
 Write-Host ''
 Write-Host '  # 4) sobe as duas unidades do QAS. Recusa se o par (banco, papel), o sap-client'
 Write-Host '  #    ou a rota de retorno nao forem do QAS120.'
-Write-Host '  sudo ~/instalar-servicos-qas.sh aplicar MARCA=<a marca que o preparar imprimiu>   # ou so a marca'
+Write-Host '  #    NAO COLE A LINHA ABAIXO: o "preparar" do passo 2 termina imprimindo o comando'
+Write-Host '  #    de aplicar JA COM A MARCA. Copie aquele. Esta aqui e so a forma, e colada'
+Write-Host '  #    como esta o bash recusa ("syntax error near unexpected token") - aconteceu'
+Write-Host '  #    duas vezes em 07/11/2026, e cada vez custou um ciclo inteiro.'
+Write-Host '  #        sudo ~/instalar-servicos-qas.sh aplicar MARCA=QAS120_<data>_<hora>Z'
 Write-Host ''
 Write-Host '  # 5) as rotas. O conferir mostra de onde as origens serao copiadas.'
 Write-Host '  sudo ~/instalar-rotas-qas.sh conferir'

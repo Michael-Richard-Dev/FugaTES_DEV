@@ -58,7 +58,14 @@ public sealed class CriadorProtocoloSd(IRegistroProtocolosSd registro, IEnviarPr
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            return new(false, $"Não foi possível reservar a linha ({ex.GetType().Name}). "
+            // A MENSAGEM VAI JUNTO, como no catch do envio logo abaixo. Em 07/11/2026 este ponto
+            // guardava apenas o NOME do tipo: o motor do QAS120 falhava aqui com 23514 (a
+            // restricao de url_retorno, que ainda exigia https) e dizia so "PostgresException".
+            // Um dia inteiro de diagnostico para um erro que o banco ja havia nomeado.
+            //
+            // A mensagem do Npgsql traz o SQLSTATE e o nome da restricao, e NAO traz os valores da
+            // linha - esses ficam no Detail, que nao entra aqui de proposito.
+            return new(false, $"Não foi possível reservar a linha ({ex.GetType().Name}: {ex.Message}). "
                 + "Nada foi enviado.", null, null, 0) { NadaEnviado = true };
         }
 

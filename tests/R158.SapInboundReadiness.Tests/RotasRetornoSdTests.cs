@@ -56,6 +56,41 @@ public sealed class RotasRetornoSdTests
     public void Http_na_rota_do_ambiente_e_aceito(string url, string ambiente)
         => Assert.Null(RotasRetornoSd.Motivo(url, ambiente));
 
+    /// <summary>
+    /// http FORA DA REDE INTERNA E RECUSADO, e esta regra espelha a restricao do banco.
+    ///
+    /// Em 07/11/2026 o codigo passou a aceitar http e o banco continuou exigindo https: o motor do
+    /// QAS120 reservava a linha, levava 23514 e devolvia "nada enviado" sem dizer o motivo. O teste
+    /// existe para que as duas guardas nao voltem a divergir.
+    /// </summary>
+    [Theory]
+    [InlineData("http://fugates.exemplo.com.br/venda")]
+    [InlineData("http://webhook.site/venda")]
+    // Host publico que SO SE PARECE com endereco privado: um prefixo textual o aceitaria.
+    [InlineData("http://192.168.1.1.exemplo.com/venda")]
+    public void Http_fora_da_rede_interna_e_recusado(string url)
+        => Assert.Equal("SD_RETORNO_HTTP_EXTERNO", RotasRetornoSd.Motivo(url, "DEV110"));
+
+    /// <summary>Toda a faixa privada, e o laco, valem - e nada mais.</summary>
+    [Theory]
+    [InlineData("http://192.168.17.40/venda", true)]
+    [InlineData("http://10.30.3.2/venda", true)]
+    [InlineData("http://172.16.0.1/venda", true)]
+    [InlineData("http://172.31.255.254/venda", true)]
+    [InlineData("http://127.0.0.1/venda", true)]
+    [InlineData("http://172.15.0.1/venda", false)]
+    [InlineData("http://172.32.0.1/venda", false)]
+    [InlineData("http://11.0.0.1/venda", false)]
+    [InlineData("http://192.169.0.1/venda", false)]
+    [InlineData("http://exemplo.com.br/venda", false)]
+    public void A_faixa_interna_e_exatamente_a_privada(string url, bool interna)
+        => Assert.Equal(interna, RotasRetornoSd.EhHttpDaRedeInterna(new Uri(url)));
+
+    /// <summary>https para fora segue valendo: o que a regra restringe e o texto claro.</summary>
+    [Fact]
+    public void Https_fora_da_rede_interna_continua_aceito()
+        => Assert.Null(RotasRetornoSd.Motivo("https://fugates.exemplo.com.br/venda", "DEV110"));
+
     /// <summary>Esquema que nao e http nem https continua recusado.</summary>
     [Fact]
     public void Esquema_fora_de_http_e_https_e_recusado()
@@ -90,8 +125,8 @@ public sealed class RotasRetornoSdTests
         string[] motivos =
         [
             "SD_RETORNO_AMBIENTE_NAO_APROVADO", "SD_RETORNO_AUSENTE", "SD_RETORNO_NAO_ABSOLUTA",
-            "SD_RETORNO_ESQUEMA_INVALIDO", "SD_RETORNO_COM_CREDENCIAL", "SD_RETORNO_COM_QUERY",
-            "SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE"
+            "SD_RETORNO_ESQUEMA_INVALIDO", "SD_RETORNO_HTTP_EXTERNO", "SD_RETORNO_COM_CREDENCIAL",
+            "SD_RETORNO_COM_QUERY", "SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE"
         ];
 
         foreach (var motivo in motivos)

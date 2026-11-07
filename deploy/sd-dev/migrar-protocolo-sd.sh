@@ -102,8 +102,14 @@ create table fugates.protocolo_sd_ordem_venda (
    check (linha_ordem ~ '^[1-9][0-9]*$' or linha_ordem = '0'),
  -- Os unicos centros do fluxo SD.
  constraint ck_protocolo_sd_ordem_venda_centro check (centro in ('3011', '3008')),
- -- O retorno recebe dado de pesagem: so TLS.
- constraint ck_protocolo_sd_ordem_venda_url_https check (url_retorno like 'https://%'),
+ -- O retorno recebe dado de pesagem: https para qualquer destino, e http APENAS para endereco
+ -- literal da rede interna, porque o nginx interno da VM nao tem TLS (007S8, 07/11/2026).
+ -- Nome de host nao passa, nem um que se pareca com endereco privado. Espelha
+ -- RotasRetornoSd.EhHttpDaRedeInterna no codigo: alterar uma exige alterar a outra. A versao
+ -- so-https desta restricao fez o motor do QAS120 reservar e falhar com 23514 sem dizer o motivo.
+ constraint ck_protocolo_sd_ordem_venda_url_retorno
+   check (url_retorno like 'https://%'
+          or url_retorno ~* '^http://(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})(:[0-9]{1,5})?(/|$)'),
  constraint ck_protocolo_sd_ordem_venda_sha256 check (payload_sha256 ~ '^[0-9A-F]{64}$')
 );
 
