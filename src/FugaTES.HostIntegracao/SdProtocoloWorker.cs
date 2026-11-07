@@ -124,6 +124,7 @@ public sealed class SdProtocoloWorker(
         // rotulo apontava para o lugar errado, e foi nele que eu acreditei.
         var bloqueados = 0;
         string? primeiroBloqueio = null;
+        var naoEnviados = 0;
 
         foreach (var linha in resultado.Dados)
         {
@@ -184,7 +185,21 @@ public sealed class SdProtocoloWorker(
                     chave, desfecho.ProtocoloId, desfecho.HttpStatus,
                     pedido.DadosProtocoloPreCadastro.NumeroReferencia);
             }
-            else if (desfecho.NadaEnviado) { pulados++; }
+            else if (desfecho.NadaEnviado)
+            {
+                // ESTE DESFECHO ERA MUDO, e era o unico. Criado e recusado registravam; "nada
+                // enviado" so incrementava um contador que o resumo chamava de "fora do recorte".
+                //
+                // Em 07/11/2026 a ordem 14/10 do QAS120 caiu exatamente aqui: a previa do desktop
+                // montava o payload sem problema, o banco nao tinha linha nenhuma, e o resumo
+                // dizia "1 fora do recorte" - apontando para a data, que estava certa. O motivo
+                // estava no Resumo, que era descartado.
+                //
+                // O Resumo e mensagem NOSSA, nao corpo de resposta do Guardian: "Esta linha ja tem
+                // protocolo" ou "Nao foi possivel reservar a linha (TipoDaExcecao)".
+                naoEnviados++; pulados++;
+                log.LogWarning("SD_MOTOR_NADA_ENVIADO: {Chave} — {Resumo}", chave, desfecho.Resumo);
+            }
             else
             {
                 recusados++;
@@ -199,11 +214,11 @@ public sealed class SdProtocoloWorker(
         log.LogInformation(
             "SD_MOTOR_VOLTA: {Linhas} linha(s) lidas, {Criados} criado(s), {Recusados} recusado(s), "
             + "{Pulados} pulada(s) ({SemData} sem data de criacao, {Antes} anterior(es) a {Corte}, "
-            + "{Bloqueados} bloqueada(s){Motivo}), {Conhecidas} ja com protocolo.",
+            + "{Bloqueados} bloqueada(s){Motivo}, {NaoEnviados} sem envio), {Conhecidas} ja com protocolo.",
             resultado.Dados.Count, criados, recusados, pulados,
             semDataCriacao, anterioresAoCorte, config.CorteCriacao.ToString("yyyy-MM-dd",
                 System.Globalization.CultureInfo.InvariantCulture),
-            bloqueados, primeiroBloqueio is null ? "" : " - " + primeiroBloqueio,
+            bloqueados, primeiroBloqueio is null ? "" : " - " + primeiroBloqueio, naoEnviados,
             resultado.Dados.Count - criados - recusados - pulados);
     }
 }
