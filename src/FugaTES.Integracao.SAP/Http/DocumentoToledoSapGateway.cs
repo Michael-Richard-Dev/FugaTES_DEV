@@ -43,7 +43,22 @@ public sealed class DocumentoToledoSapGateway(SapODataHttpExecutor executor,Tole
         catch(ToledoSapContractPartnerException e){return new(ResultadoToledoSapCodigo.PreEnvioBloqueado,null,false){DetailCode=e.Code};}
         catch(ToledoSapPayloadException e){return new(ResultadoToledoSapCodigo.PreEnvioBloqueado,null,false){DetailCode=e.Code};}
         catch(SapHttpStatusException e){return new(ResultadoToledoSapCodigo.FalhaAntesDoPost,(int)e.StatusCode,false);}
-        catch{return new(ResultadoToledoSapCodigo.FalhaAntesDoPost,null,false);}
+        // O TIPO DA EXCECAO VAI NO DetailCode, que ja e gravado no diagnostico da auditoria.
+        //
+        // Este catch era vazio e devolvia FalhaAntesDoPost com httpStatus, detailCode e tudo mais
+        // em nulo: a pesagem aparecia na tela como "Falha / acao manual" e NADA dizia o motivo.
+        // Ele cobre o bloco inteiro - preparo do payload, consulta previa ao SAP e token CSRF -,
+        // entao "falhou antes do post" podia ser rede, TLS, autenticacao ou configuracao, e nao
+        // havia como distinguir. Em 07/11/2026 isso travou o ultimo trecho do fluxo do QAS120.
+        //
+        // So o NOME do tipo, e do interno quando ha: basta para separar HttpRequestException de
+        // AuthenticationException ou TaskCanceledException, e nao arrasta mensagem que possa
+        // trazer url, usuario ou cabecalho para dentro do registro.
+        catch(Exception e)
+        {
+            var tipo=e.InnerException is {} dentro?$"{e.GetType().Name}/{dentro.GetType().Name}":e.GetType().Name;
+            return new(ResultadoToledoSapCodigo.FalhaAntesDoPost,null,false){DetailCode=$"EXCECAO_{tipo}"};
+        }
         try
         {
             ct.ThrowIfCancellationRequested();
