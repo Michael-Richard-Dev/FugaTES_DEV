@@ -68,10 +68,24 @@ public static class MapeadorProtocoloSd
                 "Sem o ambiente deste processo o protocolo nao pode dizer de onde veio, e a devolutiva do Guardian nao saberia para onde responder.");
         cadastro ??= CadastroGuardianConhecido.Desconhecido;
 
+        // http E ACEITO DESDE 07/11/2026, por decisao do operador, e a razao e o destino real.
+        //
+        // A regra era https, e fazia sentido quando a rota de retorno era o webhook.site - um
+        // servico publico, na internet. Hoje o destino e o nginx INTERNO da propria VM
+        // (http://192.168.17.40/venda-qas120), que nao tem TLS: a configuracao dele diz "No TLS".
+        // Com a regra antiga nenhum protocolo do QAS nascia - toda linha era bloqueada aqui, e
+        // isso nao aparecia porque nao havia ordem no client 120 para processar.
+        //
+        // O callback do ACM ja aceita http e esta em producao no MESMO ingresso
+        // (GuardianSet26HttpClient: 'is not ("http" or "https")'). Manter o SD mais estrito que o
+        // ACM no mesmo caminho de rede nao protegia nada; so impedia o SD de funcionar.
+        //
+        // O que continua recusado: credencial embutida, e qualquer coisa que nao seja URL
+        // absoluta. A url de retorno vai DENTRO do protocolo e o Guardian a chama depois.
         if (!Uri.TryCreate(urlParaRetorno, UriKind.Absolute, out var retorno)
-            || retorno.Scheme != "https" || retorno.UserInfo.Length != 0)
+            || retorno.Scheme is not ("http" or "https") || retorno.UserInfo.Length != 0)
             throw new ProtocoloSdBloqueadoException("SD_URL_RETORNO_INVALIDA",
-                "A url de retorno precisa ser https e sem credencial embutida.");
+                "A url de retorno precisa ser http ou https, absoluta e sem credencial embutida.");
 
         var item = CodigoGuardian(linha.Material, "SD_ITEM_AUSENTE", "material");
 

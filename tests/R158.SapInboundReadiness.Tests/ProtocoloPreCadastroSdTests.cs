@@ -212,15 +212,27 @@ public sealed class ProtocoloPreCadastroSdTests
         => Assert.Equal("3008", Campo(Json(MapeadorProtocoloSd.Montar(Linha(centro: "3008"), Retorno, "DEV110")),
             CamposProtocoloSd.Centro));
 
-    // A url de retorno recebe dados de pesagem: sem TLS e sem credencial embutida.
+    // A url de retorno recebe dados de pesagem: sem credencial embutida, e absoluta.
     [Theory]
-    [InlineData("http://webhook.site/717543aa")]
     [InlineData("https://user:senha@webhook.site/717543aa")]
     [InlineData("nao-e-url")]
     [InlineData("")]
+    [InlineData("ftp://192.168.17.40/venda-qas120")]
     public void Url_de_retorno_insegura_bloqueia_o_protocolo(string url)
         => Assert.Equal("SD_URL_RETORNO_INVALIDA", Assert.Throws<ProtocoloSdBloqueadoException>(
             () => MapeadorProtocoloSd.Montar(Linha(), url, "DEV110")).Codigo);
+
+    /// <summary>
+    /// http PASSA desde 07/11/2026: a rota de retorno real e o nginx interno da VM, que nao tem
+    /// TLS, e o callback do ACM ja aceita http no mesmo ingresso. Com a regra antiga nenhum
+    /// protocolo do QAS nascia - e isso nao aparecia porque nao havia ordem no client 120.
+    /// </summary>
+    [Theory]
+    [InlineData("http://192.168.17.40/venda-qas120")]
+    [InlineData("http://192.168.17.40/venda")]
+    [InlineData("https://fugates.exemplo.com.br/venda")]
+    public void Url_de_retorno_interna_em_http_e_aceita(string url)
+        => Assert.NotNull(MapeadorProtocoloSd.Montar(Linha(), url, "DEV110"));
 }
 
 /// <summary>
