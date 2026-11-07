@@ -102,8 +102,9 @@ public static partial class GuardianCallbackEndpoint
         }
         catch(ArgumentException error)
         {
-            context.Response.StatusCode=400;
-            await context.Response.WriteAsJsonAsync(new{error="INVALID_TOLEDO_CALLBACK",field=error.ParamName},CancellationToken.None);
+            // O CAMPO VAI PARA O JOURNAL, e nao so para a resposta: o Guardian nao mostra o corpo,
+            // e sem isto a unica informacao util da recusa morre na borda. Ver WriteErrorAsync.
+            await WriteErrorAsync(context,400,"INVALID_TOLEDO_CALLBACK",error.ParamName);
         }
         catch(FugaTES.Aplicacao.Servicos.Recebimento.ToledoDeliveryPartnerException error)
         {

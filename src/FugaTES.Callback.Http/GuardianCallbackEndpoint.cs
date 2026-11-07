@@ -92,9 +92,35 @@ public static partial class GuardianCallbackEndpoint
         }
     }
 
-    private static async Task WriteErrorAsync(HttpContext context, int statusCode, string error)
+    /// <summary>
+    /// TODA RECUSA DEIXA LINHA NO JOURNAL, e nao so corpo na resposta.
+    ///
+    /// Em 07/11/2026 a pesagem do QAS120 levou 400 pelo Guardian e passou por curl com o MESMO
+    /// payload. A resposta nomeia a causa - e o Guardian nao mostra o corpo. Do nosso lado o
+    /// sintoma era um 400 sem nenhuma pista, e eu queimei tres hipoteses erradas antes de
+    /// perceber que a informacao existia e estava sendo jogada fora na borda.
+    ///
+    /// E o mesmo padrao da reserva do SD na mesma manha: a causa estava na mao e nao era dita.
+    /// </summary>
+    private static async Task WriteErrorAsync(HttpContext context, int statusCode, string error, string? campo = null)
     {
+        // Nivel pelo que o codigo SIGNIFICA: 4xx e recusa nossa e precisa aparecer; 5xx e falha.
+        // Nada do corpo recebido entra no log - so o codigo, o campo e a origem.
+        context.RequestServices.GetService<ILoggerFactory>()
+            ?.CreateLogger(typeof(GuardianCallbackEndpoint))
+            .Log(statusCode >= 500 ? LogLevel.Error : LogLevel.Warning,
+                "CALLBACK_RECUSADO: {Status} {Erro}{Campo} — origem {Origem}, rota {Rota}, {Bytes} byte(s).",
+                statusCode, error, campo is null ? "" : $" (campo {campo})",
+                context.Connection.RemoteIpAddress?.ToString() ?? "(sem origem)",
+                context.Request.Path.Value ?? "(sem rota)",
+                context.Request.ContentLength?.ToString() ?? "?");
+
         context.Response.StatusCode = statusCode;
-        await context.Response.WriteAsJsonAsync(new { error }, CancellationToken.None);
+        // Dois ramos e nao um ternario: sao tipos anonimos diferentes, e o corpo sem "field"
+        // precisa continuar identico ao de antes - ha quem leia essa resposta.
+        if (campo is null)
+            await context.Response.WriteAsJsonAsync(new { error }, CancellationToken.None);
+        else
+            await context.Response.WriteAsJsonAsync(new { error, field = campo }, CancellationToken.None);
     }
 }
