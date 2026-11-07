@@ -34,7 +34,31 @@ public sealed class MmLinuxWorker(MmLinuxOptions options,ILogger<MmLinuxWorker> 
    await runtime.RunAsync(stoppingToken);
   }
   catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){}
-  catch{Environment.ExitCode=1;log.LogError("MM_VM_STOPPED_SAFE; no automatic replay of occupied keys");throw new InvalidOperationException("MM_VM_RUNTIME_FAILED");}
+  catch(Exception erro)
+  {
+   Environment.ExitCode=1;
+   // O QUE FALHOU, E NAO SO QUE FALHOU.
+   //
+   // Ate 06/11/2026 este catch registrava "MM_VM_STOPPED_SAFE" e lancava MM_VM_RUNTIME_FAILED
+   // sem dizer uma palavra sobre a causa. Subindo o motor no QAS120, o journal mostrava a
+   // falha e nada mais: nem o tipo da excecao, nem de que etapa ela veio. Um erro que nao
+   // aponta para lugar nenhum custa mais do que o erro em si.
+   //
+   // O conteudo e ESCOLHIDO, e nao despejado: a mensagem crua pode trazer cadeia de conexao,
+   // caminho de credencial ou resposta do SAP. Entao sai o TIPO sempre; a mensagem so quando
+   // ela e um codigo nosso (MM_*, ACM_*, SD_*), que por construcao nao carrega dado; e o
+   // SQLSTATE quando vem do PostgreSQL, que diz a causa sem citar valor nenhum.
+   var detalhe=erro switch
+   {
+    Npgsql.PostgresException pg=>"SQLSTATE "+pg.SqlState,
+    InvalidOperationException io when System.Text.RegularExpressions.Regex.IsMatch(
+     io.Message,"^[A-Z][A-Z0-9_]{3,80}$")=>io.Message,
+    _=>"(mensagem nao registrada: pode conter dado sensivel)"
+   };
+   log.LogError("MM_VM_STOPPED_SAFE; no automatic replay of occupied keys. Causa: {Tipo} - {Detalhe}",
+    erro.GetType().FullName,detalhe);
+   throw new InvalidOperationException("MM_VM_RUNTIME_FAILED");
+  }
  }
 }
 public sealed class MmLinuxRuntime:IAsyncDisposable,IMmGuardianDispatcher
