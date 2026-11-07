@@ -13,12 +13,24 @@ public static class AcmR104CallbackPolicy
 
     /// <summary>
     /// A rota de retorno do ACM no ambiente QAS120, aprovada pelo operador em 06/11/2026 junto com
-    /// o par de rotas /recebimento-qas e /venda-qas.
+    /// o par de rotas /recebimento-qas120 e /venda-qas120.
     ///
     /// E o MESMO Guardian e o MESMO host interno: o que muda e so o caminho, porque os dois
     /// ambientes do FugaTES atendem na mesma maquina e o nginx usa correspondencia exata.
+    ///
+    /// O SUFIXO E "-qas120", E ISSO NAO E ESTILO. Ate 07/11/2026 esta constante dizia
+    /// "/api/guardian/set26/callback/recebimento-qas", caminho que o nginx da VM NAO expoe: as
+    /// rotas instaladas sao /venda-qas120, /recebimento-qas120 e /contratos-sap-qas120, e todas as
+    /// locations sao de correspondencia EXATA. O contrato 0000000003 nasceu declarando o caminho
+    /// inexistente, e a pesagem dele teria batido em 404 - o Guardian reenviando para sempre.
+    /// Nao deu em cruzamento com o DEV110 por sorte: a location do DEV tambem e exata, entao nada
+    /// engoliu o caminho errado.
+    ///
+    /// O DEV110 usa o caminho CANONICO direto (ha location exata para ele); o QAS usa o sufixo,
+    /// que o nginx traduz para o mesmo canonico no receptor do QAS. A assimetria e do nginx, nao
+    /// nossa - e por isso ela tem de ser lida de la, e nao deduzida daqui.
     /// </summary>
-    public const string InternalHmlUrlQas="http://192.168.17.40/api/guardian/set26/callback/recebimento-qas";
+    public const string InternalHmlUrlQas="http://192.168.17.40/recebimento-qas120";
 
     /// <summary>
     /// As UNICAS URLs em HTTP puro que esta politica aceita. Duas, desde 06/11/2026; eram uma.

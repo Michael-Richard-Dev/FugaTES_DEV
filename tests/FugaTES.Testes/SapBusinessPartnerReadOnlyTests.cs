@@ -520,12 +520,15 @@ public sealed class SapBusinessPartnerReadOnlyTests
                 Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallback, true, binding with { SourceAllowlistVerified = false }));
                 Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallback + "?other=1", true, binding));
                 // A SEGUNDA rota em HTTP puro, do QAS120, aprovada pelo operador em 06/11/2026
-                // junto com o par /recebimento-qas e /venda-qas. Mesmo Guardian, mesmo host
+                // junto com o par /recebimento-qas120 e /venda-qas120. Mesmo Guardian, mesmo host
                 // interno: muda so o caminho, porque os dois ambientes atendem na mesma maquina.
                 //
                 // As condicoes do binding valem IGUAL para ela - o teste abaixo prova que a URL
                 // nova sem binding, ou com Environment errado, continua sendo recusada.
-                const string approvedCallbackQas = "http://192.168.17.40/api/guardian/set26/callback/recebimento-qas";
+                // O sufixo e "-qas120", igual ao /venda-qas120 do SD: e o caminho que o nginx da VM
+                // EXPOE. A versao "-qas" sem o 120 nao existe la, e o contrato 0000000003 nasceu
+                // com ela - a pesagem dele bateria em 404.
+                const string approvedCallbackQas = "http://192.168.17.40/recebimento-qas120";
                 Assert.Equal(approvedCallbackQas, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.InternalHmlUrlQas);
                 var bindingQas = binding with { Url = approvedCallbackQas };
                 Assert.True(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas, true, bindingQas));
