@@ -204,13 +204,42 @@ public sealed class RegistroPesagemToledoPostgreSql(DbDataSource source, ToledoS
             var s=JsonSerializer.Deserialize<ContratoSapToledoSnapshot>(json)??throw new InvalidOperationException();
             if(id==Guid.Empty||id==Guid.Parse("e502b0a0-57c5-49f3-976c-9e1fe7e355e3")||version<=0||string.IsNullOrWhiteSpace(correlation)||
                 fingerprint!=integrationFingerprint||new ContratoSapToledoCanonicalizer().Canonicalizar(s).FingerprintSha256!=fingerprint||
-                s.NumeroContrato!=item.ContratoACM||s.Centro!=doc.Centro||s.Material!=doc.Material||s.IdParceiro!=item.IdParceiro)
+                s.NumeroContrato!=item.ContratoACM||s.Centro!=doc.Centro||
+                // OS MESMOS DOIS IDENTIFICADORES, NORMALIZADOS COMO NO H4Sql - e por que isto
+                // esta repetido aqui: esta conferencia roda DEPOIS da consulta, sobre o snapshot
+                // desserializado, e e deliberadamente independente dela. Normalizar so no SQL
+                // fazia a consulta achar o contrato e esta linha reprovar logo em seguida: o
+                // estado saia de H4_NOT_FOUND para H4_UNVERIFIED, que parece progresso e nao e.
+                // Aconteceu em 07/11/2026, comigo: corrigi o SQL e nao olhei o resto do metodo.
+                !MesmoIdentificador(s.Material,doc.Material)||
+                !MesmoIdentificador(s.IdParceiro,item.IdParceiro))
                 return Pending("H4_UNVERIFIED");
             // H4 match is not proof of Ticket.Codigo, IdAgendamento/protocol equivalence or SAP dispatch authority.
             return new(item.Indice,"H4_MATCHED",id,version);
         }
         catch{return Pending("H4_UNVERIFIED");}
     }
+    /// <summary>
+    /// Se os dois textos sao o MESMO identificador, ignorando zeros a esquerda.
+    ///
+    /// A pesagem volta do Guardian com o codigo dele ("7000001", "20000091") e o contrato guarda o
+    /// identificador do SAP ("000000000007000001", "0020000091"). Comparados como texto cru nunca
+    /// casam, e a pesagem nunca se liga ao contrato - foi assim em 100% dos casos ate 07/11/2026,
+    /// nos dois ambientes.
+    ///
+    /// Vazio depois de tirar os zeros NAO e identificador: sem isso "0000" casaria com "0", e duas
+    /// linhas sem identificador nenhum pareceriam a mesma coisa. Por isso a exigencia de
+    /// comprimento, e nao so a igualdade.
+    ///
+    /// Espelha o ltrim do H4Sql. Se mudar um, mude o outro - estao a vinte linhas de distancia e
+    /// eu ja corrigi so um deles uma vez.
+    /// </summary>
+    public static bool MesmoIdentificador(string? a,string? b)
+    {
+        var x=(a??"").TrimStart('0');
+        return x.Length>0 && x==(b??"").TrimStart('0');
+    }
+
     static DbCommand Command(DbConnection c,DbTransaction tx,string sql,params (string Name,object? Value)[] args)
     {
         var cmd=c.CreateCommand();cmd.Transaction=tx;cmd.CommandText=sql;cmd.CommandTimeout=5;

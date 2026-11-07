@@ -57,6 +57,33 @@ public sealed class CorrelacaoPesagemNormalizadaTests
     }
 
     /// <summary>
+    /// A MESMA COMPARACAO EXISTE EM DOIS LUGARES, e em 07/11/2026 eu corrigi so um: o SQL passou a
+    /// achar o contrato e a conferencia em C#, vinte linhas abaixo, reprovou em seguida. O estado
+    /// saiu de H4_NOT_FOUND para H4_UNVERIFIED - que parece progresso e nao e.
+    ///
+    /// Estes casos exercitam a LOGICA, nao o texto do SQL.
+    /// </summary>
+    [Theory]
+    // O caso real: codigo do Guardian contra identificador do SAP.
+    [InlineData("000000000007000001", "7000001", true)]
+    [InlineData("0020000091", "20000091", true)]
+    [InlineData("7000001", "7000001", true)]
+    // Identificadores diferentes continuam diferentes.
+    [InlineData("000000000007000001", "7000002", false)]
+    [InlineData("0020000091", "20000910", false)]
+    // Zero nao e identificador: sem a guarda de comprimento, estes casariam.
+    [InlineData("0000", "0", false)]
+    [InlineData("0", "000", false)]
+    [InlineData("", "", false)]
+    [InlineData(null, null, false)]
+    [InlineData(null, "7000001", false)]
+    // Zero a esquerda no MEIO do valor nao e afetado.
+    [InlineData("A0001", "A0001", true)]
+    public void O_mesmo_identificador_em_formas_diferentes(string? contrato, string? pesagem, bool mesmo)
+        => Assert.Equal(mesmo,
+            FugaTES.Persistencia.Recebimento.RegistroPesagemToledoPostgreSql.MesmoIdentificador(contrato, pesagem));
+
+    /// <summary>
     /// O centro NAO entra na normalizacao: ele tem quatro digitos e nao e preenchido com zeros a
     /// esquerda. Normaliza-lo faria "0300" casar com "300", que sao centros diferentes.
     /// </summary>
