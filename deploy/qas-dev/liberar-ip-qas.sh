@@ -38,7 +38,7 @@ CONCLUIDO=0
 FALHOU=""
 set -E
 trap 'FALHOU=$LINENO' ERR
-trap '[ "$CONCLUIDO" = 1 ] || echo "
+trap '[ -n "${TMP_EDICAO:-}" ] && rm -rf "$TMP_EDICAO"; [ "$CONCLUIDO" = 1 ] || echo "
 INTERROMPIDO na linha ${FALHOU:-?}, sem concluir. Defeito DESTE script: me mande esta saida." >&2' EXIT
 
 # O arquivo do nginx QUE ESTA NO AR, nao qualquer um que mencione a rota.
@@ -49,12 +49,74 @@ INTERROMPIDO na linha ${FALHOU:-?}, sem concluir. Defeito DESTE script: me mande
 #
 # sites-enabled e o que o nginx carrega; readlink resolve se for link simbolico, para a edicao
 # cair no alvo e nao por cima do link.
+#
+# E AINDA ASSIM ERROU, no mesmo dia: a COPIA DE SEGURANCA era gravada ao lado do arquivo, isto e,
+# DENTRO do sites-enabled - que o nginx inclui com "*". O backup virou configuracao carregada
+# (dai os avisos "conflicting server name"), o grep seguinte o achou primeiro, e o IP foi inserido
+# no arquivo que o nginx IGNORA, porque em duplicata vale o primeiro e a ordem e alfabetica.
+#
+# Por isso agora: copia FORA de qualquer diretorio incluido pelo nginx, candidatos de backup
+# descartados por nome, e mais de um candidato legitimo ABORTA em vez de escolher por sorteio.
+BACKUP_DIR='/var/backups/fugates-nginx'
+
+# Copia de seguranca FORA do sites-enabled, e o caminho dela e impresso para quem precisar voltar.
+copiar_para_backup() {
+  mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
+  local destino="$BACKUP_DIR/${1##*/}.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -a "$1" "$destino"
+  printf '%s\n' "$destino"
+}
+
+# Arquivo temporario da edicao tambem fica fora: "$f.novo" dentro do sites-enabled e carregado
+# pelo "*" se alguem recarregar o nginx na janela entre escrever e substituir.
+TMP_EDICAO="$(mktemp -d)"; chmod 700 "$TMP_EDICAO"
+
+# Nome que nao e configuracao ativa: copia nossa, do editor, ou desativada a mao.
+eh_backup() {
+  case "${1##*/}" in
+    *.bak|*.bak-*|*.save|*.orig|*.old|*.disabled|*~|.*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 arquivo_nginx() {
-  local achado
-  achado="$(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx/sites-enabled 2>/dev/null | head -1)"
-  [ -n "$achado" ] || achado="$(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx 2>/dev/null | head -1)"
-  [ -n "$achado" ] || return 0
-  readlink -f "$achado"
+  local candidatos=() f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    eh_backup "$f" && continue
+    candidatos+=("$(readlink -f "$f")")
+  done < <(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx/sites-enabled 2>/dev/null)
+
+  if [ "${#candidatos[@]}" -eq 0 ]; then
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      eh_backup "$f" && continue
+      candidatos+=("$(readlink -f "$f")")
+    done < <(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx 2>/dev/null)
+  fi
+
+  # Mesmo alvo por caminhos diferentes (link simbolico) nao e ambiguidade.
+  local unicos; unicos="$(printf '%s\n' "${candidatos[@]+"${candidatos[@]}"}" | sort -u)"
+  local quantos; quantos="$(printf '%s' "$unicos" | grep -c . || true)"
+  [ "$quantos" != 0 ] || return 0
+  if [ "$quantos" -gt 1 ]; then
+    echo "AMBIGUO: mais de um arquivo ativo define a rota do QAS. Escolher um seria sorteio:" >&2
+    printf '   %s\n' $unicos >&2
+    return 1
+  fi
+  printf '%s\n' "$unicos"
+}
+
+# Arquivo que NAO e configuracao mas esta dentro do sites-enabled. O nginx inclui o diretorio com
+# "*", entao ele CARREGA o backup: os server duplicam, vale o primeiro em ordem alfabetica, e
+# editar o outro nao tem efeito nenhum - sem erro, sem aviso nosso. Aconteceu em 07/11/2026.
+estranhos_no_enabled() {
+  local f achados=()
+  for f in /etc/nginx/sites-enabled/*; do
+    [ -e "$f" ] || continue
+    eh_backup "$f" && achados+=("$f")
+  done
+  printf '%s\n' "${achados[@]+"${achados[@]}"}"
 }
 
 no_firewall() { iptables -S "$CADEIA" 2>/dev/null | grep -q -- "-s $IP/32 .*--dport 80 -j ACCEPT"; }
@@ -89,10 +151,35 @@ conferir)
   echo "   firewall ausente ... TIMEOUT (a regra termina em DROP, que nao responde)"
   echo "   nginx ausente ...... 403 do nginx, pagina HTML"
   echo "   aplicacao ausente .. 403 nosso, JSON com \"mensagem\""
+  estranhos="$(estranhos_no_enabled)"
+  if [ -n "$estranhos" ]; then
+    echo
+    echo "ATENCAO: ha arquivo que nao e configuracao dentro de /etc/nginx/sites-enabled, e o nginx"
+    echo "carrega tudo que esta ali. Com os server duplicados vale o primeiro, e editar o outro nao"
+    echo "tem efeito. O aplicar vai se recusar a rodar ate isto sair de la:"
+    printf '   %s\n' $estranhos
+  fi
   CONCLUIDO=1
   ;;
 
 aplicar)
+  # RECUSA ANTES DE EDITAR se ha backup dentro do sites-enabled. O nginx inclui o diretorio com
+  # "*", entao esses arquivos sao CARREGADOS: os server duplicam, vale o primeiro em ordem
+  # alfabetica e os demais sao ignorados com um aviso que ninguem le. Editar nessa situacao ja
+  # produziu um aplicar que disse "acrescentado" e nao teve efeito nenhum (07/11/2026).
+  # Escolher um dos dois seria sorteio, entao o script para e diz o que fazer.
+  estranhos="$(estranhos_no_enabled)"
+  if [ -n "$estranhos" ]; then
+    echo "PAREI: ha arquivo que NAO e configuracao dentro de /etc/nginx/sites-enabled."
+    echo "O nginx carrega tudo que esta ali, entao os blocos estao duplicados e so o primeiro vale."
+    printf '   %s\n' $estranhos
+    echo
+    echo "Tire-os de la, confira e recarregue - depois rode este aplicar de novo:"
+    echo "   sudo mkdir -p $BACKUP_DIR && sudo mv $estranhos $BACKUP_DIR/"
+    echo "   sudo nginx -t && sudo systemctl reload nginx"
+    CONCLUIDO=1; exit 1
+  fi
+
   f="$(arquivo_nginx)"
   [ -n "$f" ] || { echo "Nao achei o arquivo do nginx com os blocos do QAS em /etc/nginx. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   echo "== arquivo do nginx: $f"
@@ -109,8 +196,7 @@ aplicar)
   if [ "$(no_nginx)" -ge 4 ]; then
     echo "== nginx: $IP ja estava nos blocos do QAS"
   else
-    copia="$f.bak-$(date -u +%Y%m%dT%H%M%SZ)"
-    cp -a "$f" "$copia"
+    copia="$(copiar_para_backup "$f")"
     # QUANTAS INSERCOES SE ESPERA: uma por lista, e as listas sao as que tem a ancora. Contar
     # antes evita cravar "4" e errar numa VM com outro numero de blocos.
     esperado="$(awk '
@@ -135,9 +221,9 @@ aplicar)
       dentro {
         prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
         if (prof<=0) dentro=0
-      }' "$f" > "$f.novo"
+      }' "$f" > "$TMP_EDICAO/saida"
     # cat > preserva o arquivo (e o link simbolico, se houver); mv o substituiria.
-    cat "$f.novo" > "$f"; rm -f "$f.novo"
+    cat "$TMP_EDICAO/saida" > "$f"; rm -f "$TMP_EDICAO/saida"
     obtido="$(no_nginx)"
     if [ "$obtido" != "$esperado" ]; then
       # A CONFERENCIA ABORTA. Ate 07/11/2026 ela imprimia o numero errado e seguia recarregando o
@@ -165,7 +251,7 @@ aplicar)
   # --- a porta: nginx so recarrega se a configuracao for valida.
   if ! nginx -t 2>&1 | sed 's/^/   /'; then
     echo
-    echo "O nginx RECUSOU a configuracao. Nada foi recarregado; o arquivo anterior esta em $f.bak-*"
+    echo "O nginx RECUSOU a configuracao. Nada foi recarregado; o arquivo anterior esta em $copia"
     CONCLUIDO=1; exit 1
   fi
   systemctl reload nginx
@@ -190,7 +276,7 @@ reverter)
   while no_firewall; do iptables -D "$CADEIA" -s "$IP/32" -d "$DESTINO/32" -p tcp -m tcp --dport 80 -j ACCEPT; done
   echo "== firewall: regra de $IP removida"
   if [ -n "$f" ]; then
-    cp -a "$f" "$f.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+    copiar_para_backup "$f" >/dev/null
     awk -v ip="$IP" '
       /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
       { pular=0
@@ -200,10 +286,10 @@ reverter)
       dentro {
         prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
         if (prof<=0) dentro=0
-      }' "$f" > "$f.novo"
-    mv "$f.novo" "$f"
+      }' "$f" > "$TMP_EDICAO/saida"
+    cat "$TMP_EDICAO/saida" > "$f"; rm -f "$TMP_EDICAO/saida"
     if nginx -t >/dev/null 2>&1; then systemctl reload nginx; echo "== nginx: $IP removido dos blocos do QAS"
-    else echo "== nginx RECUSOU a configuracao apos a remocao; copia anterior em $f.bak-*"; fi
+    else echo "== nginx RECUSOU a configuracao apos a remocao; copia anterior em $BACKUP_DIR"; fi
   fi
   sed -i "/^SapInbound__PrivateIngress__AllowedSourceAddresses__[0-9]*=$IP$/d" "$CALLBACK_ENV"
   systemctl restart "$UNIDADE_QAS"
