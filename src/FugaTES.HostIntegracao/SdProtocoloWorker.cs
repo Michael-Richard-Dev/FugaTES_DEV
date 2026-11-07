@@ -115,6 +115,15 @@ public sealed class SdProtocoloWorker(
         // uma ordem do QAS120 apareceu como "1 fora do recorte" e levou horas para separar isso.
         var semDataCriacao = 0;
         var anterioresAoCorte = 0;
+        // LINHA BLOQUEADA PELO MAPEADOR NAO E "FORA DO RECORTE".
+        //
+        // Ate 07/11/2026 o contador 'pulados' somava QUATRO causas e o resumo chamava todas de
+        // "fora do recorte". Naquele dia uma ordem do QAS120 aparecia assim por horas, e eu
+        // procurei defeito na leitura da DATA. A causa era outra: o mapeador a bloqueava com
+        // SD_URL_RETORNO_INVALIDA, porque a rota de retorno era http e a regra exigia https. O
+        // rotulo apontava para o lugar errado, e foi nele que eu acreditei.
+        var bloqueados = 0;
+        string? primeiroBloqueio = null;
 
         foreach (var linha in resultado.Dados)
         {
@@ -149,7 +158,8 @@ public sealed class SdProtocoloWorker(
             }
             // Linha que o mapeador bloqueia (campo faltando) e pulada: insistir a cada volta so
             // encheria o log. Ela continua visivel na tela, com o motivo.
-            catch (ProtocoloSdBloqueadoException) { pulados++; continue; }
+            catch (ProtocoloSdBloqueadoException bloqueio)
+            { bloqueados++; primeiroBloqueio ??= bloqueio.Codigo; pulados++; continue; }
 
             // Desfecho ja registrado tira a linha do automatico, INCLUSIVE recusa: a causa de uma
             // recusa do Guardian (cadastro faltando) demora para ser resolvida, e insistir a cada
@@ -188,11 +198,12 @@ public sealed class SdProtocoloWorker(
         // tem como saber se o servico esta vivo.
         log.LogInformation(
             "SD_MOTOR_VOLTA: {Linhas} linha(s) lidas, {Criados} criado(s), {Recusados} recusado(s), "
-            + "{Pulados} fora do recorte ({SemData} sem data de criacao, {Antes} anterior(es) a {Corte}), "
-            + "{Conhecidas} ja com protocolo.",
+            + "{Pulados} pulada(s) ({SemData} sem data de criacao, {Antes} anterior(es) a {Corte}, "
+            + "{Bloqueados} bloqueada(s){Motivo}), {Conhecidas} ja com protocolo.",
             resultado.Dados.Count, criados, recusados, pulados,
             semDataCriacao, anterioresAoCorte, config.CorteCriacao.ToString("yyyy-MM-dd",
                 System.Globalization.CultureInfo.InvariantCulture),
+            bloqueados, primeiroBloqueio is null ? "" : " - " + primeiroBloqueio,
             resultado.Dados.Count - criados - recusados - pulados);
     }
 }
