@@ -87,9 +87,56 @@ argv_de() {
 }
 
 # As chaves que NAO se herdam: elas dizem qual e o ambiente, e herdar seria dizer DEV.
+# As chaves que dizem QUAL E O AMBIENTE. Herdar seria dizer DEV.
 proprias() {
   printf '%s\n' ConnectionStrings__FugaTES Sap__BaseUrl Sap__SapClient \
     MotorIntegracao__AcmPilotNumeroContrato MOTOR_MODO_AUTOMATICO
+}
+
+# AS CHAVES QUE SAO ATESTADO OU CREDENCIAL, E QUE NAO SE COPIAM.
+#
+# Em 07/11/2026 eu herdei as 80 chaves do DEV em bloco e entre elas vinham Guardian__Signature,
+# AuthorizationReference, ExecutionAuthorized, CallbackUrl e uns vinte campos *Evidence,
+# *Approved e *Verified. Duas consequencias, nenhuma visivel no journal:
+#
+#  - a assinatura do DEV faz o QAS120 ASSINAR COMO O DEV no Guardian - o mesmo erro que a chave
+#    MASTERDATA do motor MM existe para evitar, repetido por heranca em bloco;
+#  - um campo de atestado AFIRMA que uma aprovacao foi concedida e contra qual ambiente a prova
+#    foi feita. Copia-lo para o QAS120 afirma uma autorizacao que ninguem deu ao QAS120. Trocar
+#    esse campo muda a EVIDENCIA, nao o fato.
+#
+# O casamento e por NOME, de proposito: chave nova que termine em Evidence, Approved, Verified,
+# Authorized ou AuthorizationReference cai aqui sozinha, sem eu precisar lembrar de inclui-la.
+atestado() {
+  case "$1" in
+    # Evidence casa por CONTER, nao por terminar: AcmR57__Normal__ApprovedPartnerMappings__0__
+    # EvidenceReference termina em "Reference", e com o padrao *Evidence ela escapou e foi
+    # copiada com o valor do DEV. Sao seis chaves assim no motor do DEV.
+    *Evidence*) return 0 ;;
+    # Approved, Verified e Authorized casam por TERMINAR, de proposito: assim pegam os booleanos
+    # de atestado (SapContractCopiedVerbatimApproved, SourceAllowlistVerified) sem pegar
+    # ApprovedPartnerMappings__0__Centro, que e dado de configuracao e nao afirmacao.
+    *Approved|*Verified|*Authorized|*AuthorizationReference) return 0 ;;
+    *Signature|*SignatureId) return 0 ;;
+    Guardian__Email|Guardian__Password) return 0 ;;
+    # A rota de retorno e o ambiente do vinculo: o CallbackBinding__Environment DIZ contra qual
+    # ambiente o vinculo vale, e o CallbackUrl do DEV faria o Guardian devolver na rota do DEV.
+    *CallbackUrl|*CallbackBinding__Url|*SourceCidr|*CallbackBinding__Environment) return 0 ;;
+    # Estas LIGAM validacoes que dependem de uma assinatura - e a assinatura do DEV nao vem.
+    # Herdar "true" aqui com a assinatura em branco faz o motor recusar a partida, do mesmo jeito
+    # que MasterdataValidationEnabled=true fez no motor MM em 06/11/2026.
+    *ValidationEnabled) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Chaves que SE HERDAM mas que voce deve olhar: elas nao afirmam aprovacao, mas dizem em que
+# centro, material e parceiro o motor opera - e o do QAS pode nao ser o do DEV.
+revisar() {
+  case "$1" in
+    *__Centro|*__Centros__*|*__SapMaterial|*__SapPartnerId|*__GuardianCode|*__IdAgenda) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 case "${1:-}" in
@@ -140,7 +187,7 @@ preparar)
   if [ -f "$ENV_ACM" ]; then
     echo "== $ENV_ACM ja existe, preservado (apague-o para eu remontar)"
   else
-    herdadas=0; vazias=""
+    herdadas=0; vazias=""; atestados=0; lista_at=""; lista_rev=""
     umask 027
     {
       echo "# Ambiente do motor ACM do QAS120. Montado a partir das CHAVES do $DEV_ACM, com os"
@@ -151,10 +198,16 @@ preparar)
     while read -r k; do
       [ -n "$k" ] || continue
       if proprias | grep -qx "$k"; then continue; fi
+      if atestado "$k"; then
+        printf '%s=%s\n' "$k" "$MARCADOR" >> "$ENV_ACM"
+        atestados=$((atestados+1)); lista_at="$lista_at $k"
+        continue
+      fi
       v="$(valor_efetivo "$DEV_ACM" "$k")"
       if [ -z "$v" ]; then vazias="$vazias $k"; continue; fi
       printf '%s=%s\n' "$k" "$v" >> "$ENV_ACM"
       herdadas=$((herdadas+1))
+      revisar "$k" && lista_rev="$lista_rev $k"
     done < <(chaves_de "$DEV_ACM")
 
     {
@@ -174,8 +227,22 @@ preparar)
       echo "MOTOR_MODO_AUTOMATICO=1" >> "$ENV_ACM"
     fi
     chmod 0640 "$ENV_ACM"; chown root:"$U" "$ENV_ACM" 2>/dev/null || true
-    echo "== $ENV_ACM criado: $herdadas chaves herdadas do DEV, 3 trocadas, 1 para voce preencher"
+    echo "== $ENV_ACM criado: $herdadas chaves herdadas do DEV, 3 trocadas do ambiente,"
+    echo "   $atestados de atestado ou credencial NAO copiadas, e o contrato do escopo"
     [ -n "$vazias" ] && echo "   chaves que o DEV declara VAZIAS, nao copiadas:$vazias"
+    if [ -n "$lista_at" ]; then
+      echo
+      echo "   NAO COPIEI ESTAS - elas afirmam uma aprovacao, ou sao credencial do Guardian do DEV."
+      echo "   Copiar a assinatura faria o QAS120 assinar COMO o DEV; copiar um campo de evidencia"
+      echo "   afirmaria uma autorizacao que ninguem deu ao QAS120:"
+      for k in $lista_at; do echo "      $k"; done
+    fi
+    if [ -n "$lista_rev" ]; then
+      echo
+      echo "   ESTAS EU HERDEI, mas OLHE: elas dizem em que centro, material e parceiro o motor"
+      echo "   opera, e o do QAS pode nao ser o do DEV:"
+      for k in $lista_rev; do echo "      $k"; done
+    fi
   fi
 
   echo
@@ -184,8 +251,13 @@ preparar)
   echo "=============================================================="
   echo "  sudo nano $ENV_ACM"
   echo
-  echo "  Uma linha so: a de MotorIntegracao__AcmPilotNumeroContrato. Troque $MARCADOR"
-  echo "  pelo numero do contrato piloto do QAS120."
+  pend="$(grep -cE "^[A-Za-z_][A-Za-z0-9_]*=$MARCADOR$" "$ENV_ACM" || true)"
+  echo "  Sao $pend linhas marcadas com $MARCADOR."
+  echo "  Uma e o contrato do escopo piloto; as outras sao atestado ou credencial, e cada uma"
+  echo "  precisa do valor DO QAS120 - nao o do DEV. Para localiza-las:"
+  echo "     sudo grep -n $MARCADOR $ENV_ACM"
+  echo
+  echo "  Uma validacao que voce nao for usar no QAS recebe false, nao o valor do DEV."
   echo
   if ! grep -q ":${PAPEL_ACM}:" "$PASSFILE" 2>/dev/null; then
     echo "  E a senha do $PAPEL_ACM no passfile. Cole SO a linha abaixo, digite a senha, e espere"
