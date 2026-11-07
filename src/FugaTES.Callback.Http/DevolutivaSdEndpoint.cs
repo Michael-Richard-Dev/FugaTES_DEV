@@ -140,7 +140,20 @@ public static class DevolutivaSdEndpoint
         {
             try { LeitorDevolutivaSd.ExigirAmbiente(devolutiva, esperado.Valor); }
             catch (DevolutivaSdInvalidaException erro)
-            { await ResponderAsync(context, 400, erro.Codigo, erro.Detalhe); return; }
+            {
+                // LINHA NO JOURNAL, e nao so o 400. Uma pesagem que chega no ambiente errado quer
+                // dizer que um protocolo saiu com a rota de retorno do outro ambiente - defeito de
+                // configuracao, nao erro do Guardian. E como a resposta e 400, o Guardian REENVIA,
+                // entao sem isto o sintoma seria um reenvio eterno sem nada que o nomeasse: nada e
+                // gravado no banco, e so o access log do nginx mostraria o POST.
+                context.RequestServices.GetService<ILoggerFactory>()
+                    ?.CreateLogger(typeof(DevolutivaSdEndpoint))
+                    .LogError("{Codigo}: {Pesagem} — {Detalhe} Este receptor grava em {Ambiente}; "
+                        + "nada foi gravado e o Guardian vai reenviar.",
+                        erro.Codigo, devolutiva.IdPesagem, erro.Detalhe,
+                        esperado.Valor.Nome);
+                await ResponderAsync(context, 400, erro.Codigo, erro.Detalhe); return;
+            }
         }
 
         var repositorio = context.RequestServices.GetService<IDevolutivasSdRepositorio>();
