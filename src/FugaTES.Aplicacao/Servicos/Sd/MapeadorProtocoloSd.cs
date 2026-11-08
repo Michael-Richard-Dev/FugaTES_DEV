@@ -190,12 +190,31 @@ public static class MapeadorProtocoloSd
     ///
     /// Ordem e linha ja vem normalizadas, sem os zeros do SAP - a referencia mostra o que o
     /// operador le na tela do SAP, nao "OV0000004274-000010".
+    ///
+    /// CABE EM 33 CARACTERES, e nao por estimativa: em 08/11/2026 a ordem 17/10 foi recusada com
+    /// {"NumeroReferencia":["O campo deve ter no maximo 33 caracteres."]}. O limite e do Guardian.
+    ///
+    /// Quando nao cabe, o PEDIDO DO CLIENTE SAI e a referencia para na linha. Cortar o pedido no
+    /// meio seria pior: na balanca, "4800878" parece um pedido de verdade e nao e, e ninguem tem
+    /// como saber que falta um pedaco. Sem ele a referencia continua correta e identifica a linha
+    /// sozinha - e e a mesma regra que ja vale para ordem que nao traz pedido.
     /// </summary>
+    public const int MaxNumeroReferencia = 33;
+
     public static string Referencia(string ordem, string linha, string? pedidoDoCliente)
     {
         var baseRef = "OV" + ordem + "-" + linha;
+        // A base sozinha nao cabendo seria ordem ou linha fora de forma, nao pedido comprido:
+        // enviar assim e recusa certa do Guardian, e e melhor parar aqui com o motivo nomeado.
+        if (baseRef.Length > MaxNumeroReferencia)
+            throw new ProtocoloSdBloqueadoException("SD_REFERENCIA_LONGA",
+                $"A referencia \"{baseRef}\" passa de {MaxNumeroReferencia} caracteres sem o pedido "
+                + "do cliente; o Guardian nao a aceita.");
+
         var pedido = pedidoDoCliente?.Trim();
-        return string.IsNullOrEmpty(pedido) ? baseRef : baseRef + "-" + pedido;
+        if (string.IsNullOrEmpty(pedido)) return baseRef;
+        var completa = baseRef + "-" + pedido;
+        return completa.Length <= MaxNumeroReferencia ? completa : baseRef;
     }
 
     private static string CodigoGuardian(string? valor, string codigo, string campo)

@@ -285,4 +285,59 @@ public sealed class ReferenciaProtocoloSdTests
         Assert.Equal("OV4274-10-49580", MapeadorProtocoloSd.Referencia("4274", "10", "49580"));
         Assert.Equal("OV4274-10", MapeadorProtocoloSd.Referencia("4274", "10", null));
     }
+
+    /// <summary>
+    /// O LIMITE E DO GUARDIAN, e foi ele quem o disse: em 08/11/2026 a ordem 17/10 voltou com
+    /// {"NumeroReferencia":["O campo deve ter no maximo 33 caracteres."]}.
+    ///
+    /// Quando nao cabe, o pedido do cliente SAI e a referencia para na linha. Cortar o pedido no
+    /// meio seria pior - na balanca um pedido truncado parece um pedido de verdade.
+    /// </summary>
+    [Fact]
+    public void A_referencia_cabe_no_limite_do_guardian()
+    {
+        // 33 exatos continuam inteiros: "OV4274-10-" tem 10, sobram 23 para o pedido.
+        var justo = MapeadorProtocoloSd.Referencia("4274", "10", new string('9', 23));
+        Assert.Equal(MapeadorProtocoloSd.MaxNumeroReferencia, justo.Length);
+        Assert.EndsWith(new string('9', 23), justo, StringComparison.Ordinal);
+
+        // Um caractere a mais e o pedido inteiro sai - nao um pedaco dele.
+        var longo = MapeadorProtocoloSd.Referencia("4274", "10", new string('9', 24));
+        Assert.Equal("OV4274-10", longo);
+        Assert.DoesNotContain("9", longo, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// PEDIDO DE QUALQUER TAMANHO NUNCA ESTOURA O LIMITE.
+    ///
+    /// Nao sei o valor exato que a ordem 17/10 trazia - o que ficou gravado foi a recusa, nao o
+    /// pedido. Entao em vez de inventar um caso e chama-lo de real, o teste varre tamanhos e
+    /// exige a propriedade: a referencia cabe sempre, e quando o pedido nao cabe ele sai inteiro.
+    /// </summary>
+    [Theory]
+    [InlineData(1)][InlineData(10)][InlineData(22)][InlineData(23)][InlineData(24)][InlineData(80)]
+    public void Pedido_de_qualquer_tamanho_cabe_no_limite(int tamanho)
+    {
+        var pedido = new string('9', tamanho);
+        var referencia = MapeadorProtocoloSd.Referencia("4274", "10", pedido);
+
+        Assert.True(referencia.Length <= MapeadorProtocoloSd.MaxNumeroReferencia,
+            $"referencia com {referencia.Length} caracteres: {referencia}");
+        // Ou o pedido vai INTEIRO, ou nao vai - nunca pela metade.
+        Assert.True(referencia == "OV4274-10" || referencia == "OV4274-10-" + pedido,
+            $"pedido saiu pela metade: {referencia}");
+    }
+
+    /// <summary>
+    /// Base sozinha fora do limite NAO e pedido comprido - e ordem ou linha fora de forma. Enviar
+    /// seria recusa certa, entao para aqui com o motivo nomeado.
+    /// </summary>
+    [Fact]
+    public void Base_que_nao_cabe_bloqueia_em_vez_de_ir_torta()
+    {
+        var erro = Assert.Throws<ProtocoloSdBloqueadoException>(
+            () => MapeadorProtocoloSd.Referencia(new string('4', 40), "10", null));
+
+        Assert.Equal("SD_REFERENCIA_LONGA", erro.Codigo);
+    }
 }

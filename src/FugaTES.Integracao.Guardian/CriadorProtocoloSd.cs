@@ -80,7 +80,19 @@ public sealed class CriadorProtocoloSd(IRegistroProtocolosSd registro, IEnviarPr
                 resultado.Sucesso
                     ? $"Protocolo criado. HTTP {resultado.HttpStatus}, "
                       + $"id {resultado.ProtocoloId?.ToString() ?? "não devolvido"}."
-                    : $"Guardian recusou. HTTP {resultado.HttpStatus}.",
+                    // A MENSAGEM DO GUARDIAN ENTRA NO RESUMO, e nao so no Detalhe.
+                    //
+                    // O Detalhe a tela mostra; o motor registra o RESUMO. Resultado, ate
+                    // 08/11/2026: no journal lia-se "Guardian recusou. HTTP 400." e mais nada,
+                    // enquanto o banco guardava
+                    // {"CodigoItem":["O Item informado nao existe..."]} - a causa exata, gravada
+                    // e invisivel para quem acompanha o motor. O comentario do worker chegava a
+                    // afirmar que "o resumo ja e a mensagem segura do Guardian", e nao era.
+                    //
+                    // MensagemSegura e o que o cliente do Guardian ja filtrou para registro: nome
+                    // de campo e texto de validacao, nunca credencial nem token.
+                    : $"Guardian recusou. HTTP {resultado.HttpStatus}."
+                      + (resultado.MensagemSegura is null ? "" : " " + resultado.MensagemSegura),
                 (resultado.Sucesso ? "// ENVIADO — protocolo criado no Guardian" : "// RECUSADO pelo Guardian")
                     + "\r\n// HTTP " + resultado.HttpStatus
                     + "\r\n// id do protocolo: " + (resultado.ProtocoloId?.ToString() ?? "não devolvido")
