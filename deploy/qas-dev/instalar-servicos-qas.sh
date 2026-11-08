@@ -30,8 +30,8 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='e8a354fa1f1d40db96eeec222f4f4b6373c799e9abfea88bfea790f8db589717'
-SHA_MT='5a09a423466516d8e35c74b8f3ef7edde931b8c768b3060bd22adb47ee781863'
+SHA_CB='b9c43ec11d8b07615ae46866c058ce6fbdd8e0a979880de634ed378d86996756'
+SHA_MT='99b754259c3e1a08c3940ae4436f1764ab309325ecddfffd9a927b338b961b36'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
@@ -186,6 +186,25 @@ preparar)
   echo "   receptor ... $REL_CB/$MARCA"
   echo "   motor ...... $REL_MT/$MARCA"
 
+
+  # O PACOTE E O QUE EU ACHO QUE E?
+  #
+  # Tres vezes em 07/11/2026 nos dois lemos resultado de release anterior porque o "preparar"
+  # rodou sem o "aplicar", ou porque o .tgz era o velho. O SHA acima prova que o ARQUIVO e o que
+  # o instalador espera; isto prova que o CONTEUDO dele tem a mudanca que estou publicando.
+  #
+  # Literal de .NET esta em UTF-16 no assembly, por isso o "tr -d '\0'" antes do grep: buscar
+  # ASCII direto no .dll nao acha e a guarda recusaria um binario correto.
+  MARCAS_MT="ACM_REFERENCE_SENTIDO_INVALIDO RequestExtraFieldNumbers"
+  for m in $MARCAS_MT; do
+    achou=0
+    for dll in "$REL_MT/$MARCA/FugaTES.Aplicacao.dll" "$REL_MT/$MARCA/FugaTES.Integracao.Guardian.dll"; do
+      [ -f "$dll" ] || continue
+      if [ "$(tr -d '\0' < "$dll" | grep -c "$m" || true)" != 0 ]; then achou=1; break; fi
+    done
+    [ "$achou" = 1 ] || { echo "O pacote do motor NAO tem a marca $m - e anterior a 08/11/2026. Nada mais foi alterado."; CONCLUIDO=1; exit 1; }
+    echo "   marca ...... $m presente no motor"
+  done
   # O DIRETORIO PRECISA SER ATRAVESSAVEL PELO SERVICO, E NAO SO O ARQUIVO LEGIVEL.
   #
   # "install -d -m 0750" cria root:root. O passfile dentro dele e fugates-http:fugates-http 600,
