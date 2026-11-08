@@ -49,13 +49,20 @@ foreach ($par in $pacotes.GetEnumerator()) {
 Write-Host ''
 Write-Host 'enviando pacotes e scripts'
 scp publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/liberar-ip-qas.sh ~/migrar-url-retorno-sd.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/liberar-ip-qas.sh ~/migrar-url-retorno-sd.sh'
+Write-Host ''
+Write-Host '  # 0) O MOTOR DE ACM NAO VEM PELOS PASSOS ABAIXO. Ele e a unidade'
+Write-Host '  #    fugates-acm-motor-qas e roda de /opt/fugates/releases/FugaTES.ACM/<marca>/'
+Write-Host '  #    runtime/host, outro lugar que o instalar-servicos-qas.sh nao toca. Publicar'
+Write-Host '  #    so pelos passos abaixo deixaria o motor de ACM no binario velho.'
+Write-Host '  sudo ~/instalar-release-acm-qas.sh conferir'
+Write-Host '  sudo ~/instalar-release-acm-qas.sh aplicar   # extrai; ele imprime a linha do REL_QAS'
 Write-Host ''
 Write-Host '  # 1) nada e alterado: so mostra o que existe e as CHAVES de ambiente do DEV'
 Write-Host '  sudo ~/instalar-servicos-qas.sh conferir'
