@@ -490,13 +490,20 @@ public sealed class PilotRestR57Tests
         Assert.Equal("GuardianR57Rejected", entry.Event.Name);
         Assert.Null(entry.Exception);
         var values = entry.State.ToDictionary(pair => pair.Key, pair => pair.Value);
-        Assert.Equal(new[] { "AuthenticationContext", "CorrelationId", "GuardianErrorCode", "HttpStatusCode", "Reference", "RequestAccept", "RequestContentType", "RequestHost", "RequestId", "RequestMethod", "RequestPayloadFingerprint", "RequestTransferMode", "RequestUrl", "ResponseBodyFingerprint", "ResponseBodyKind", "ResponseContentType", "ResponseRequestId", "SafeBusinessMessage", "SafeCode", "SafeResponseBody", "{OriginalFormat}" }, values.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "AuthenticationContext", "CorrelationId", "GuardianErrorCode", "HttpStatusCode", "Reference", "RequestAccept", "RequestAgenda", "RequestContentType", "RequestContractCode", "RequestEmitterCode", "RequestExtraFieldNumbers", "RequestHost", "RequestId", "RequestItemCode", "RequestMethod", "RequestPayloadFingerprint", "RequestTransferMode", "RequestUrl", "ResponseBodyFingerprint", "ResponseBodyKind", "ResponseContentType", "ResponseRequestId", "SafeBusinessMessage", "SafeCode", "SafeResponseBody", "{OriginalFormat}" }, values.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(400, values["HttpStatusCode"]);
         Assert.Equal("ACM-1144-D", values["Reference"]);
         Assert.Equal("GUARDIAN_R57_HTTP_400", values["SafeCode"]);
         Assert.Equal(error.SafeBusinessMessage, values["SafeBusinessMessage"]);
         Assert.Equal(error.SafeResponseBody, values["SafeResponseBody"]);
         Assert.Equal("FIXED_CONTENT_LENGTH", values["RequestTransferMode"]);
+        // O QUE NOS ENVIAMOS, nao o que o Guardian respondeu: sem isto um 400 que nomeia um campo
+        // nao diz o que ia nele. Sao os campos de identidade da nossa propria requisicao.
+        Assert.Equal(request.Dados.CodigoContrato, values["RequestContractCode"]);
+        Assert.Equal(request.Dados.CodigoItem, values["RequestItemCode"]);
+        Assert.Equal(request.Dados.CodigoEmissor, values["RequestEmitterCode"]);
+        Assert.Equal(request.Dados.IdAgenda, values["RequestAgenda"]);
+        Assert.Equal("1000,1002,1003", values["RequestExtraFieldNumbers"]);
         Assert.NotNull(error.SafeBusinessMessage);
         Assert.InRange(error.SafeBusinessMessage.Length, 1, 256);
         foreach (var secret in new[] { "12.345.678/0001-90", "person@example.invalid", Token, "PRIVATE_PASSWORD", "PRIVATE_BODY" })

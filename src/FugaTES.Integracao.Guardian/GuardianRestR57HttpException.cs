@@ -51,6 +51,19 @@ public sealed class GuardianRestR57HttpException : Exception, IAcmGuardianHttpFa
         if (!match.Success)
             match = Regex.Match(text, @"^(?:O campo )?(?<field>[A-Za-z0-9_.\[\]]{1,96}) (?:e|\u00e9) (?:obrigat\u00f3rio|obrigatorio|inv\u00e1lido|invalido)\.?$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Formas FORMULARES do ASP.NET: o unico conteudo livre e o nome do campo, que ainda tem de
+        // passar por IsValidationField, e numeros. Acrescentadas em 08/11/2026: o Guardian recusou o
+        // contrato 6 nomeando "CodigoContrato" e a mensagem inteira virou [REDACTED], ou seja, a
+        // recusa dizia QUAL campo e nao o que estava errado nele.
+        if (!match.Success)
+            match = Regex.Match(text, @"^The field (?<field>[A-Za-z0-9_.\[\]]{1,96}) must be a string (?:or array type )?with a (?:maximum|minimum) length of '?[0-9]{1,9}'?\.?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success)
+            match = Regex.Match(text, @"^The field (?<field>[A-Za-z0-9_.\[\]]{1,96}) must be between -?[0-9]{1,9} and -?[0-9]{1,9}\.?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success)
+            match = Regex.Match(text, @"^O campo (?<field>[A-Za-z0-9_.\[\]]{1,96}) deve ser uma cadeia de caracteres (?:ou um tipo de matriz )?com um comprimento m[a\u00e1]ximo de '?[0-9]{1,9}'?\.?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return match.Success && IsValidationField(match.Groups["field"].Value) ? safe : null;
     }
 

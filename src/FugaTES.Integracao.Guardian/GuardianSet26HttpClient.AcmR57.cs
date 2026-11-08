@@ -106,12 +106,19 @@ public sealed partial class GuardianSet26HttpClient : IAcmPreCadastroMinimoGatew
                     try
                     {
                         diagnosticLogger?.LogWarning(new EventId(16557, "GuardianR57Rejected"),
-                            "GuardianR57Rejected HttpStatusCode={HttpStatusCode} SafeCode={SafeCode} SafeBusinessMessage={SafeBusinessMessage} Reference={Reference} GuardianErrorCode={GuardianErrorCode} CorrelationId={CorrelationId} RequestId={RequestId} ResponseRequestId={ResponseRequestId} RequestPayloadFingerprint={RequestPayloadFingerprint} RequestMethod={RequestMethod} RequestUrl={RequestUrl} RequestContentType={RequestContentType} RequestAccept={RequestAccept} ResponseContentType={ResponseContentType} ResponseBodyKind={ResponseBodyKind} ResponseBodyFingerprint={ResponseBodyFingerprint} SafeResponseBody={SafeResponseBody} RequestTransferMode={RequestTransferMode} AuthenticationContext={AuthenticationContext} RequestHost={RequestHost}",
+                            "GuardianR57Rejected HttpStatusCode={HttpStatusCode} SafeCode={SafeCode} SafeBusinessMessage={SafeBusinessMessage} Reference={Reference} GuardianErrorCode={GuardianErrorCode} CorrelationId={CorrelationId} RequestId={RequestId} ResponseRequestId={ResponseRequestId} RequestPayloadFingerprint={RequestPayloadFingerprint} RequestMethod={RequestMethod} RequestUrl={RequestUrl} RequestContentType={RequestContentType} RequestAccept={RequestAccept} ResponseContentType={ResponseContentType} ResponseBodyKind={ResponseBodyKind} ResponseBodyFingerprint={ResponseBodyFingerprint} SafeResponseBody={SafeResponseBody} RequestTransferMode={RequestTransferMode} AuthenticationContext={AuthenticationContext} RequestHost={RequestHost} RequestContractCode={RequestContractCode} RequestItemCode={RequestItemCode} RequestEmitterCode={RequestEmitterCode} RequestAgenda={RequestAgenda} RequestExtraFieldNumbers={RequestExtraFieldNumbers}",
                             status, safeCode, businessMessage, request.Dados.NumeroReferencia, guardianErrorCode, correlationId,
                             requestId, responseRequestId, payloadFingerprint, "POST",
                             new UriBuilder(endpoint) { UserName = "", Password = "", Query = "", Fragment = "" }.Uri.GetLeftPart(UriPartial.Path),
                             "application/json", "*/*", response.Content.Headers.ContentType?.MediaType, bodyKind, bodyFingerprint,
-                            safeBody, "FIXED_CONTENT_LENGTH", "GUARDIAN_HML_BACKEND", endpoint.IdnHost);
+                            safeBody, "FIXED_CONTENT_LENGTH", "GUARDIAN_HML_BACKEND", endpoint.IdnHost,
+                            // A REQUISICAO E NOSSA: estes campos sao os que o FugaTES montou, nao conteudo do
+                            // Guardian. Sem eles, um 400 que nomeia um campo nao diz o que foi enviado nele,
+                            // e foi exatamente isso que travou o contrato 6 em 08/11/2026. Nenhum deles e
+                            // credencial nem dado pessoal; o callback e o token continuam fora do log.
+                            request.Dados.CodigoContrato, request.Dados.CodigoItem, request.Dados.CodigoEmissor,
+                            request.Dados.IdAgenda,
+                            string.Join(",", request.Dados.CamposAdicionais?.Select(c => c.Numero) ?? []));
                     }
                     catch { /* Diagnostics must not change the known HTTP outcome or authorize a retry. */ }
                 }

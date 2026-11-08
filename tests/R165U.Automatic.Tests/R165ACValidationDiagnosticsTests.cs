@@ -190,6 +190,47 @@ public sealed class R165ACValidationDiagnosticsTests
         finally { context.Unload(); }
     }
 
+    /// <summary>
+    /// O QUE ESTAVA ERRADO NO CAMPO, nao so o nome dele.
+    ///
+    /// Em 08/11/2026 o Guardian recusou o contrato 6 e o motor registrou
+    /// SafeResponseBody={"CodigoContrato":["[REDACTED]"]}: a recusa dizia QUAL campo e a nossa
+    /// propria sanitizacao apagava o motivo. Estas formas do ASP.NET entram porque o unico
+    /// conteudo livre nelas e o nome do campo - que continua passando pela lista - e numeros.
+    /// </summary>
+    [Theory]
+    [InlineData("The field codigoContrato must be a string or array type with a maximum length of '10'.")]
+    [InlineData("The field codigoContrato must be a string with a maximum length of 10.")]
+    [InlineData("The field codigoItem must be a string or array type with a minimum length of '1'.")]
+    [InlineData("The field idAgenda must be between 0 and 1.")]
+    [InlineData("O campo codigoContrato deve ser uma cadeia de caracteres com um comprimento maximo de '10'.")]
+    public void Formulaic_length_and_range_messages_say_what_was_wrong(string message)
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object> { [Field] = new[] { message } });
+        Assert.Equal(message, Read("ReadSafeBusinessMessage", body));
+        using var safe = JsonDocument.Parse(Read("ReadSafeResponseBody", body)!);
+        Assert.Equal(message, safe.RootElement.GetProperty(Field)[0].GetString());
+    }
+
+    /// <summary>
+    /// A ABERTURA NAO VIROU TEXTO LIVRE. O nome do campo continua tendo de estar na lista, nada
+    /// pode sobrar depois do ponto final, e o que nao e numero nao entra.
+    /// </summary>
+    [Theory]
+    [InlineData("The field token must be a string or array type with a maximum length of '10'.")]
+    [InlineData("The field documentoEmissor must be between 0 and 1.")]
+    [InlineData("The field codigoContrato must be a string with a maximum length of 10. short-secret")]
+    [InlineData("The field codigoContrato must be a string with a maximum length of short-secret.")]
+    [InlineData("The field codigoContrato must match opaque-secret.")]
+    public void Widening_did_not_open_free_text(string message)
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object> { [Field] = new[] { message } });
+        Assert.Null(Read("ReadSafeBusinessMessage", body));
+        var safe = Read("ReadSafeResponseBody", body)!;
+        Assert.DoesNotContain(message, safe);
+        Assert.Contains("[REDACTED]", safe);
+    }
+
     private static string? Read(string method, string body)
         => (string?)typeof(GuardianRestR57HttpException).GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!
             .Invoke(null, [Encoding.UTF8.GetBytes(body), Token]);
