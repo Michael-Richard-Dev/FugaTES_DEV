@@ -14,11 +14,14 @@ public sealed class OrdensVendaSdConsultaTests
         string org = "3000", string[]? centros = null, string[]? tipos = null, int top = 200)
         => new(org, centros ?? ["3011", "3008"], tipos ?? ["ZVSP"], top);
 
-    // Lista de tipos vazia significa OS CINCO DO FLUXO, nunca "todos" - lista fechada pelo
-    // operador em 04/11/2026. Antes a clausula sumia do $filter quando a lista vinha vazia, e a
-    // varredura alcancava a base de vendas inteira do SAP.
+    // Lista de tipos vazia significa OS TIPOS DO FLUXO, nunca "todos" - lista fechada pelo
+    // operador em 04/11/2026 e ampliada com ZVXB em 08/11/2026. Antes a clausula sumia do
+    // $filter quando a lista vinha vazia, e a varredura alcancava a base de vendas inteira do SAP.
+    //
+    // A query vai ESCRITA POR EXTENSO de proposito: e o texto que o SAP recebe, e acrescentar um
+    // tipo tem de aparecer aqui, nao se esconder atras de um join sobre a mesma lista.
     [Fact]
-    public void Sem_tipo_de_documento_a_varredura_traz_os_cinco_do_fluxo()
+    public void Sem_tipo_de_documento_a_varredura_traz_os_tipos_do_fluxo()
     {
         Assert.True(Filtro(tipos: []).EhValido());
         var query = OrdensVendaSdConsultaAdapter.MontarQuery(Filtro(tipos: []));
@@ -26,13 +29,17 @@ public sealed class OrdensVendaSdConsultaTests
             + " and (OverallSDProcessStatus eq 'A' or OverallSDProcessStatus eq 'B')"
             + " and (SalesOrderType eq 'ZVSP' or SalesOrderType eq 'ZVBI'"
             + " or SalesOrderType eq 'ZVSC' or SalesOrderType eq 'ZRMS'"
-            + " or SalesOrderType eq 'ZVNE')"
+            + " or SalesOrderType eq 'ZVNE' or SalesOrderType eq 'ZVXB')"
             + "&$expand=to_Item,to_Partner&$orderby=SalesOrder desc&$top=200", query);
     }
 
+    /// <summary>
+    /// A lista e do NEGOCIO, nao do codigo: ela so muda por decisao do operador, e esta igualdade
+    /// exata existe para que mudar sem decisao quebre aqui. ZVXB entrou em 08/11/2026.
+    /// </summary>
     [Fact]
     public void A_lista_do_fluxo_e_a_que_o_operador_fechou()
-        => Assert.Equal(["ZVSP", "ZVBI", "ZVSC", "ZRMS", "ZVNE"], OrdensVendaSdFiltro.TiposPermitidos);
+        => Assert.Equal(["ZVSP", "ZVBI", "ZVSC", "ZRMS", "ZVNE", "ZVXB"], OrdensVendaSdFiltro.TiposPermitidos);
 
     [Theory]
     [InlineData("ZBAL")]   // o tipo que a tela usava antes de a lista existir

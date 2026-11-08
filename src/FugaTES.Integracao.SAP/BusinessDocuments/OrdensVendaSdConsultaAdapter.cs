@@ -68,9 +68,9 @@ public sealed class OrdensVendaSdConsultaAdapter(SapODataHttpExecutor executor)
               .Append(Literal(OrdensVendaSdFiltro.SituacoesAprovadas[i]));
         }
         sb.Append(')');
-        // A clausula de tipo entra SEMPRE: lista vazia no filtro significa os cinco tipos do
-        // fluxo, nunca "todos". Antes ela sumia quando a lista vinha vazia, e a varredura
-        // alcancava a base de vendas inteira.
+        // A clausula de tipo entra SEMPRE: lista vazia no filtro significa os tipos do fluxo
+        // (OrdensVendaSdFiltro.TiposPermitidos), nunca "todos". Antes ela sumia quando a lista
+        // vinha vazia, e a varredura alcancava a base de vendas inteira.
         var tipos = filtro.TiposEfetivos;
         sb.Append(" and (");
         for (var i = 0; i < tipos.Count; i++)

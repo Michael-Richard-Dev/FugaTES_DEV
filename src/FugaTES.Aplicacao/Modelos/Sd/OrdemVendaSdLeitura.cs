@@ -91,8 +91,12 @@ public sealed record OrdensVendaSdFiltro(
     /// E regra, como os centros, e nao conveniencia de tela: uma ordem de outro tipo nao vai a
     /// balanca, e trazer o que nao vai a balanca so enche a lista do operador e gasta varredura.
     /// Por isso tipo de fora REPROVA o filtro, em vez de ser ignorado em silencio.
+    ///
+    /// ZVXB entrou em 08/11/2026, por decisao do operador: a varredura nao o trazia e ele e do
+    /// fluxo da balanca. Acrescentar aqui basta - a tela, o motor e a consulta ao SAP leem desta
+    /// lista, e nao de copias.
     /// </summary>
-    public static readonly string[] TiposPermitidos = ["ZVSP", "ZVBI", "ZVSC", "ZRMS", "ZVNE"];
+    public static readonly string[] TiposPermitidos = ["ZVSP", "ZVBI", "ZVSC", "ZRMS", "ZVNE", "ZVXB"];
 
     /// <summary>
     /// Situacoes do CABECALHO que a varredura aceita (A_SalesOrder.OverallSDProcessStatus):
@@ -116,7 +120,7 @@ public sealed record OrdensVendaSdFiltro(
     public const string SituacaoItemConcluida = "C";
 
     /// <summary>
-    /// Os tipos que realmente vao ao SAP. Vazio significa os cinco - nunca "todos": antes, lista
+    /// Os tipos que realmente vao ao SAP. Vazio significa a lista do fluxo - nunca "todos": antes, lista
     /// vazia fazia a clausula sumir do $filter e a varredura trazia a base de vendas inteira.
     /// </summary>
     public IReadOnlyList<string> TiposEfetivos =>
