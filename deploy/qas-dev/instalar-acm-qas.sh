@@ -653,7 +653,17 @@ aplicar)
   echo "== nem a unidade nem o ambiente do QAS citam caminho ou papel do DEV"
 
   systemctl daemon-reload
-  systemctl enable --now "$UNIDADE" || true
+  # RESTART, NAO "enable --now".
+  #
+  # Em 08/11/2026 este bloco era "systemctl enable --now", e "--now" apenas INICIA quando a
+  # unidade esta parada: com ela ja ativa, o processo velho continuou rodando. O script imprimiu
+  # o arquivo de unidade novo, o "estado" disse active, e o motor seguiu no release de 07/11 com
+  # o ambiente de 16:10 - sem o release novo e sem o mapeamento que acabara de ser acrescentado
+  # ao acm-motor.env. Passamos uma hora lendo o resultado desse processo como se fosse do novo.
+  #
+  # O restart sobe a unidade parada tambem, entao ele cobre os dois casos.
+  systemctl restart "$UNIDADE"
+  systemctl enable "$UNIDADE" >/dev/null 2>&1 || true
   sleep 6
   echo
   echo "== estado"
@@ -665,6 +675,33 @@ aplicar)
     echo "   sudo journalctl -u $UNIDADE -n 40 --no-pager"
     CONCLUIDO=1; exit 1
   fi
+
+  # A CONFERENCIA OLHA O PROCESSO, NAO A UNIDADE.
+  #
+  # "systemctl show -p WorkingDirectory" devolve o que o ARQUIVO da unidade diz, mesmo que o
+  # processo no ar tenha nascido de outro release - foi assim que o caminho novo apareceu numa
+  # conferencia enquanto o binario velho rodava. /proc/<pid>/cwd e o diretorio que o processo
+  # realmente abriu.
+  PID_NO_AR="$(systemctl show "$UNIDADE" -p MainPID --value 2>/dev/null)"
+  CWD_NO_AR=""
+  # Em "if", e nao "[ ... ] && [ ... ] && VAR=...": com set -e, uma lista && que falha no meio e
+  # um pe em falso que eu ja pisei - o aborto cai ANTES da mensagem de erro, e o operador fica
+  # com um script que morreu sem dizer nada. Aqui o caminho de "nao deu para ler" tem de chegar
+  # ate a recusa com nome.
+  if [ -n "$PID_NO_AR" ] && [ "$PID_NO_AR" != 0 ]; then
+    CWD_NO_AR="$(readlink "/proc/$PID_NO_AR/cwd" 2>/dev/null || true)"
+  fi
+  if [ "$CWD_NO_AR" != "$REL" ]; then
+    echo
+    echo "O processo no ar (pid ${PID_NO_AR:-nenhum}) esta em:"
+    echo "   ${CWD_NO_AR:-<nao foi possivel ler>}"
+    echo "e a unidade manda rodar de:"
+    echo "   $REL"
+    echo "Reinicie com 'sudo systemctl restart $UNIDADE' e confira de novo antes de ler qualquer"
+    echo "resultado deste motor: o que estiver no ar e o release anterior."
+    CONCLUIDO=1; exit 1
+  fi
+  echo "== o processo no ar (pid $PID_NO_AR) roda de $CWD_NO_AR"
   echo
   echo "Pronto: o motor ACM do QAS120 esta ativo, no escopo de contrato do QAS120."
   CONCLUIDO=1
