@@ -34,7 +34,7 @@ public sealed class AcmCarrierResolutionGuardTests
         Assert.Equal(f.Version, f.Versions.Version);
         Assert.Equal(f.Version.IntegracaoId, f.Links.Link!.IntegracaoIdOrigem);
         Assert.Equal(number, f.Links.Link.CodigoContratoConfirmado);
-        Assert.Equal("OC" + number.TrimStart('0'), f.Links.Link.NumeroReferenciaSolicitado);
+        Assert.Equal("ACM-" + number.TrimStart('0') + "-D", f.Links.Link.NumeroReferenciaSolicitado);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class AcmCarrierResolutionGuardTests
     {
         var f = new Fixture("0000098765", "BP-EMISSOR");
         f.Links.Link = new(f.Version.NumeroContrato, f.Version.Versao, f.Version.IntegracaoId,
-            "OC98765", f.Version.NumeroContrato, f.Version.NumeroContrato, 71, "TICKET-71", 991, 812, new string('B', 64));
+            "ACM-98765-D", f.Version.NumeroContrato, f.Version.NumeroContrato, 71, "TICKET-71", 991, 812, new string('B', 64));
         var original = f.Links.Link;
         await f.Router.ProcessarAsync(f.Claim, default);
         Assert.Equal(original, f.Links.Link);

@@ -59,7 +59,11 @@ public sealed partial class GuardianSet26HttpClient(HttpClient httpClient, Guard
         // Null is omitted by the DTO. A supplied carrier is still validated verbatim.
         ValidatePreCadastroText(preCadastro.CodigoTransportadora, 20, true, "codigoTransportadora");
         ValidatePreCadastroText(preCadastro.CodigoContrato, 20, false, "codigoContrato");
-        ValidatePreCadastroText(preCadastro.NumeroReferencia, 10, false, "numeroReferencia");
+        // 20, nao 10: a referencia de ACM virou "ACM-" + contrato sem zeros + "-D"/"-C" em
+        // 08/11/2026, e com 10 digitos de contrato ela da 16. Este e o guarda de fio - o limite
+        // real do Guardian para o campo nao esta documentado; o que se sabe e que ele aceitou
+        // "ACM-6-D". O formato em si e decidido em MapeadorContratoAcmGuardian.
+        ValidatePreCadastroText(preCadastro.NumeroReferencia, 20, false, "numeroReferencia");
         ValidatePreCadastroText(preCadastro.UrlParaRetorno, int.MaxValue, false, "urlParaRetorno");
         if (!Uri.TryCreate(preCadastro.UrlParaRetorno, UriKind.Absolute, out var callback) ||
             callback.Scheme is not ("http" or "https"))

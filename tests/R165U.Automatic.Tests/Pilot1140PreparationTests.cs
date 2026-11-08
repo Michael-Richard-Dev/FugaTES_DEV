@@ -41,7 +41,7 @@ public sealed class Pilot1140PreparationTests
         Assert.Equal(80000m, f.Soap.Sent!.ValorContrato);
         Assert.Equal("0000001140", f.Soap.Sent.Codigo);
         Assert.Equal("ACM contrato compra de terceiros", f.Soap.Sent.Descricao);
-        Assert.Equal("OC1140", f.Rest.Sent!.Dados.NumeroReferencia);
+        Assert.Equal("ACM-1140-D", f.Rest.Sent!.Dados.NumeroReferencia);
         Assert.Equal(1, f.Rest.Sent.Dados.IdAgenda);
         var payload = JsonSerializer.SerializeToElement(GuardianSet26HttpClient.CriarPayloadR57(f.Rest.Sent),
             new JsonSerializerOptions(JsonSerializerDefaults.Web));

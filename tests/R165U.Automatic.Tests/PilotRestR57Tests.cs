@@ -479,7 +479,7 @@ public sealed class PilotRestR57Tests
         using var scope = services.CreateScope();
         var gateway = scope.ServiceProvider.GetRequiredService<IAcmPreCadastroMinimoGatewayR57>();
         var request = Request();
-        request = request with { Dados = request.Dados with { NumeroReferencia = "OC1144" } };
+        request = request with { Dados = request.Dados with { NumeroReferencia = "ACM-1144-D" } };
 
         var error = await Assert.ThrowsAsync<GuardianRestR57HttpException>(() => gateway.EnviarMinimoAcmAsync(request, default));
 
@@ -492,7 +492,7 @@ public sealed class PilotRestR57Tests
         var values = entry.State.ToDictionary(pair => pair.Key, pair => pair.Value);
         Assert.Equal(new[] { "AuthenticationContext", "CorrelationId", "GuardianErrorCode", "HttpStatusCode", "Reference", "RequestAccept", "RequestContentType", "RequestHost", "RequestId", "RequestMethod", "RequestPayloadFingerprint", "RequestTransferMode", "RequestUrl", "ResponseBodyFingerprint", "ResponseBodyKind", "ResponseContentType", "ResponseRequestId", "SafeBusinessMessage", "SafeCode", "SafeResponseBody", "{OriginalFormat}" }, values.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(400, values["HttpStatusCode"]);
-        Assert.Equal("OC1144", values["Reference"]);
+        Assert.Equal("ACM-1144-D", values["Reference"]);
         Assert.Equal("GUARDIAN_R57_HTTP_400", values["SafeCode"]);
         Assert.Equal(error.SafeBusinessMessage, values["SafeBusinessMessage"]);
         Assert.Equal(error.SafeResponseBody, values["SafeResponseBody"]);
@@ -638,13 +638,13 @@ public sealed class PilotRestR57Tests
     [InlineData(201)]
     public async Task Diagnostic_accepted_is_information_only_after_valid_identity_with_minimal_state(int status)
     {
-        using var wire = new Wire((_, _) => Reply(status, ValidResponse.Replace("OC-SYNTH", "OC1144", StringComparison.Ordinal)));
+        using var wire = new Wire((_, _) => Reply(status, ValidResponse.Replace("OC-SYNTH", "ACM-1144-D", StringComparison.Ordinal)));
         using var http = new HttpClient(wire);
         using var recording = new DiagnosticLoggerProvider();
         using var services = DiagnosticServices(http, recording, LogLevel.Information);
         using var scope = services.CreateScope();
         var request = Request();
-        request = request with { Dados = request.Dados with { NumeroReferencia = "OC1144" } };
+        request = request with { Dados = request.Dados with { NumeroReferencia = "ACM-1144-D" } };
         var result = await scope.ServiceProvider.GetRequiredService<IAcmPreCadastroMinimoGatewayR57>().EnviarMinimoAcmAsync(request, default);
         Assert.Equal(805, result.Id);
         var entry = Assert.Single(recording.Events);
@@ -655,7 +655,7 @@ public sealed class PilotRestR57Tests
         Assert.Equal(new[] { "HttpStatusCode", "ProtocolId", "Reference", "{OriginalFormat}" }, values.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(status, values["HttpStatusCode"]);
         Assert.Equal(805L, values["ProtocolId"]);
-        Assert.Equal("OC1144", values["Reference"]);
+        Assert.Equal("ACM-1144-D", values["Reference"]);
         Assert.Equal(1, wire.Posts);
         Assert.Equal(1, wire.TokenRequests);
     }

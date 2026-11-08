@@ -30,7 +30,7 @@ public sealed class AcmGenericSourceR3AcceptanceTests
         Assert.Equal("309837", result.TipoLancamento);
         Assert.Equal(1.5m, result.ValorProximidadeFimContrato);
         Assert.Null(result.Veiculos);
-        Assert.Equal("OC98765", MapeadorContratoAcmGuardian.MapearCamposConfirmados(Snapshot()).NumeroReferencia);
+        Assert.Equal("ACM-98765-D", MapeadorContratoAcmGuardian.MapearCamposConfirmados(Snapshot()).NumeroReferencia);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class AcmGenericSourceR3AcceptanceTests
         Assert.Equal("EM-9", pre.CodigoEmissor);
         Assert.Equal(Snapshot().NumeroContrato, pre.CodigoContrato);
         Assert.Equal(1, pre.IdAgenda);
-        Assert.Equal("OC98765", pre.NumeroReferencia);
+        Assert.Equal("ACM-98765-D", pre.NumeroReferencia);
         Assert.Equal(new[] { "AC3P", "3011", "10" }, pre.CamposAdicionais.Select(x => x.Valor));
         Assert.Equal(new[] { 1000, 1002, 1003 }, pre.CamposAdicionais.Select(x => x.Numero));
     }

@@ -349,7 +349,7 @@ public sealed class AcmR57NormalPreparation(AcmR57NormalOptions options, AcmGuar
         if (s.NumeroContrato.TrimStart('0') == "1106" &&
             (contract.Codigo != "1106" || contract.CodigoEmissor != "20000184" || contract.CodigoItem != "7000000"))
             throw new AcmR57BlockedException("R165U_HISTORICAL_MAPPING_RECONCILIATION_REQUIRED");
-        return new(contract, Required(fields.NumeroReferencia, "R165U_REFERENCE_INVALID", 10));
+        return new(contract, Required(fields.NumeroReferencia, "R165U_REFERENCE_INVALID", MapeadorContratoAcmGuardian.MaxReferencia));
     }
 
     public PreCadastroAcmR57 PrepararProtocolo(VersaoContratoSapToledo version, AcmR57NormalContract contract)

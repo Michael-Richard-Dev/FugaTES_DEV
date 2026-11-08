@@ -69,9 +69,9 @@ public sealed class AcmGuardianReferenceMapperTests
     }
 
     [Theory]
-    [InlineData("0000001031", "OC1031")]
-    [InlineData("1031", "OC1031")]
-    [InlineData("000012345678", "OC12345678")]
+    [InlineData("0000001031", "ACM-1031-D")]
+    [InlineData("1031", "ACM-1031-D")]
+    [InlineData("000012345678", "ACM-12345678-D")]
     public void ReferenciaPreservaIdentidadeSapSemPaddingReverso(string sap, string reference)
     {
         var snapshot = Snapshot() with { NumeroContrato = sap };
@@ -89,7 +89,7 @@ public sealed class AcmGuardianReferenceMapperTests
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("0000000000")]
-    [InlineData("123456789")]
+    [InlineData("123456789012345")]  // 15 digitos: "ACM-...-D" daria 21, passa de MaxReferencia
     [InlineData("10A31")]
     [InlineData("+1031")]
     [InlineData(" 1031")]
@@ -115,9 +115,9 @@ public sealed class AcmGuardianReferenceMapperTests
     public async Task ReferenciaLivreConsultadaSemPersistirOuEnviar()
     {
         var repository = new Correlacoes();
-        var campos = new CamposAcmGuardianConfirmados("0000001031", "OC1031", "308102", "309837", "FLX_RECEBIMENTO");
+        var campos = new CamposAcmGuardianConfirmados("0000001031", "ACM-1031-D", "308102", "309837", "FLX_RECEBIMENTO", "E");
         await MapeadorContratoAcmGuardian.ExigirReferenciaDisponivelAsync(campos, repository, default);
-        Assert.Equal("OC1031", repository.Consultada);
+        Assert.Equal("ACM-1031-D", repository.Consultada);
     }
 
     [Theory]
@@ -126,9 +126,9 @@ public sealed class AcmGuardianReferenceMapperTests
     public async Task ReferenciaExistenteBloqueiaInclusiveVersaoNaoComprovada(string existingSap)
     {
         var repository = new Correlacoes {
-            Atual = new("OC1031", null, new("RECEBIMENTO", "FLX_RECEBIMENTO", "MAT", "BP-E", "BP-T",
-                existingSap, "OC1031", "AC3P", "3011", "10", "TIPO", null, 10, existingSap)) };
-        var campos = new CamposAcmGuardianConfirmados("0000001031", "OC1031", "308102", "309837", "FLX_RECEBIMENTO");
+            Atual = new("ACM-1031-D", null, new("RECEBIMENTO", "FLX_RECEBIMENTO", "MAT", "BP-E", "BP-T",
+                existingSap, "ACM-1031-D", "AC3P", "3011", "10", "TIPO", null, 10, existingSap)) };
+        var campos = new CamposAcmGuardianConfirmados("0000001031", "ACM-1031-D", "308102", "309837", "FLX_RECEBIMENTO", "E");
         await Assert.ThrowsAsync<DecisaoFuncionalPendenteSapException>(() =>
             MapeadorContratoAcmGuardian.ExigirReferenciaDisponivelAsync(campos, repository, default));
         Assert.Equal(existingSap, repository.Atual.Entrada.Contrato);
@@ -147,7 +147,7 @@ public sealed class AcmGuardianReferenceMapperTests
     }
 
     internal static ContratoSapToledoSnapshot Snapshot() => new(null, "0000001031", "AC3P", null,
-        null, null, null, null, null, "T", null, null, null, "000000000007000000", null,
+        null, null, null, null, null, "T", null, null, null, "000000000007000000", "E",
         null, null, null, null, null, "3011", "10", []);
 
     private sealed class Correlacoes : IRepositorioCorrelacaoRecebimento

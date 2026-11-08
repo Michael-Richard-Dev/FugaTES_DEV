@@ -125,7 +125,7 @@ public sealed class R165AILocalAutomaticEndToEndTests
             Assert.Equal(store.Rows[0].CorrelationId,f.Journal.Claims[store.AdmittedId].CorrelationId);
             Assert.Equal(store.Rows[0].CorrelationId,journal.Correlacao);
             Assert.Equal(number,link.NumeroContratoSap);Assert.Equal(number,link.CodigoContratoConfirmado);
-            Assert.Equal("OC"+number.TrimStart('0'),link.NumeroReferenciaSolicitado);
+            Assert.Equal("ACM-"+number.TrimStart('0')+"-D",link.NumeroReferenciaSolicitado);
             Assert.Equal(1,wire.Lookups);Assert.Equal(1,wire.SoapCreates);Assert.Equal(1,wire.RestCreates);Assert.Equal(1,wire.TokenCalls);
             Assert.Equal(1,Assert.Single(repo.Tentativas).FencingToken);
             Assert.Equal(EstadoIntegracao.Pendente,(await repo.ObterPorIdAsync(older.IntegracaoId,default))!.Estado);

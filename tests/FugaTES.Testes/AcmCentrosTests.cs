@@ -117,7 +117,7 @@ public sealed class AcmCentrosTests
         var campos = MapeadorContratoAcmGuardian.MapearCamposConfirmados(Snapshot(centro));
         Assert.Equal("308102", campos.Estado);
         Assert.Equal("309837", campos.TipoLancamento);
-        Assert.Equal("OC1207", campos.NumeroReferencia);
+        Assert.Equal("ACM-1207-D", campos.NumeroReferencia);
     }
 
     [Fact]

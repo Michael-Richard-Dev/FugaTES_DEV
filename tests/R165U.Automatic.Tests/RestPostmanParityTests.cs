@@ -15,10 +15,13 @@ public sealed class RestPostmanParityTests
 {
     private const string SyntheticToken = "SYNTHETIC_LOCAL_TOKEN_NOT_A_CREDENTIAL";
     private const string FrozenSha = "C5149CEF1609FE1EDC26FA7698A467738D2D5455A8323B149539F0AED7315EAB";
+    // A referencia aqui acompanha o formato novo (08/11/2026): este teste prende o ENQUADRAMENTO
+    // HTTP (chunked x Content-Length, cabecalhos, UTF-8 sem BOM), e o DTO e montado pelo proprio
+    // teste. O valor conferido com o Postman foi "OC1144"; o enquadramento nao depende dele.
     private const string Expected = """
         {"configuracao":{"urlParaRetorno":"http://192.168.17.40/api/guardian/set26/callback/recebimento"},
         "dadosProtocoloPreCadastro":{"id":0,"codigoFluxo":null,"codigoItem":"7000000","codigoEmissor":"20000051",
-        "codigoContrato":"0000001144","idAgenda":1,"numeroReferencia":"OC1144",
+        "codigoContrato":"0000001144","idAgenda":1,"numeroReferencia":"ACM-1144-D",
         "camposAdicionais":[{"numero":1000,"valor":"AC3P"},{"numero":1002,"valor":"3011"},{"numero":1003,"valor":"10"}]}}
         """;
 
@@ -96,7 +99,7 @@ public sealed class RestPostmanParityTests
                 await using var stream = peer.GetStream();
                 var wire = await ReadRequest(stream, deadline.Token);
                 var body = i == 0 ? JsonSerializer.Serialize(new { token = SyntheticToken }) :
-                    "{\"id\":805,\"codigoContrato\":\"0000001144\",\"codigoItem\":\"7000000\",\"codigoEmissor\":\"20000051\",\"numeroReferencia\":\"OC1144\"}";
+                    "{\"id\":805,\"codigoContrato\":\"0000001144\",\"codigoItem\":\"7000000\",\"codigoEmissor\":\"20000051\",\"numeroReferencia\":\"ACM-1144-D\"}";
                 if (i == 0) Assert.StartsWith("POST /api/v2/CreateToken ", wire.RequestLine);
                 else captured = wire;
                 var bytes = Encoding.UTF8.GetBytes(body);
@@ -122,7 +125,7 @@ public sealed class RestPostmanParityTests
             Timeout = TimeSpan.FromSeconds(10), TokenCacheLifetime = TimeSpan.FromMinutes(10),
             PreCadastroEndpoint = "/api/v1/Guardian/ProtocoloPreCadastro" };
         var request = new PreCadastroAcmR57("http://192.168.17.40/api/guardian/set26/callback/recebimento",
-            new(0, "7000000", "20000051", "0000001144", null, "OC1144",
+            new(0, "7000000", "20000051", "0000001144", null, "ACM-1144-D",
                 [new(1000, "AC3P"), new(1002, "3011"), new(1003, "10")]) { IdAgenda = 1 })
             { CriacaoInicialSemDadosPesagem = true, CallbackHomologado = true,
                 CallbackBinding = new("HML", "http://192.168.17.40/api/guardian/set26/callback/recebimento",

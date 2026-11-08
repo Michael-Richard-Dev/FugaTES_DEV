@@ -102,14 +102,18 @@ public static class AcmR57Mapping
             if(links.CodigoEmissorGuardian!="20000184")
                 throw new AcmR57BlockedException("R69_HOMOLOGATED_EMITTER_REQUIRED");
             if(links.CodigoContratoGuardian!="1106" || links.CodigoItemGuardian!="7000000" ||
-                links.EstadoGuardian!="308102" || links.TipoLancamentoGuardian!="309837" || links.NumeroReferencia!="OC1106")
+                links.EstadoGuardian!="308102" || links.TipoLancamentoGuardian!="309837" ||
+                // A homologacao do 1106 foi feita com "OC1106". O formato mudou em 08/11/2026 para
+                // ACM-{contrato}-{D|C}, e as DUAS formas valem aqui: exigir so a antiga travaria o
+                // 1106 se ele voltar a fluir, e trocar pela nova apagaria o que o negocio homologou.
+                links.NumeroReferencia is not ("OC1106" or "ACM-1106-D"))
                 throw new AcmR57BlockedException("R69_BUSINESS_APPROVAL_MISMATCH");
         }
         Require(links.CodigoEmissorGuardian,20,"R57_EMITTER_MAPPING_REQUIRED");
         Require(links.CodigoItemGuardian,30,"R57_ITEM_MAPPING_REQUIRED");
         foreach(var v in new[]{links.EstadoGuardian,links.TipoLancamentoGuardian,links.FonteMapeamentos})
             Require(v,160,"R57_PROVEN_FUNCTIONAL_SOURCE_REQUIRED");
-        Require(links.NumeroReferencia,10,"R57_REFERENCE_INVALID");
+        Require(links.NumeroReferencia,MapeadorContratoAcmGuardian.MaxReferencia,"R57_REFERENCE_INVALID");
         IReadOnlyList<DocumentoAcmR57>? documents=null;
         if(!string.IsNullOrEmpty(links.DocumentoOperacao))
         {
@@ -151,7 +155,7 @@ public static class AcmR57Mapping
         var d=request.Dados;
         if(d is null || d.Id!=0)throw new AcmR57BlockedException("R57_REST_ID_INVALID");
         Require(d.CodigoContrato,20,"R57_REST_CONTRACT_REQUIRED");Require(d.CodigoItem,30,"R57_ITEM_MAPPING_REQUIRED");
-        Require(d.CodigoEmissor,20,"R57_EMITTER_MAPPING_REQUIRED");Require(d.NumeroReferencia,10,"R57_REFERENCE_INVALID");
+        Require(d.CodigoEmissor,20,"R57_EMITTER_MAPPING_REQUIRED");Require(d.NumeroReferencia,MapeadorContratoAcmGuardian.MaxReferencia,"R57_REFERENCE_INVALID");
         if (request.CriacaoInicialSemDadosPesagem)
         {
             if (d.CodigoTransportadora is not null || d.CodigoFluxo is not null || d.Documentos is not null || d.IdAgenda is not (0 or 1))

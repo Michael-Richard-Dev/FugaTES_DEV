@@ -50,7 +50,7 @@ public sealed class ProtocolPreviewParityTests
     }
 
     private static PreCadastroAcmR57 Request() => new("https://callback.example.invalid/receive",
-        new(0, "SYNTH-ITEM", "SYNTH-EMITTER", "0000001139", null, "OC1139",
+        new(0, "SYNTH-ITEM", "SYNTH-EMITTER", "0000001139", null, "ACM-1139-D",
             [new(1000, "AC3P"), new(1002, "3011"), new(1003, "10")]) { IdAgenda = 1 })
         { CriacaoInicialSemDadosPesagem = true, CallbackHomologado = true };
 
@@ -86,7 +86,7 @@ public sealed class ProtocolPreviewParityTests
             Assert.Equal(Body.Length, request.Content.Headers.ContentLength);
             Assert.Equal("application/json", request.Content.Headers.ContentType!.ToString());
             Assert.Equal("*/*", request.Headers.Accept.Single().ToString());
-            return status == 200 ? Reply(200, "{\"id\":9139,\"codigoContrato\":\"0000001139\",\"codigoItem\":\"SYNTH-ITEM\",\"codigoEmissor\":\"SYNTH-EMITTER\",\"numeroReferencia\":\"OC1139\"}")
+            return status == 200 ? Reply(200, "{\"id\":9139,\"codigoContrato\":\"0000001139\",\"codigoItem\":\"SYNTH-ITEM\",\"codigoEmissor\":\"SYNTH-EMITTER\",\"numeroReferencia\":\"ACM-1139-D\"}")
                 : Reply(status, "{\"message\":\"Item inexistente\",\"token\":\"SYNTH_PRIVATE_TOKEN\"}");
         }
         private static HttpResponseMessage Reply(int code, string body) => new((HttpStatusCode)code)

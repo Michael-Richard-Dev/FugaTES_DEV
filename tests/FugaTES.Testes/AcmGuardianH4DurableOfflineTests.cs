@@ -9,7 +9,7 @@ public sealed class AcmGuardianH4DurableOfflineTests
 {
     private static ContratoSapToledoSnapshot Snapshot(string number = "0000001031", string center = "3011")
         => new("Toledo", number, "AC3P", null, null, null, null, null, null, "T",
-            null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, "E", null, null, null, null, null,
             center, "10", []);
 
     [Fact]
@@ -17,7 +17,7 @@ public sealed class AcmGuardianH4DurableOfflineTests
     {
         var result = MapeadorContratoAcmGuardian.MapearCamposConfirmados(Snapshot());
         Assert.Equal("0000001031", result.NumeroContratoSap);
-        Assert.Equal("OC1031", result.NumeroReferencia);
+        Assert.Equal("ACM-1031-D", result.NumeroReferencia);
         Assert.Equal("308102", result.Estado);
         Assert.Equal("309837", result.TipoLancamento);
     }
@@ -29,7 +29,7 @@ public sealed class AcmGuardianH4DurableOfflineTests
         var withoutPadding = MapeadorContratoAcmGuardian.MapearCamposConfirmados(Snapshot("1031"));
         Assert.Equal(withPadding.NumeroReferencia, withoutPadding.NumeroReferencia);
         Assert.NotEqual(withPadding.NumeroContratoSap, withoutPadding.NumeroContratoSap);
-        var v1 = new AcmGuardianVinculo("0000001031", 1, Guid.NewGuid(), "OC1031", "C-1", null,
+        var v1 = new AcmGuardianVinculo("0000001031", 1, Guid.NewGuid(), "ACM-1031-D", "C-1", null,
             null, null, null, null, null);
         var v2 = v1 with { VersaoH4 = 2, IntegracaoIdOrigem = Guid.NewGuid() };
         Assert.NotEqual(v1.VersaoH4, v2.VersaoH4);
@@ -39,7 +39,7 @@ public sealed class AcmGuardianH4DurableOfflineTests
     [Fact]
     public void Identidade_H4_e_callback_distintas_sobrevivem_roundtrip_de_modelo()
     {
-        var original = new AcmGuardianVinculo("0000001031", 2, Guid.NewGuid(), "OC1031",
+        var original = new AcmGuardianVinculo("0000001031", 2, Guid.NewGuid(), "ACM-1031-D",
             "0000001031", "0000001031", 71, "TICKET-71", 991, 812, new string('A', 64));
         var json = System.Text.Json.JsonSerializer.Serialize(original);
         var recovered = System.Text.Json.JsonSerializer.Deserialize<AcmGuardianVinculo>(json);

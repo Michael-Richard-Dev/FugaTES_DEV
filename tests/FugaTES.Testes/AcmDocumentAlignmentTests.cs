@@ -17,6 +17,10 @@ public sealed class AcmDocumentAlignmentTests
         var preview=AcmRestPreviewR53.Criar();using var json=JsonDocument.Parse(preview.RascunhoJson);
         var d=json.RootElement.GetProperty("dadosProtocoloPreCadastro");
         Assert.Equal("FLX_RECEBIMENTO",d.GetProperty("codigoFluxo").GetString());
+        // AQUI CONTINUA "OC1031" DE PROPOSITO. Este preview e um registro do que o baseline
+        // documental R52 dizia (a origem de cada linha e "documental, nao consulta nesta sessao"),
+        // nao do que o FugaTES monta hoje. O formato novo ACM-{n}-{D|C} vale para a referencia que
+        // SAI pelo mapeador; reescrever o baseline faria o documento dizer o que ele nunca disse.
         Assert.Equal("OC1031",d.GetProperty("numeroReferencia").GetString());
         Assert.Equal("3011",d.GetProperty("camposAdicionais").EnumerateArray().Single(x=>x.GetProperty("numero").GetInt32()==1002).GetProperty("valor").GetString());
         Assert.Contains("NÃO CONSULTADO NESTA SESSÃO",preview.SapStatus);
@@ -71,11 +75,11 @@ public sealed class AcmDocumentAlignmentTests
     }
     [Fact]public void Existing_mapper_requires_explicit_guardian_completion_decision()
     {
-        var s=JsonSerializer.Deserialize<ContratoSapToledoSnapshot>("{\"NumeroContrato\":\"0000001031\",\"TipoContrato\":\"AC3P\",\"StatusContrato\":\"T\",\"OperacaoContrato\":\"10\",\"Centro\":\"3011\",\"Material\":\"000000000007000000\",\"IdParceiro\":\"0020000184\",\"CentroOpcional\":[]}")!;
+        var s=JsonSerializer.Deserialize<ContratoSapToledoSnapshot>("{\"NumeroContrato\":\"0000001031\",\"TipoContrato\":\"AC3P\",\"StatusContrato\":\"T\",\"OperacaoContrato\":\"10\",\"Centro\":\"3011\",\"TipoPesagem\":\"E\",\"Material\":\"000000000007000000\",\"IdParceiro\":\"0020000184\",\"CentroOpcional\":[]}")!;
         Assert.Throws<DecisaoFuncionalPendenteSapException>(()=>MapeadorContratoAcmGuardian.MapearPreCadastro(s,null,"https://callback.invalid/"));
         // An explicit decision is represented by the approved completion mode; it never uses IdParceiro as carrier.
         var p=MapeadorContratoAcmGuardian.MapearPreCadastro(s,null,"https://callback.invalid/",transportadoraPreenchidaNoGuardian:true);
-        Assert.Null(p.CodigoTransportadora);Assert.Equal("0020000184",p.CodigoEmissor);Assert.Equal("OC1031",p.NumeroReferencia);
+        Assert.Null(p.CodigoTransportadora);Assert.Equal("0020000184",p.CodigoEmissor);Assert.Equal("ACM-1031-D",p.NumeroReferencia);
     }
     [Theory][InlineData(false)][InlineData(true)]
     public async Task Null_carrier_requires_explicit_approved_acm_context(bool otherScenario)
@@ -100,7 +104,7 @@ public sealed class AcmDocumentAlignmentTests
     }
     static IEnumerable<System.Windows.Forms.Control> Controls(System.Windows.Forms.Control c){foreach(System.Windows.Forms.Control child in c.Controls){yield return child;foreach(var item in Controls(child))yield return item;}}
     sealed class ForbiddenRepository:FugaTES.Aplicacao.Consultas.ContratosAcm.IContratosAcmReadRepository{public int Calls;public Task<IReadOnlyList<FugaTES.Aplicacao.Consultas.ContratosAcm.ContratoAcmLeitura>> ConsultarAsync(string c,CancellationToken ct){Calls++;throw new Exception("Unexpected database read");}}
-    static PreCadastroRecebimentoGuardianSet26 Valid()=>new(0,"FLX_RECEBIMENTO","000000000007000000","0020000184","SYNTHETIC-CARRIER","0000001031",1,"OC1031","https://callback.invalid/",[new(1000,"AC3P"),new(1002,"3011"),new(1003,"10")]);
+    static PreCadastroRecebimentoGuardianSet26 Valid()=>new(0,"FLX_RECEBIMENTO","000000000007000000","0020000184","SYNTHETIC-CARRIER","0000001031",1,"ACM-1031-D","https://callback.invalid/",[new(1000,"AC3P"),new(1002,"3011"),new(1003,"10")]);
     static GuardianSet26HttpClient Client(Handler h){var o=new GuardianHttpOptions{BaseUrl=new Uri("https://guardian.invalid"),Timeout=TimeSpan.FromSeconds(5),PreCadastroEndpoint="/api/v1/Guardian/ProtocoloPreCadastro"};var http=new HttpClient(h);return new(http,o,new GuardianTokenClient(http,o,new Credentials()));}
     sealed class Credentials:ICredenciaisGuardianSet26Provider{public Task<CredenciaisGuardianSet26> ObterAsync(CancellationToken ct)=>Task.FromResult(new CredenciaisGuardianSet26("synthetic","synthetic","synthetic"));}
     sealed class Handler:HttpMessageHandler{public int Calls;public string? Body;protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct){Calls++;var auth=r.RequestUri!.AbsolutePath.EndsWith("CreateToken");if(!auth)Body=await r.Content!.ReadAsStringAsync(ct);return new(HttpStatusCode.OK){Content=new StringContent(auth?"{\"token\":\"synthetic\"}":"{\"id\":42,\"dataCadastro\":\"2026-10-13T12:00:00Z\"}",Encoding.UTF8,"application/json")};}}

@@ -73,7 +73,7 @@ public sealed class PilotAgenda1144Tests
         Assert.Equal(agenda,data.GetProperty("idAgenda").GetInt32());
         Assert.Equal(JsonValueKind.Null,data.GetProperty("codigoFluxo").ValueKind);
         Assert.False(data.TryGetProperty("codigoTransportadora",out _));
-        Assert.Equal("OC1144",data.GetProperty("numeroReferencia").GetString());
+        Assert.Equal("ACM-1144-D",data.GetProperty("numeroReferencia").GetString());
         Assert.DoesNotContain("{{",json);
     }
 }

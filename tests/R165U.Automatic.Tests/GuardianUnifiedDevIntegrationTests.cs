@@ -42,7 +42,7 @@ public sealed class GuardianUnifiedDevIntegrationTests
         Assert.NotEqual(a.IntegracaoId,b.IntegracaoId);Assert.NotEqual(a.FingerprintSha256,b.FingerprintSha256);
         Assert.Equal("20",b.Snapshot.Item);Assert.Equal("R165U_H4_REFERENCE_RESERVATION_FAILED",result.Erro);
         Assert.Equal(1,f.Soap.Creates);Assert.Equal(1,f.Rest.Creates);
-        Assert.Equal("OC990803",f.H4.Items[a.IntegracaoId].NumeroReferenciaSolicitado);
+        Assert.Equal("ACM-990803-D",f.H4.Items[a.IntegracaoId].NumeroReferenciaSolicitado);
     }
     [Fact] public async Task New_version_cannot_overtake_an_unfinished_predecessor()
     {

@@ -58,7 +58,7 @@ public sealed class R165ZRestMotorParityTests
         Assert.False(data.ContainsKey("codigoTransportadora"));
         Assert.Equal(0, data["id"]!.GetValue<int>());
         Assert.Equal(1, data["idAgenda"]!.GetValue<int>());
-        Assert.Equal("OC" + reference, data["numeroReferencia"]!.GetValue<string>());
+        Assert.Equal("ACM-" + reference + "-D", data["numeroReferencia"]!.GetValue<string>());
         Assert.Equal(200, result.HttpStatus);
         Assert.Equal(1, h.Wire.ProtocolCalls);
         Assert.Equal(1, h.Wire.TokenCalls);
@@ -175,8 +175,11 @@ public sealed class R165ZRestMotorParityTests
     {
         var value = JsonNode.Parse(Postman1144)!;
         // Only these two identity fields are normalized between the real reference contracts.
+        // A REFERENCIA NAO E MAIS A DO POSTMAN: o literal acima fica como veio do operador ("OC1144").
+        // O formato mudou em 08/11/2026 por decisao dele, depois de o Guardian aceitar "ACM-6-D" no
+        // protocolo 84. O que este teste prende e o resto dos bytes da requisicao.
         value["dadosProtocoloPreCadastro"]!["codigoContrato"] = "000000" + reference;
-        value["dadosProtocoloPreCadastro"]!["numeroReferencia"] = "OC" + reference;
+        value["dadosProtocoloPreCadastro"]!["numeroReferencia"] = "ACM-" + reference + "-D";
         return value;
     }
 
@@ -314,7 +317,7 @@ public sealed class R165ZRestMotorParityTests
                 ["codigoContrato"]=["The codigoContrato field is invalid."] },code="E_SYNTHETIC_FIELD",
                 token=SyntheticToken,email="synthetic@example.invalid",documento="12.345.678/0001-90" }));
             return Reply(200,JsonSerializer.Serialize(new { id=99001,codigoContrato=h.Version.NumeroContrato,
-                codigoItem="7000000",codigoEmissor="20000051",numeroReferencia="OC"+h.Version.NumeroContrato.TrimStart('0') }));
+                codigoItem="7000000",codigoEmissor="20000051",numeroReferencia="ACM-"+h.Version.NumeroContrato.TrimStart('0')+"-D" }));
         }
         private static HttpResponseMessage Reply(int status,string body) => new((HttpStatusCode)status)
             { Content=new StringContent(body,Encoding.UTF8,"application/json") };

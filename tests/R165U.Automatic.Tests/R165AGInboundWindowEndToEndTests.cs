@@ -111,7 +111,7 @@ public sealed class R165AGInboundWindowEndToEndTests
             var link = Assert.Single(f.H4.Items.Values);
             Assert.Equal(number, link.NumeroContratoSap);
             Assert.Equal(number, link.CodigoContratoConfirmado);
-            Assert.Equal("OC" + number.TrimStart('0'), link.NumeroReferenciaSolicitado);
+            Assert.Equal("ACM-" + number.TrimStart('0') + "-D", link.NumeroReferenciaSolicitado);
             Assert.Equal(801, link.ProtocoloIdGuardian);
             Assert.Equal(1, f.Soap.Creates);
             Assert.Equal(1, f.Rest.Creates);

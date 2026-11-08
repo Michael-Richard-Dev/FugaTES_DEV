@@ -657,7 +657,7 @@ public sealed class GuardianProtocolCommandServiceTests
             if (Reject) return new(HttpStatusCode.BadRequest)
                 { Content = new StringContent("{\"message\":\"Contrato rejeitado\"}") };
             return new(HttpStatusCode.OK) { Content = new StringContent(
-                "{\"id\":901,\"codigoContrato\":\"1155\",\"codigoItem\":\"7000000\",\"codigoEmissor\":\"0020000051\",\"numeroReferencia\":\"OC1155\"}") };
+                "{\"id\":901,\"codigoContrato\":\"1155\",\"codigoItem\":\"7000000\",\"codigoEmissor\":\"0020000051\",\"numeroReferencia\":\"ACM-1155-D\"}") };
         }
     }
 }

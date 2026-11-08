@@ -30,7 +30,7 @@ public sealed class AcmGenericSourceR3Tests
             // Scoped read-only tools may reject historical IDs; generic mapping may not specialize them.
             var text=File.ReadAllText(file);
             Assert.DoesNotContain("0000001031",text);
-            Assert.DoesNotContain("OC1031",text);
+            Assert.DoesNotContain("ACM-1031-D",text);
             Assert.DoesNotContain("0b3c570c-0714-4146-ac2d-95034c555658",text);
         }
     }

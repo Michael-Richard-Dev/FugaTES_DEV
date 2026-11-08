@@ -8,8 +8,14 @@ using FugaTES.Aplicacao.Servicos.SAP;
 
 namespace FugaTES.Aplicacao.Servicos.Mvp;
 
+/// <param name="TipoPesagem">
+/// O sentido do contrato, "E" ou "S". Entra no registro porque a referencia DEPENDE dele desde
+/// 08/11/2026 ("ACM-6-D"), e ExigirReferenciaDisponivelAsync REGERA a referencia para comparar.
+/// Sem o tipo aqui, aquela conferencia viraria uma checagem de formato - mais fraca do que a
+/// igualdade exata que ela faz hoje.
+/// </param>
 public sealed record CamposAcmGuardianConfirmados(string NumeroContratoSap, string NumeroReferencia,
-    string Estado, string TipoLancamento, string CodigoFluxo);
+    string Estado, string TipoLancamento, string CodigoFluxo, string? TipoPesagem = null);
 
 public sealed record RegraValorProximidadeFimAcm(decimal? ValorAprovado, string? EscopoOperacional = null)
 {
@@ -100,8 +106,8 @@ public sealed class MapeadorContratoAcmGuardian(RegraValorProximidadeFimAcm? reg
             "AC3S" => "309838",
             _ => throw new DecisaoFuncionalPendenteSapException("ACM_TIPO_LANCAMENTO")
         };
-        return new(contrato.NumeroContrato, GerarReferencia(contrato.NumeroContrato), estado,
-            tipoLancamento, "FLX_RECEBIMENTO");
+        return new(contrato.NumeroContrato, GerarReferencia(contrato.NumeroContrato, contrato.TipoPesagem), estado,
+            tipoLancamento, "FLX_RECEBIMENTO", contrato.TipoPesagem);
     }
 
     public static async Task ExigirReferenciaDisponivelAsync(CamposAcmGuardianConfirmados campos,
@@ -110,7 +116,7 @@ public sealed class MapeadorContratoAcmGuardian(RegraValorProximidadeFimAcm? reg
         ArgumentNullException.ThrowIfNull(campos);
         ArgumentNullException.ThrowIfNull(correlacoes);
         ct.ThrowIfCancellationRequested();
-        if (campos.NumeroReferencia != GerarReferencia(campos.NumeroContratoSap))
+        if (campos.NumeroReferencia != GerarReferencia(campos.NumeroContratoSap, campos.TipoPesagem))
             throw new DecisaoFuncionalPendenteSapException("ACM_REFERENCE_INVALID");
         // An existing reference cannot prove the immutable H4 version link yet.
         if (await correlacoes.ObterPorDocumentoAsync(campos.NumeroReferencia, ct) is not null)
@@ -150,15 +156,41 @@ public sealed class MapeadorContratoAcmGuardian(RegraValorProximidadeFimAcm? reg
         { TransportadoraPreenchidaNoGuardian = transportadoraPreenchidaNoGuardian };
     }
 
-    private static string GerarReferencia(string numeroContrato)
+    /// <summary>
+    /// A referencia do protocolo de ACM: "ACM-" + contrato sem zeros + "-" + sentido.
+    ///
+    /// Formato fechado pelo operador em 08/11/2026, depois de ele criar o protocolo do contrato 6
+    /// a mao e o Guardian aceitar: "ACM-6-D". Antes era "OC" + numero ("OC6"), que nasceu quando o
+    /// fluxo tinha outro desenho.
+    ///
+    /// O SENTIDO VEM DO TIPO DE PESAGEM, e e o mesmo valor que vai no campo adicional 1000:
+    ///   "E" (entrada)  -> "D" de descarga
+    ///   "S" (saida)    -> "C" de carga
+    /// Qualquer outro valor PARA aqui. Inventar um sentido seria escrever na etiqueta da balanca
+    /// algo que ninguem decidiu, e a referencia e o que o operador le para achar a carga.
+    ///
+    /// O LIMITE SUBIU DE 10 PARA 20 porque o formato cresceu: "ACM-" + ate 10 digitos + "-D" da
+    /// 16. O limite real do Guardian para este campo eu NAO conheco - o que sei e que ele aceitou
+    /// "ACM-6-D", de 7. Se um dia um contrato longo passar de 20, para aqui com nome; se passar do
+    /// limite do Guardian, ele recusa e a recusa nomeia o campo.
+    /// </summary>
+    public const int MaxReferencia = 20;
+
+    private static string GerarReferencia(string numeroContrato, string? tipoPesagem)
     {
         if (string.IsNullOrEmpty(numeroContrato) || numeroContrato.Any(c => c is < '0' or > '9'))
             throw new DecisaoFuncionalPendenteSapException("ACM_REFERENCE_INVALID");
         var numero = numeroContrato.TrimStart('0');
         if (numero.Length == 0)
             throw new DecisaoFuncionalPendenteSapException("ACM_REFERENCE_INVALID");
-        var referencia = "OC" + numero;
-        if (referencia.Length > 10)
+        var sentido = tipoPesagem switch
+        {
+            "E" => "D",
+            "S" => "C",
+            _ => throw new DecisaoFuncionalPendenteSapException("ACM_REFERENCE_SENTIDO_INVALIDO")
+        };
+        var referencia = "ACM-" + numero + "-" + sentido;
+        if (referencia.Length > MaxReferencia)
             throw new DecisaoFuncionalPendenteSapException("ACM_REFERENCE_MAX_LENGTH");
         return referencia;
     }

@@ -40,7 +40,7 @@ public sealed class PilotMaterialMappingTests
         Assert.Equal("20000051", f.Soap.Sent.CodigoEmissor);
         Assert.Equal("7000000", f.Soap.Sent.CodigoItem);
         Assert.Equal("7000000", f.Rest.Sent!.Dados.CodigoItem);
-        Assert.Equal("OC1155", f.Rest.Sent.Dados.NumeroReferencia);
+        Assert.Equal("ACM-1155-D", f.Rest.Sent.Dados.NumeroReferencia);
         Assert.Equal("000000000007000000", f.Versions.Items[version.IntegracaoId].Snapshot.Material);
         Assert.Equal(originalHash, f.Versions.Items[version.IntegracaoId].FingerprintSha256);
         Assert.Null(version.Snapshot.Item);

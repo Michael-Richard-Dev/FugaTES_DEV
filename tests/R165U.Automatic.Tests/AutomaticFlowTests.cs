@@ -16,7 +16,7 @@ public sealed class AutomaticFlowTests
         Assert.Equal("1147",f.Soap.Sent!.Codigo);Assert.Equal(135000.000m,f.Soap.Sent.ValorContrato);
         Assert.Equal("0020000051",f.Soap.Sent.CodigoEmissor);Assert.Equal("7000000",f.Soap.Sent.CodigoItem);
         Assert.Equal("308102",f.Soap.Sent.Estado);Assert.Equal("309837",f.Soap.Sent.TipoLancamento);
-        Assert.Equal("OC1147",f.H4.Items[v.IntegracaoId].NumeroReferenciaSolicitado);
+        Assert.Equal("ACM-1147-D",f.H4.Items[v.IntegracaoId].NumeroReferenciaSolicitado);
         Assert.Equal("1147",f.H4.Items[v.IntegracaoId].NumeroContratoSap);
         Assert.Equal(1,f.Soap.Creates);Assert.Equal(1,f.Rest.Creates);
         Assert.Contains(f.Journal.History,x=>x.Etapa=="R165U_SOAP_CONFIRMED");
@@ -169,7 +169,7 @@ public sealed class AutomaticFlowTests
         var payload=GuardianSet26HttpClient.CriarPayloadR57(f.Rest.Sent!);
         using var json=JsonDocument.Parse(JsonSerializer.Serialize(payload,new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         var data=json.RootElement.GetProperty("dadosProtocoloPreCadastro");
-        Assert.Equal("OC1147",data.GetProperty("numeroReferencia").GetString());Assert.Equal(0,data.GetProperty("idAgenda").GetInt32());
+        Assert.Equal("ACM-1147-D",data.GetProperty("numeroReferencia").GetString());Assert.Equal(0,data.GetProperty("idAgenda").GetInt32());
         Assert.False(data.TryGetProperty("codigoTransportadora",out _));Assert.Equal(JsonValueKind.Null,data.GetProperty("codigoFluxo").ValueKind);
         Assert.False(data.TryGetProperty("documentos",out _));Assert.False(data.TryGetProperty("tipoOperacaoSap",out _));
         Assert.Equal(3,data.GetProperty("camposAdicionais").GetArrayLength());
