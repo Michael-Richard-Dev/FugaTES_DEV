@@ -418,6 +418,35 @@ aplicar)
     echo "Nada foi alterado."
     CONCLUIDO=1; exit 1
   fi
+  # TODA LINHA PRECISA SER VALIDA, e nao so as dos papeis que procuramos.
+  #
+  # O Npgsql le o arquivo INTEIRO e recusa na primeira entrada malformada: uma linha solta derruba
+  # as outras quatro, que estao perfeitas. Em 08/11/2026 a palavra "clear" ficou gravada no topo
+  # do arquivo - comando digitado com o editor aberto - e o receptor do QAS nao subiu, com
+  # "pgpass entry was not well-formed". Esta conferencia passou assim mesmo, porque so olhava se
+  # as linhas dos dois papeis EXISTIAM.
+  #
+  # Guarda que nao alcanca o defeito que ela deveria pegar e pior do que nenhuma: ela da confianca.
+  #
+  # Nenhuma senha e impressa: o que se conta sao os campos, e o que se mostra e o numero da linha.
+  ruins=""
+  while IFS= read -r l; do
+    n=$((${n:-0}+1))
+    case "$l" in ''|'#'*) continue ;; esac
+    # Cinco campos exatos. Dois-pontos dentro da senha contam, entao o libpq exige \: - e uma
+    # senha com ":" sem escape aparece aqui como campo a mais, que e justamente o que se quer pegar.
+    [ "$(printf '%s' "$l" | awk -F: '{print NF}')" = 5 ] || ruins="$ruins $n"
+  done < "$PASSFILE"
+  if [ -n "$ruins" ]; then
+    echo "O $PASSFILE tem linha(s) fora do formato host:porta:banco:usuario:senha:$ruins"
+    echo "O Npgsql le o arquivo inteiro e recusa na primeira linha malformada - uma linha solta"
+    echo "derruba as demais. Comentario comeca com '#'; dois-pontos dentro da senha precisa de \\:."
+    echo "Para ver a estrutura sem imprimir senha:"
+    echo "   sudo awk -F: '{printf \"linha %d: %d campo(s)\\n\", NR, NF}' $PASSFILE"
+    echo "Nada foi alterado."
+    CONCLUIDO=1; exit 1
+  fi
+
   # Uma linha por papel, com os cinco campos, e sem senha vazia. Nenhuma senha e impressa:
   # o que se confere e a CONTAGEM de campos e se o quinto nao esta vazio.
   for pp in "$PAPEL_ACM" "$PAPEL_SD"; do
