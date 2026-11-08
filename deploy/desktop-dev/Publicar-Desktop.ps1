@@ -62,7 +62,15 @@ $marcadores = @(
     # pesagem: o protocolo 69 do QAS120 esta gravado assim. Agora a rota vem do perfil e e
     # conferida contra o ambiente, e o campo adicional 1006 leva o nome do ambiente na criacao.
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE'; Porque = 'a rota de retorno e conferida contra o ambiente' },
-    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'GUARDIAN_CAMPO_AMBIENTE_NAO_APROVADO'; Porque = 'o campo 1006 leva o ambiente, e so nome aprovado' }
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'GUARDIAN_CAMPO_AMBIENTE_NAO_APROVADO'; Porque = 'o campo 1006 leva o ambiente, e so nome aprovado' },
+
+    # 08/11/2026. O ZVXB entrou na lista do fluxo por decisao do operador, e a tela le a MESMA
+    # lista que o motor - entao sem publicar o desktop a ordem aparece para o motor e nao para
+    # quem olha. Foi o que aconteceu com a ordem 19: criada, recusada, e invisivel na tela.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'ZVXB';                      Porque = 'o tipo ZVXB esta na lista do fluxo da balanca' },
+    # A referencia do protocolo passava de 33 caracteres e o Guardian recusava. A tela cria
+    # protocolo pelo mesmo mapeador, entao a correcao precisa estar aqui tambem.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'SD_REFERENCIA_LONGA';       Porque = 'a referencia cabe em 33 caracteres' }
 )
 
 # Procura nas DUAS codificacoes: nome de tipo e de membro ficam em UTF-8 no assembly, literal de
