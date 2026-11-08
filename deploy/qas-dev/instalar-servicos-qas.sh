@@ -30,7 +30,7 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='05fbbd4c0571dfd18e987e3554cec64f105df5863a6b8670c5ae8b49ee352f9d'
+SHA_CB='e8a354fa1f1d40db96eeec222f4f4b6373c799e9abfea88bfea790f8db589717'
 SHA_MT='5a09a423466516d8e35c74b8f3ef7edde931b8c768b3060bd22adb47ee781863'
 
 DEV_CB=fugates-toledo-callback

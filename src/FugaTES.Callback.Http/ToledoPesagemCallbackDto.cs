@@ -80,7 +80,14 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
             _=Identifier(f,"IdParceiroEntrega",false);
             var indice=Index(f,"Indice");var total=Index(f,"NrIndiceTotal");
             var percentage=Weight(f,"PercentualDesdobro");if(percentage>100m)throw Invalid("PercentualDesdobro");
-            return new ToledoItemPesagemCallbackDto(indice,total,Identifier(f,"ContratoACM",true)!,Identifier(f,"IdParceiro",true)!,
+            // IdParceiro ACEITA CODIGO ALFANUMERICO - autorizado pelo operador em 08/11/2026:
+            // "FU000004 e codigo valido do Guardian". Ate aqui exigia ^[0-9]+$ e recusava a
+            // pesagem na porta.
+            //
+            // Nao vira texto livre: o campo liga a pesagem ao contrato e segue ao SAP como
+            // identificador. Continua exigido, com forma - comeca por letra ou digito, e aceita
+            // ponto, hifen e sublinhado. Espaco, acento e controle nao passam.
+            return new ToledoItemPesagemCallbackDto(indice,total,Identifier(f,"ContratoACM",true)!,CodigoParceiro(f,"IdParceiro")!,
                 percentage,Weight(f,"PesoAntesDesconto"),Weight(f,"PesoAposDesconto")){DocumentoJson=x.GetRawText()};
         }).ToArray();
         // Support either explicit contiguous index convention. Preserve the original convention in JSON.
@@ -117,6 +124,27 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         {var s=x.GetRawText();if(s.Length>128)throw Invalid(key);return s;}
         return Text(f,key,required);
     }
+    /// <summary>
+    /// Codigo de parceiro do Guardian: alfanumerico, nao so digitos.
+    ///
+    /// Em 08/11/2026 a pesagem 0030417 trouxe "FU000004" e foi recusada na porta. O operador
+    /// confirmou que e codigo valido do Guardian, e a regra de digitos passou a ser a errada.
+    ///
+    /// SEM VIRAR TEXTO LIVRE: este campo liga a pesagem ao contrato e segue ao SAP como
+    /// identificador. Comeca por letra ou digito; aceita ponto, hifen e sublinhado no meio. Espaco
+    /// nao passa, nem acento, nem caractere de controle - um "codigo" com espaco e rotulo, e
+    /// rotulo ja temos no IdAgendamento.
+    /// </summary>
+    private static readonly Regex CodigoAlfanumerico=new("^[A-Za-z0-9][A-Za-z0-9._-]*$",RegexOptions.CultureInvariant);
+
+    private static string? CodigoParceiro(Dictionary<string,JsonElement> f,string key)
+    {
+        var s=Scalar(f,key,true);
+        if(s is null||s.Length>128||!CodigoAlfanumerico.IsMatch(s))throw Invalid(key);
+        // Sem padding, sem corte, sem caixa trocada: o valor segue como o Guardian o mandou.
+        return s;
+    }
+
     private static string? Identifier(Dictionary<string,JsonElement> f,string key,bool required)
     {
         var s=Scalar(f,key,required);
