@@ -36,8 +36,27 @@ public static partial class ToledoSapODataPayload
   if(Encoding.UTF8.GetByteCount(original)>1048576)throw Bad("SAP_PAYLOAD_TOO_LARGE");
   var root=JsonNode.Parse(original,new(){PropertyNameCaseInsensitive=false},new(){MaxDepth=32}) as JsonObject??throw Bad("SAP_PAYLOAD_OBJECT_REQUIRED");
   Names(root,["SistemaBalanca","DataPesagem","TipoPesagem","IdPesagem","UsuarioPesagem","UsuarioClassificacao","IdPlanejamento","Centro","IdAgendamento","IdTransportadora","PesoBruto","PesoTara","Material","PesoAntesDesconto","PesoAposDesconto","NomeMotorista","CpfMotorista","Placa","Observacao","to_QualidPes","to_Pesagem"]);
-  foreach(var name in new[]{"IdPesagem","Centro","IdPlanejamento","IdAgendamento","IdTransportadora","Material"})
+  foreach(var name in new[]{"IdPesagem","Centro","IdPlanejamento","IdTransportadora","Material"})
    if(root.ContainsKey(name))root[name]=Identifier(root[name],name,name is "IdPesagem" or "Centro");
+  // IdAgendamento VAI SEMPRE EM BRANCO ao SAP - decisao do operador em 08/11/2026.
+  //
+  // No Guardian ele e rotulo, "uma forma de o pessoal se localizar": vem "Contrato 5", "ACM-6-D".
+  // No SAP o campo e identificador. Mandar o rotulo e recusa certa; e inventar um numero no lugar
+  // seria pior - um identificador que nos criamos nao corresponde a agendamento nenhum.
+  //
+  // O campo CONTINUA sendo enviado, vazio, porque a entidade do SAP o espera. O valor original
+  // nao se perde: o documento recebido e gravado inteiro, como veio do Guardian.
+  //
+  // SO NA PROJECAO ATUAL. As demais reproduzem payloads HISTORICOS auditados, byte a byte, e
+  // apagar o campo nelas reescreveria o que ja foi enviado um dia - os testes de reproducao
+  // pegaram isso na primeira rodada. Historico se reproduz, nao se corrige.
+  //
+  // E so QUANDO O CAMPO VEM. A primeira versao escrevia root["IdAgendamento"]="" sempre, e isso
+  // ACRESCENTAVA a propriedade em payload que nunca a trouxe - mudanca de forma para quem nao
+  // pediu nada. O Guardian manda o campo em toda pesagem, entao esvaziar o que vem produz o
+  // mesmo efeito pratico com menos mudanca.
+  if(projection==Projection.Current){if(root.ContainsKey("IdAgendamento"))root["IdAgendamento"]="";}
+  else if(root.ContainsKey("IdAgendamento"))root["IdAgendamento"]=Identifier(root["IdAgendamento"],"IdAgendamento",false);
   if(projection is Projection.Current or Projection.BeforeNameTruncation or Projection.BeforeDecimalAndUserNormalization)root["IdPesagem"]=SapWeighingId(root["IdPesagem"]);
   if(projection is Projection.Current or Projection.BeforeNameTruncation)
   {

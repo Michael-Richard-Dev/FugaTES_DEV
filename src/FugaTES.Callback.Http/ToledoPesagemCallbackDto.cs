@@ -55,7 +55,18 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         var id=Identifier(fields,"IdPesagem",true)!;
         var center=Identifier(fields,"Centro",true)!;var material=Identifier(fields,"Material",true)!;
         foreach(var key in new[]{"UsuarioPesagem","UsuarioClassificacao","NomeMotorista","CpfMotorista","Placa","Observacao"})_ = Text(fields,key,false);
-        foreach(var key in new[]{"IdPlanejamento","IdAgendamento","IdTransportadora"})_ = Identifier(fields,key,false);
+        foreach(var key in new[]{"IdPlanejamento","IdTransportadora"})_ = Identifier(fields,key,false);
+        // IdAgendamento E ROTULO, NAO IDENTIFICADOR - decisao do operador em 08/11/2026: "e uma
+        // forma de o pessoal do Guardian se localizar".
+        //
+        // Ate aqui ele era validado como identificador (^[0-9]+$) e DERRUBAVA a pesagem na porta:
+        // "Contrato 5" em 07/11 e "ACM-6-D" em 08/11 levaram 400. Duas pessoas diferentes
+        // preencheram com texto porque e assim que o campo e usado - nao era digitacao errada, era
+        // a nossa regra errada para esta integracao.
+        //
+        // Entra como texto e fica gravado como veio. O que vai ao SAP e outra decisao, tomada em
+        // ToledoSapODataPayload: la ele vai SEMPRE EM BRANCO.
+        _ = Text(fields,"IdAgendamento",false);
         var qualities=Collection(fields,"to_QualidPes",allowEmpty:true).Select(x=>
         {
             var f=Fields(x);
