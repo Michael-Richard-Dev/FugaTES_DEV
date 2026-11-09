@@ -51,4 +51,20 @@ public static class AmbienteDesktop
     /// <summary>Titulo de janela com o ambiente. Exemplo: "FugaTES — QAS120 — v1.2.3".</summary>
     public static string Titulo(string? sufixo = null)
         => "FugaTES — " + Nome + (string.IsNullOrWhiteSpace(sufixo) ? "" : " — " + sufixo);
+
+    /// <summary>
+    /// O banco deste desktop, vazio quando o ambiente nao e identificado.
+    ///
+    /// Existe para as TELAS, que mostravam "fugates_dev" escrito em quatro lugares diferentes -
+    /// e diziam o banco do DEV num desktop de QAS com toda a confianca. Derivar num lugar so
+    /// evita a quinta copia; <see cref="BancoNaTela"/> e o que as telas usam.
+    /// </summary>
+    public static string Banco => AmbientesBanco.PorNome(Nome)?.Banco ?? "";
+
+    /// <summary>
+    /// O banco para MOSTRAR: o nome real, ou uma frase neutra quando o ambiente nao foi
+    /// identificado - nunca o nome de outro ambiente. Mesma escolha de
+    /// <see cref="Desconhecido"/>: admitir que nao sabe e melhor do que afirmar o errado.
+    /// </summary>
+    public static string BancoNaTela => Banco.Length > 0 ? Banco : "o banco deste ambiente";
 }

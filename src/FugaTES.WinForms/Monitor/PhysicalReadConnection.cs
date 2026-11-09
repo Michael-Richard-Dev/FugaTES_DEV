@@ -1,3 +1,6 @@
+using FugaTES.Aplicacao.Configuracao;
+using FugaTES.WinForms.Runtime;
+
 namespace FugaTES.WinForms.Monitor;
 
 public sealed class PhysicalConnectionException(string code):InvalidOperationException(code)
@@ -30,9 +33,34 @@ public sealed record PhysicalReadConnection
         ?$"API privada: túnel local 127.0.0.1:{LocalReadPort} → porta remota {RemoteReadPort}"
         :$"API privada: túnel local 127.0.0.1:{LocalReadPort}";
     public const int LocalReadPort=18761;
+
+    /// <summary>
+    /// O banco que ESTE desktop espera alcancar, para a mensagem de DESCONECTADO.
+    ///
+    /// Ate 09/11/2026 a linha "Destino esperado" trazia "fugates_dev" ESCRITO. No desktop do
+    /// QAS130 ela dizia, na cara do operador, que o destino era o banco do DEV - com a porta
+    /// remota correta ao lado, o que torna a frase ainda mais convincente. E uma tela: ela nao
+    /// muda o destino real, ela ensina o errado.
+    ///
+    /// Vazio quando o ambiente nao e identificado, e nesse caso a mensagem NAO NOMEIA banco
+    /// nenhum. E a mesma escolha do titulo da janela (AmbienteDesktop.Desconhecido): admitir que
+    /// nao sabe e melhor do que afirmar o ambiente errado, porque o errado convida a confiar.
+    /// </summary>
+    public string DatabaseEsperado{get;init;}=BancoDoAmbiente();
+
+    private static string BancoDoAmbiente()
+    {
+        try{return AmbientesBanco.PorNome(AmbienteDesktop.Nome)?.Banco??"";}
+        catch{return "";}
+    }
+
+    private string DestinoEsperado => DatabaseEsperado.Length>0
+        ?$"18/fugatesacmdev | {DatabaseEsperado} | porta física 5433 | {EndpointEsperado}"
+        :$"18/fugatesacmdev | o banco deste ambiente | porta física 5433 | {EndpointEsperado}";
+
     public string Display => (Connected?"CONECTADO — ":"DESCONECTADO — ")+Message+
         (Connected?$"\r\nPostgreSQL REAL | {Cluster} | {Database} | porta física {ServerPort} | schema fugates | {Role}":
-        $"\r\nDestino esperado: 18/fugatesacmdev | fugates_dev | porta física 5433 | {EndpointEsperado}")+
+        $"\r\nDestino esperado: {DestinoEsperado}")+
         "\r\nÚltima leitura física: "+(LastSuccessUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss zzz")??"ainda não realizada")+
         (PilotOnly?". Guardian SIMULADO; somente leitura.":". Natureza por registro; somente leitura.");
 

@@ -16,7 +16,7 @@ public partial class FrmTransportadoraMasterdata : Form
         {
             if(readDatabase is not null)
             {
-                Text="Transportadoras — PostgreSQL DEV 5433 — journal somente leitura";
+                Text=FugaTES.WinForms.Runtime.AmbienteDesktop.Titulo("Transportadoras — PostgreSQL 5433 — journal somente leitura");
                 cadastrar.Enabled=false;bp.Enabled=consultar.Enabled=true;bp.PlaceholderText="Filtro BP; vazio = todos";
                 consultar.Text="Consultar journal DEV";
                 async Task ReadDevAsync()
@@ -26,7 +26,7 @@ public partial class FrmTransportadoraMasterdata : Form
                     {
                         var data=await readDatabase(bp.Text,lifetime.Token);if(IsDisposed||lifetime.IsCancellationRequested)return;
                         historico.DataSource=data.Rows.ToArray();
-                        detalhes.Text="Fonte: fugates_dev / porta física 5433 / "+data.Schema+".carrier_single_create_journal\r\nSomente estados persistidos do DEV. Nenhum cadastro HML foi copiado; dados cadastrais SAP/Guardian não são inferidos do journal.";
+                        detalhes.Text="Fonte: "+FugaTES.WinForms.Runtime.AmbienteDesktop.BancoNaTela+" / porta física 5433 / "+data.Schema+".carrier_single_create_journal\r\nSomente estados persistidos do DEV. Nenhum cadastro HML foi copiado; dados cadastrais SAP/Guardian não são inferidos do journal.";
                         status.Text=$"CONECTADO — {data.Total} registro(s) no journal DEV; {data.Rows.Count} exibido(s). CREATE desabilitado.";
                     }
                     catch(OperationCanceledException) when(lifetime.IsCancellationRequested){}
@@ -37,7 +37,7 @@ public partial class FrmTransportadoraMasterdata : Form
                 FormClosed+=(_,_)=>{lifetime.Cancel();};
                 return;
             }
-            Text="Transportadoras — DEV110 — consulta operacional pendente de ativação";
+            Text=FugaTES.WinForms.Runtime.AmbienteDesktop.Titulo("Transportadoras — consulta operacional pendente de ativação");
             bp.Enabled=consultar.Enabled=cadastrar.Enabled=false;
             status.Text="Tela integrada. Consultas SAP/Guardian e CREATE não ativados nesta sessão consultiva. Perfis anteriores preservados.";
             return;

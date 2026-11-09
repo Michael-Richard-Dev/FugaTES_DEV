@@ -113,9 +113,15 @@ public partial class PainelInicialForm : Form
         if(unified is null)return;
         MinimumSize=new Size(960,760);Size=new Size(1100,760);
         // O ambiente vinha ESCRITO aqui: um desktop de QAS mostraria DEV110.
+        //
+        // EM 09/11/2026 ESTA CORRECAO ESTAVA PELA METADE, e as duas linhas estavam uma ao lado da
+        // outra: o TITULO passou a derivar o ambiente e o RODAPE continuou com "DEV110" escrito.
+        // O desktop do QAS130 abriu dizendo "FugaTES — QAS130" na barra e "DEV110 — unificado" no
+        // rodape, ao mesmo tempo. Corrigir uma copia e deixar a irma ao lado foi o defeito que
+        // mais custou nesta semana.
         Text=Runtime.AmbienteDesktop.Titulo("UNIFICADO — v"+Monitor.UnifiedDesktopSession.Version);
         LblVersao.Text="v"+Monitor.UnifiedDesktopSession.Version;
-        LblAmbiente.Text="DEV110 — unificado";
+        LblAmbiente.Text=Runtime.AmbienteDesktop.Nome+" — unificado";
         LblSubtituloSistema.Text="Monitor ACM, contratos e integrações consolidados";
         LblBanco.Text="PostgreSQL físico 5433: leitura";
         LblSap.Text="SAP: bloqueado";

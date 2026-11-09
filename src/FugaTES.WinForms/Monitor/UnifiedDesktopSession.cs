@@ -40,9 +40,11 @@ public sealed class UnifiedDesktopSession:IDisposable
     public event Action? ConnectionChanged;
     private event Action? RetryChanged;
     public PhysicalReadConnection Connection=>reader?.Connection??failure;
-    public string EnvironmentDisplay=>"DEV110 — PostgreSQL DEV / leitura e comando manual controlado";
+    // O AMBIENTE E DERIVADO. Escrito, este rotulo dizia DEV110 em qualquer desktop - inclusive no
+    // do QAS130, que abriu em 09/11/2026 com o titulo certo na barra e o ambiente errado aqui.
+    public string EnvironmentDisplay=>Runtime.AmbienteDesktop.Nome+" — PostgreSQL / leitura e comando manual controlado";
     public string Summary=>"Monitor ACM / contratos / H4 / journal / adapters SOAP e REST integrados.\r\n"+
-        (profile.UnifiedDatabaseReadback?"PostgreSQL físico DEV 5433: contratos, monitor e MasterData. Natureza identificada por registro.\r\n":"Readback R165AL: PostgreSQL físico 5433 / Guardian SIMULADO; disponibilidade conferida na consulta.\r\n")+
+        (profile.UnifiedDatabaseReadback?"PostgreSQL físico 5433 ("+Runtime.AmbienteDesktop.Nome+"): contratos, monitor e MasterData. Natureza identificada por registro.\r\n":"Readback R165AL: PostgreSQL físico 5433 / Guardian SIMULADO; disponibilidade conferida na consulta.\r\n")+
         "Transportadoras e telas existentes preservadas; workers e escritas não são ativados nesta entrada.\r\n"+
         "Reenviar em Contratos e Protocolos REST: comando depende de perfil privado dedicado, janela e autorização unitária no servidor.\r\n"+
         "Callback Toledo: recebimento HTTP persistido e monitor JSON somente leitura; correlação/devolutiva conforme estado físico.\r\n"+
@@ -130,14 +132,14 @@ public sealed class UnifiedDesktopSession:IDisposable
             var current=GetReader();
             var form=new FrmMonitorMvp(new MonitorOperacionalConsulta(current),current.PreviewSource,lerAcm:current.DetalharAcmAsync,
                 leituraExportada:true,estadoFonte:()=>current.Connection.Display,protocolClient:current)
-                {Text=profile.UnifiedDatabaseReadback?"FugaTES DEV110 — Monitor ACM — POSTGRESQL DEV REAL — SOMENTE LEITURA":"FugaTES DEV110 — Monitor ACM — POSTGRESQL REAL / GUARDIAN SIMULADO — SOMENTE LEITURA"};
+                {Text=Runtime.AmbienteDesktop.Titulo(profile.UnifiedDatabaseReadback?"Monitor ACM — POSTGRESQL REAL — SOMENTE LEITURA":"Monitor ACM — POSTGRESQL REAL / GUARDIAN SIMULADO — SOMENTE LEITURA")};
             void Refresh(){if(!form.IsDisposed&&form.IsHandleCreated)form.BeginInvoke(async()=>await form.RefreshReadbackAsync());}
             RetryChanged+=Refresh;form.FormClosed+=(_,_)=>RetryChanged-=Refresh;return form;
         }
         catch
         {
-            return new(new MonitorOperacionalConsulta(new Unavailable()),"DEV110 — readback físico indisponível; binding privado requerido")
-                {Text="FugaTES DEV110 — Monitor ACM — LEITURA FÍSICA NÃO DISPONÍVEL"};
+            return new(new MonitorOperacionalConsulta(new Unavailable()),Runtime.AmbienteDesktop.Nome+" — readback físico indisponível; binding privado requerido")
+                {Text=Runtime.AmbienteDesktop.Titulo("Monitor ACM — LEITURA FÍSICA NÃO DISPONÍVEL")};
         }
     }
     public FrmContratosAcm CreateContracts()=>CreateContractsScoped(null);

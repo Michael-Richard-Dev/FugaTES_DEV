@@ -36,7 +36,7 @@ public sealed partial class FrmRecebimentosToledo:Form
    rows=result.Rows;grid.DataSource=rows.ToArray();status.ForeColor=Color.DarkGreen;
    status.Text=$"{rows.Count} recebimento(s). Atualizado em {result.CapturadoEm.ToLocalTime():dd/MM/yyyy HH:mm:ss}. "+
     (result.HasMore?"Existem mais registros: refine o filtro.":"Acompanhamento do recebimento e da devolutiva SAP; Reenviar exige falha comprovada e comando autorizado.");
-   fonte.Text="POSTGRESQL DEV REAL · fugates_dev · porta física5433 · "+(sourceStatus?.Invoke()??"API privada de leitura");
+   fonte.Text="POSTGRESQL REAL · "+FugaTES.WinForms.Runtime.AmbienteDesktop.BancoNaTela+" · porta física 5433 · "+(sourceStatus?.Invoke()??"API privada de leitura");
   }
   catch(OperationCanceledException) when(closing.IsCancellationRequested){}
   catch(ArgumentException ex){status.ForeColor=Color.DarkRed;status.Text=ex.Message;}

@@ -126,7 +126,7 @@ public partial class FrmMonitorMvp : Form, IMonitorView
             for (var index = 0; index < ordem.Length; index++)
                 if (Integracoes.Columns[ordem[index]] is { } column) column.DisplayIndex = index;
             Projecao.Text = localSimulation ? "SIMULACAO: exportacao de eventos observados; sem banco fisico" : snapshot.ProjecaoDisponivel ? "Projecao MVP instalada" : "Projeção MVP ainda não instalada";
-            Banco.Text = physicalRead?"CONECTADO: PostgreSQL REAL | fugates_dev | porta física 5433":localSimulation ? "H4/JOURNAL EM MEMORIA - NAO E POSTGRESQL" : leituraExportada ? "Backend exportado; sem conexao DB Windows" : "Banco conectado";
+            Banco.Text = physicalRead?"CONECTADO: PostgreSQL REAL | "+Runtime.AmbienteDesktop.BancoNaTela+" | porta física 5433":localSimulation ? "H4/JOURNAL EM MEMORIA - NAO E POSTGRESQL" : leituraExportada ? "Backend exportado; sem conexao DB Windows" : "Banco conectado";
             if (estadoFonte is not null) Ambiente.Text = "Ambiente: " + estadoFonte();
             UltimoRefresh.Text = (leituraExportada ? "Leitura local: " : "Ultimo refresh: ") + DateTime.Now.ToString("HH:mm:ss");
             Indicadores.Text = string.Join("    |    ", MonitorOperacionalConsulta.Contadores(snapshot.Integracoes).Select(c => (c.Key == "Concluidos" ? "Concluidos (tecnico)" : c.Key) + ": " + c.Value));

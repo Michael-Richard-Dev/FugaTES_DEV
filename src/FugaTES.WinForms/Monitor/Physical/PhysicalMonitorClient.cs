@@ -116,7 +116,7 @@ public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAc
                 CanSend=false,BlockCode=LockReason,State=v.Integration.EstadoMotor,ProtocolId=long.TryParse(storedProtocol,out var number)?number:null,
                 AuthenticationContext=v.Origin,Method="GET READ ONLY",Endpoint=http.BaseAddress+"dev/read/protocol",
                 SafeBusinessMessage="Estado persistido; nenhuma chamada empresarial executada nesta consulta.",
-                LocalSimulationDetails=$"POSTGRESQL DEV REAL | fugates_dev | porta física 5433\r\nNatureza: {v.Origin}\r\nContrato: {v.Acm.Contrato??v.Integration.Documento}\r\nIntegrationId: {target}\r\nH4v{v.Acm.Versao?.ToString()??"-"} | Estado: {v.Integration.EstadoMotor}\r\n{(v.KnownSynthetic?"Protocolo SIMULADO":"Protocolo Guardian conforme persistência")}: {storedProtocol??"-"}\r\nOrigem da entrega SAP não é inferida da presença do registro. Sem POST ou replay."};
+                LocalSimulationDetails=$"POSTGRESQL REAL | {FugaTES.WinForms.Runtime.AmbienteDesktop.BancoNaTela} | porta física 5433\r\nNatureza: {v.Origin}\r\nContrato: {v.Acm.Contrato??v.Integration.Documento}\r\nIntegrationId: {target}\r\nH4v{v.Acm.Versao?.ToString()??"-"} | Estado: {v.Integration.EstadoMotor}\r\n{(v.KnownSynthetic?"Protocolo SIMULADO":"Protocolo Guardian conforme persistência")}: {storedProtocol??"-"}\r\nOrigem da entrega SAP não é inferida da presença do registro. Sem POST ou replay."};
         }
         if (target != id) throw new GuardianProtocolException("R165AL_FOREIGN_INTEGRATION");
         var f = await ReadAsync(ct);
