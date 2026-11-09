@@ -30,14 +30,14 @@ set -euo pipefail
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='99b754259c3e1a08c3940ae4436f1764ab309325ecddfffd9a927b338b961b36'
+SHA_MT='19f97f4bd807f3a4c2c6c6a5567f669b2270214efbb6ddfe3745ddc9d2cf24cf'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
 # esperado; a marca prova que o conteudo e. Literal de .NET esta em UTF-16 no assembly, por isso
 # o "tr -d '\0'" antes do grep - grep ASCII direto no .dll nao acha e a guarda recusaria um
 # binario correto.
-MARCAS='ACM_REFERENCE_SENTIDO_INVALIDO fugates_qas_acm_app'
+MARCAS='ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado fugates_qas_acm_app'
 
 CONCLUIDO=0
 trap '[ "$CONCLUIDO" = 1 ] || echo "INTERROMPIDO: confira o que ficou pela metade antes de repetir."' EXIT
