@@ -88,7 +88,18 @@ public static class AcmR57Mapping
             Require(v,160,"R57_INBOUND_REQUIRED_FIELDS");
         if(s.Item is not null) Require(s.Item,160,"R57_INBOUND_REQUIRED_FIELDS");
         if(s.UnidCont is not null) Require(s.UnidCont,160,"R57_INBOUND_REQUIRED_FIELDS");
-        if(!CentrosAcm.EhPermitido(s.Centro) || s.TipoContrato!="AC3P" || s.QuantidadeContrato is null or <0)
+        // O PAR FECHADO, e nao "AC3P".
+        //
+        // Ate 09/11/2026 esta linha exigia AC3P, e com isso contrato de VENDA nunca chegava ao
+        // envio - mesmo o R170 tendo aprovado venda em tres lugares (EscopoContratoAprovado, o
+        // escopo SQL do motor e o TipoLancamento 309838 do mapeador). Os contratos 7 e 8 do QAS120
+        // pararam aqui depois de passar por todos eles: venda aprovada e meia.
+        //
+        // A troca tambem APERTA: antes bastava o tipo, agora o tipo tem de vir com a pesagem
+        // correspondente (AC3P+E ou AC3S+S), que e a mesma regra que o motor usa para selecionar.
+        if(!CentrosAcm.EhPermitido(s.Centro) ||
+            !AcmInboundWindowOptions.EscopoContratoAprovado(s.TipoContrato,s.TipoPesagem) ||
+            s.QuantidadeContrato is null or <0)
             throw new AcmR57BlockedException("R57_INBOUND_SCENARIO_INVALID");
         Require(links.CodigoContratoGuardian,20,"R57_CONTRACT_CODE_UNAPPROVED");
         if(s.NumeroContrato.Any(c=>!char.IsAsciiDigit(c)) || links.CodigoContratoGuardian.Any(c=>!char.IsAsciiDigit(c)) ||

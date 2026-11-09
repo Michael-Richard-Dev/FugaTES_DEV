@@ -139,7 +139,7 @@ public class R57PipelineTests
   public RepositorioCorrelacaoRecebimentoMemoria Correlations=new();public AcmR104CallbackCorrelation Correlation;
   public Fixture(string sap="0000001106",string code="1106")
   {
-   var s=new ContratoSapToledoSnapshot(null,sap,"AC3P","SYNTHETIC CONTRACT",null,null,null,null,null,"T",12.345m,null,"0020000184","7000000",null,null,null,null,null,99m,"3011","10",[]){Item="000020",UnidCont="KG"};
+   var s=new ContratoSapToledoSnapshot(null,sap,"AC3P","SYNTHETIC CONTRACT",null,null,null,null,null,"T",12.345m,null,"0020000184","7000000","E",null,null,null,null,99m,"3011","10",[]){Item="000020",UnidCont="KG"};
    var canonical=new ContratoSapToledoCanonicalizer().Canonicalizar(s);var id=Guid.NewGuid();Source=new(new(ResultadoRegistroVersaoContrato.Criada,sap,1,canonical.FingerprintSha256,id,canonical.Snapshot));
    // R69 scenario constants and R104 identity bindings are exercised only against offline dependencies.
    var reference="OC"+code;const string callback="https://callback.invalid/approved";

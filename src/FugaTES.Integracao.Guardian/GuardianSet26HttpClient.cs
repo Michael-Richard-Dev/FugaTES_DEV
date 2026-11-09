@@ -85,10 +85,28 @@ public sealed partial class GuardianSet26HttpClient(HttpClient httpClient, Guard
             throw new GuardianHttpException("Guardian pre-registration additional fields are incomplete.");
         if (preCadastro.TransportadoraPreenchidaNoGuardian)
         {
+            // O TIPO POR LISTA, A OPERACAO POR FORMA.
+            //
+            // Esta guarda exigia campo 1000 == "AC3P" e campo 1003 == "10". As duas coisas
+            // estavam erradas, e os contratos 7 e 8 do QAS120 mostraram as duas em 09/11/2026:
+            //
+            //  - sao de VENDA (AC3S), aprovada pelo R170; com a igualdade em "AC3P" nenhum
+            //    contrato de venda chegava ao Guardian;
+            //  - vieram com operacao 40 e 50 - DUAS operacoes para o mesmo sentido de negocio.
+            //    E exatamente o que o texto do R170 diz ("10 e 30 sao ambos compra"), e por isso
+            //    nenhum valor fixo serve aqui: cravar "40" repetiria o erro com outro numero.
+            //
+            // O par fechado (tipo + pesagem) nao pode ser conferido neste ponto, porque o tipo de
+            // pesagem nao vai no payload do pre-cadastro. Ele e exigido antes, no escopo e no
+            // AcmR57Mapping. O que sobra aqui e: tipo na lista aprovada, centro permitido, e
+            // operacao com FORMA de codigo de operacao do SAP - presente e numerica, nao um
+            // rotulo nem um marcador.
             if (preCadastro.CodigoTransportadora is not null ||
-                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1000 && c.Valor == "AC3P") ||
+                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1000 &&
+                    FugaTES.Aplicacao.Configuracao.AcmInboundWindowOptions.TipoContratoAprovado(c.Valor)) ||
                 !preCadastro.CamposAdicionais.Any(c => c.Numero == 1002 && FugaTES.Aplicacao.Configuracao.CentrosAcm.EhPermitido(c.Valor)) ||
-                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1003 && c.Valor == "10"))
+                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1003 && c.Valor is { Length: >= 1 and <= 4 } &&
+                    c.Valor.All(char.IsAsciiDigit)))
                 throw new GuardianHttpException("Guardian carrier completion context is not approved.");
         }
         else if (preCadastro.CodigoTransportadora is null)

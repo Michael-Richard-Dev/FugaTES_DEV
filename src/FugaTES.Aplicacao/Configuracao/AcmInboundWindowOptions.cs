@@ -64,6 +64,20 @@ public sealed class AcmInboundWindowOptions
     public static bool EscopoContratoAprovado(string? tipoContrato, string? tipoPesagem)
         => (tipoContrato, tipoPesagem) is ("AC3P", "E") or ("AC3S", "S");
 
+    /// <summary>
+    /// Os tipos de contrato que o par fechado admite, para quem SO TEM O TIPO em maos.
+    ///
+    /// Existe por causa do guarda de fio do protocolo (GuardianSet26HttpClient): no payload do
+    /// pre-cadastro o tipo de contrato vai no campo adicional 1000, e o tipo de PESAGEM nao vai -
+    /// entao lah nao da para conferir o par. O par continua exigido antes, por
+    /// EscopoContratoAprovado, em todas as portas que chegam ao envio.
+    ///
+    /// Esta aqui, e nao repetida como literal em cada guarda, porque a regra de quais tipos
+    /// existem e uma so: quando entrar um terceiro tipo, ele entra num lugar.
+    /// </summary>
+    public static bool TipoContratoAprovado(string? tipoContrato)
+        => tipoContrato is "AC3P" or "AC3S";
+
     public bool SnapshotPermitido(ContratoSapToledoSnapshot snapshot) => EhValida() &&
         Identifier(snapshot.NumeroContrato, 20) &&
         !ContratoHistoricoOuExcluido(snapshot.NumeroContrato, ExcludedContractNumbers) &&
