@@ -180,6 +180,16 @@ public sealed class R165ZRestMotorParityTests
         // protocolo 84. O que este teste prende e o resto dos bytes da requisicao.
         value["dadosProtocoloPreCadastro"]!["codigoContrato"] = "000000" + reference;
         value["dadosProtocoloPreCadastro"]!["numeroReferencia"] = "ACM-" + reference + "-D";
+        // OS CAMPOS ADICIONAIS TAMBEM NAO SAO MAIS OS DO POSTMAN, e por decisao do GUARDIAN, nao
+        // nossa: em 09/11/2026 ele recusou a trinca de 25/10 (1000 tipo, 1002 centro, 1003
+        // operacao) com 400 em "CodigoContrato", e aceitou 1000 sentido, 1001 centro, 1003 "0",
+        // 1006 ambiente - protocolo 98, contrato 0000000008. O literal do Postman fica como veio;
+        // o que este teste continua prendendo e o RESTO dos bytes da requisicao.
+        value["dadosProtocoloPreCadastro"]!["camposAdicionais"] = new JsonArray(
+            new JsonObject { ["numero"] = 1000, ["valor"] = "E" },
+            new JsonObject { ["numero"] = 1001, ["valor"] = "3011" },
+            new JsonObject { ["numero"] = 1003, ["valor"] = "0" },
+            new JsonObject { ["numero"] = 1006, ["valor"] = "DEV110" });
         return value;
     }
 

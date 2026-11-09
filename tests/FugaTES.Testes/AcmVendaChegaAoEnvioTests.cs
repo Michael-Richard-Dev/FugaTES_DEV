@@ -185,6 +185,75 @@ public sealed class AcmVendaChegaAoEnvioTests
         Assert.Equal(0, handler.Calls);
     }
 
+    // ---------- a numeracao que o Guardian aceita hoje ----------
+
+    private static PreCadastroRecebimentoGuardianSet26 ProtocoloAtual(
+        params CampoAdicionalGuardianSet26[] campos) =>
+        new(0, "FLX_RECEBIMENTO", "000000000007000002", "0020000101", null, "0000000008", 1,
+            "ACM-8-C", Callback, campos)
+        { TransportadoraPreenchidaNoGuardian = true };
+
+    /// <summary>
+    /// O PAYLOAD QUE O GUARDIAN ACEITOU: protocolo 98, contrato 0000000008, em 09/11/2026.
+    /// 1000 = sentido da pesagem, 1001 = centro, 1003 = "0", 1006 = ambiente.
+    /// A trinca de 25/10 (1000 tipo, 1002 centro, 1003 operacao) foi recusada no mesmo dia com
+    /// 400 em "CodigoContrato" - e continua aceita AQUI porque outro fluxo ainda a monta.
+    /// </summary>
+    [Theory]
+    [InlineData("S", "QAS120")]
+    [InlineData("E", "QAS120")]
+    [InlineData("S", "DEV110")]
+    public async Task Numeracao_atual_passa_pelo_fio(string sentido, string ambiente)
+    {
+        var handler = new Handler();
+
+        await Client(handler).EnviarAsync(ProtocoloAtual(
+            new(1000, sentido), new(1001, "3011"), new(1003, "0"), new(1006, ambiente)), default);
+
+        Assert.Equal(2, handler.Calls);
+        using var corpo = JsonDocument.Parse(handler.Body!);
+        var campos = corpo.RootElement.GetProperty("dadosProtocoloPreCadastro").GetProperty("camposAdicionais")
+            .EnumerateArray().ToDictionary(c => c.GetProperty("numero").GetInt32(), c => c.GetProperty("valor").GetString());
+        Assert.Equal(4, campos.Count);
+        Assert.Equal(sentido, campos[1000]);
+        Assert.Equal("3011", campos[1001]);
+        Assert.Equal("0", campos[1003]);
+        Assert.Equal(ambiente, campos[1006]);
+    }
+
+    /// <summary>
+    /// SAO DUAS FORMAS NOMEADAS, nao "aceita qualquer coisa". No conjunto atual o 1000 e o
+    /// SENTIDO - mandar o tipo de contrato ali nao passa, nem a operacao do SAP no 1003, nem
+    /// misturar os numeros dos dois conjuntos.
+    /// </summary>
+    [Fact]
+    public async Task Mistura_de_conjuntos_e_valor_fora_de_significado_nao_passam()
+    {
+        var casos = new[]
+        {
+            // 1000 com tipo de contrato na numeracao atual
+            new CampoAdicionalGuardianSet26[] { new(1000, "AC3S"), new(1001, "3011"), new(1003, "0"), new(1006, "QAS120") },
+            // a operacao do SAP no 1003 do conjunto atual
+            [new(1000, "S"), new(1001, "3011"), new(1003, "40"), new(1006, "QAS120")],
+            // ambiente vazio
+            [new(1000, "S"), new(1001, "3011"), new(1003, "0"), new(1006, " ")],
+            // numeros dos dois conjuntos ao mesmo tempo
+            [new(1000, "S"), new(1001, "3011"), new(1002, "3011"), new(1003, "0"), new(1006, "QAS120")],
+            // centro no numero do outro conjunto
+            [new(1000, "S"), new(1002, "3011"), new(1003, "0"), new(1006, "QAS120")],
+            // sem o ambiente
+            [new(1000, "S"), new(1001, "3011"), new(1003, "0")]
+        };
+
+        foreach (var campos in casos)
+        {
+            var handler = new Handler();
+            await Assert.ThrowsAsync<GuardianHttpException>(() =>
+                Client(handler).EnviarAsync(ProtocoloAtual(campos), default));
+            Assert.Equal(0, handler.Calls);
+        }
+    }
+
     private static GuardianSet26HttpClient Client(Handler h)
     {
         var o = new GuardianHttpOptions

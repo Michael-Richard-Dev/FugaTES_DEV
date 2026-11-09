@@ -81,7 +81,11 @@ public sealed partial class GuardianSet26HttpClient(HttpClient httpClient, Guard
                 throw new GuardianHttpException("Guardian pre-registration additional fields are ambiguous.");
             ValidatePreCadastroText(field.Valor, 50, false, "camposAdicionais.valor");
         }
-        if (!new[] { 1000, 1002, 1003 }.All(numbers.Contains))
+        // Dois conjuntos nomeados: o que o Guardian aceita hoje (1000 sentido, 1001 centro,
+        // 1003 "0", 1006 ambiente) e o historico de 25/10, que outro fluxo ainda monta. Qualquer
+        // outra combinacao continua recusada. Ver CamposAdicionaisAcm.
+        var atuais = FugaTES.Aplicacao.Configuracao.CamposAdicionaisAcm.Atuais(numbers);
+        if (!atuais && !FugaTES.Aplicacao.Configuracao.CamposAdicionaisAcm.Historicos(numbers))
             throw new GuardianHttpException("Guardian pre-registration additional fields are incomplete.");
         if (preCadastro.TransportadoraPreenchidaNoGuardian)
         {
@@ -101,12 +105,28 @@ public sealed partial class GuardianSet26HttpClient(HttpClient httpClient, Guard
             // AcmR57Mapping. O que sobra aqui e: tipo na lista aprovada, centro permitido, e
             // operacao com FORMA de codigo de operacao do SAP - presente e numerica, nao um
             // rotulo nem um marcador.
-            if (preCadastro.CodigoTransportadora is not null ||
-                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1000 &&
-                    FugaTES.Aplicacao.Configuracao.AcmInboundWindowOptions.TipoContratoAprovado(c.Valor)) ||
-                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1002 && FugaTES.Aplicacao.Configuracao.CentrosAcm.EhPermitido(c.Valor)) ||
-                !preCadastro.CamposAdicionais.Any(c => c.Numero == 1003 && c.Valor is { Length: >= 1 and <= 4 } &&
-                    c.Valor.All(char.IsAsciiDigit)))
+            var centro = atuais ? 1001 : 1002;
+            var contexto = preCadastro.CodigoTransportadora is null &&
+                preCadastro.CamposAdicionais.Any(c => c.Numero == centro &&
+                    FugaTES.Aplicacao.Configuracao.CentrosAcm.EhPermitido(c.Valor)) &&
+                // No conjunto ATUAL o 1003 nao carrega informacao: vai "0", por decisao do
+                // operador em 09/11/2026, e e assim que o Guardian aceitou (protocolo 98). Pinar
+                // o valor aqui nao repete o erro do "10": la o campo era a operacao do SAP, que
+                // varia (40 e 50 sao ambos venda); aqui ele e um lugar vazio, e um numero de
+                // operacao aparecendo nele e sinal de payload montado pela regra velha.
+                // No HISTORICO ele e a operacao, e ai so a forma pode ser conferida.
+                preCadastro.CamposAdicionais.Any(c => c.Numero == 1003 && (atuais
+                    ? c.Valor == FugaTES.Aplicacao.Configuracao.CamposAdicionaisAcm.ValorCampo1003
+                    : c.Valor is { Length: >= 1 and <= 4 } && c.Valor.All(char.IsAsciiDigit))) &&
+                // No conjunto atual o 1000 e o SENTIDO da pesagem; no historico e o tipo de
+                // contrato. Conferir o significado errado aqui recusaria payload bom.
+                preCadastro.CamposAdicionais.Any(c => c.Numero == 1000 && (atuais
+                    ? c.Valor is "E" or "S"
+                    : FugaTES.Aplicacao.Configuracao.AcmInboundWindowOptions.TipoContratoAprovado(c.Valor))) &&
+                (!atuais || preCadastro.CamposAdicionais.Any(c =>
+                    c.Numero == FugaTES.Aplicacao.Configuracao.CampoAmbienteGuardian.Numero &&
+                    !string.IsNullOrWhiteSpace(c.Valor)));
+            if (!contexto)
                 throw new GuardianHttpException("Guardian carrier completion context is not approved.");
         }
         else if (preCadastro.CodigoTransportadora is null)

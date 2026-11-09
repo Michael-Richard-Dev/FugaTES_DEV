@@ -184,9 +184,24 @@ public static class AcmR57Mapping
             if(!decimal.TryParse(d.Documentos[0].PesoOrigem,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var weight) || weight<0)
                 throw new AcmR57BlockedException("R57_ORIGIN_WEIGHT_INVALID");
         }
-        if(d.CamposAdicionais is null || d.CamposAdicionais.Count!=3 || d.CamposAdicionais.Any(c=>c is null) ||
-            !d.CamposAdicionais.Select(c=>c.Numero).Order().SequenceEqual(new[]{1000,1002,1003}))
+        // DOIS CONJUNTOS NOMEADOS, cada um conferido inteiro - nao "aceita qualquer coisa".
+        // O atual (1000 sentido, 1001 centro, 1003 "0", 1006 ambiente) e o que o Guardian aceitou
+        // no protocolo 98 em 09/11/2026; o historico (1000 tipo, 1002 centro, 1003 operacao) e o
+        // de 25/10 e continua aqui porque outro fluxo ainda o monta. Ver CamposAdicionaisAcm.
+        var numeros = d.CamposAdicionais?.Where(c => c is not null).Select(c => c.Numero).ToArray();
+        if(d.CamposAdicionais is null || d.CamposAdicionais.Any(c=>c is null) ||
+            numeros!.Length != d.CamposAdicionais.Count ||
+            !(CamposAdicionaisAcm.Atuais(numeros) || CamposAdicionaisAcm.Historicos(numeros)))
             throw new AcmR57BlockedException("R57_ADDITIONAL_FIELD_INVALID");
+        if(CamposAdicionaisAcm.Atuais(numeros))
+        {
+            var valor = d.CamposAdicionais.Single(c=>c.Numero==1000).Valor;
+            if(valor is not ("E" or "S"))throw new AcmR57BlockedException("R57_ADDITIONAL_FIELD_INVALID");
+            if(d.CamposAdicionais.Single(c=>c.Numero==1003).Valor!=CamposAdicionaisAcm.ValorCampo1003)
+                throw new AcmR57BlockedException("R57_ADDITIONAL_FIELD_INVALID");
+            if(!CentrosAcm.EhPermitido(d.CamposAdicionais.Single(c=>c.Numero==1001).Valor))
+                throw new AcmR57BlockedException("R57_ADDITIONAL_FIELD_INVALID");
+        }
         foreach(var field in d.CamposAdicionais)Require(field.Valor,50,"R57_ADDITIONAL_VALUE_REQUIRED");
         if(!request.CriacaoInicialSemDadosPesagem && d.CodigoContrato.TrimStart('0')=="1106" && (d.CodigoContrato!="1106" || d.CodigoEmissor!="20000184" ||
             d.CodigoItem!="7000000" || d.NumeroReferencia!="OC1106" ||

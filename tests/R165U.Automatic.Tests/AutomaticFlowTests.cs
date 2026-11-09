@@ -172,6 +172,16 @@ public sealed class AutomaticFlowTests
         Assert.Equal("ACM-1147-D",data.GetProperty("numeroReferencia").GetString());Assert.Equal(0,data.GetProperty("idAgenda").GetInt32());
         Assert.False(data.TryGetProperty("codigoTransportadora",out _));Assert.Equal(JsonValueKind.Null,data.GetProperty("codigoFluxo").ValueKind);
         Assert.False(data.TryGetProperty("documentos",out _));Assert.False(data.TryGetProperty("tipoOperacaoSap",out _));
-        Assert.Equal(3,data.GetProperty("camposAdicionais").GetArrayLength());
+        // QUATRO, e com a numeracao que o Guardian aceita hoje: 1000 sentido, 1001 centro,
+        // 1003 "0", 1006 ambiente. Eram tres (1000 tipo, 1002 centro, 1003 operacao) ate
+        // 09/11/2026, quando o Guardian recusou a trinca com 400 em "CodigoContrato" nos
+        // contratos 7 e 8 do QAS120 e aceitou esta forma no protocolo 98.
+        var campos=data.GetProperty("camposAdicionais").EnumerateArray()
+            .ToDictionary(c=>c.GetProperty("numero").GetInt32(),c=>c.GetProperty("valor").GetString());
+        Assert.Equal(4,campos.Count);
+        Assert.Equal("E",campos[1000]);
+        Assert.Equal("3011",campos[1001]);
+        Assert.Equal("0",campos[1003]);
+        Assert.Equal("DEV110",campos[1006]);
     }
 }

@@ -23,7 +23,11 @@ internal sealed class AutomaticFixture
         SapIdentifiersCopiedVerbatimApproved=true, IdentifierMappingEvidence="SYNTHETIC_VERBATIM_MAPPING",
         ValorProximidadeFimContrato=0m, ProximityValueEvidence="SYNTHETIC_VALUE_NOT_BUSINESS_APPROVAL",
         CallbackUrl=callback?"https://callback.example.invalid/receive":null,
-        CallbackApproved=callback, CallbackEvidence=callback?"SYNTHETIC_CALLBACK_APPROVAL":null
+        CallbackApproved=callback, CallbackEvidence=callback?"SYNTHETIC_CALLBACK_APPROVAL":null,
+        // O campo adicional 1006 do protocolo. "DEV110" porque e um dos dois nomes que
+        // AmbientesBanco aprova; sem ele a montagem do payload bloqueia com nome, que e o
+        // comportamento desejado em producao.
+        Ambiente="DEV110"
     };
 
     public AcmR57Pipeline Pipeline(AcmR57NormalOptions? options = null)

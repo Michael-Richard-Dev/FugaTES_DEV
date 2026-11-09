@@ -79,6 +79,14 @@ public sealed record AcmR57NormalOptions
     public DateTimeOffset? DynamicEmitterValidationFromUtc { get; init; }
     public AcmInboundWindowOptions AcmInboundWindow { get; init; } = new();
     public AcmAutomaticoOptions AcmAutomatico { get; init; } = new();
+    /// <summary>
+    /// O nome do ambiente deste processo, para o campo adicional 1006 do protocolo. NAO vem de
+    /// chave de ambiente propria: a composicao o deriva do MESMO par SAP que decide o banco
+    /// (AcmEnvironmentBinding), para nao existir a possibilidade de um processo do QAS120 declarar
+    /// "DEV" no protocolo. Nulo bloqueia a montagem com nome, em vez de enviar rotulo qualquer.
+    /// </summary>
+    public string? Ambiente { get; init; }
+
     public AcmR57ApprovedScopePartnerMapping[] ApprovedPartnerMappings { get; init; } = [];
     public AcmR57ApprovedScopeMaterialMapping[] ApprovedMaterialMappings { get; init; } = [];
     public AcmR57ApprovedWindowPartnerMapping[] ApprovedWindowPartnerMappings { get; init; } = [];
@@ -361,9 +369,16 @@ public sealed class AcmR57NormalPreparation(AcmR57NormalOptions options, AcmGuar
             !AcmR104CallbackPolicy.Validar(options.CallbackUrl, options.CallbackApproved, options.CallbackBinding))
             throw new AcmR57BlockedException("R165U_CALLBACK_APPROVAL_REQUIRED");
         var s = version.Snapshot;
+        // A NUMERACAO E A DO GUARDIAN DE HOJE: 1000 sentido, 1001 centro, 1003 "0", 1006 ambiente.
+        // A trinca antiga (1000 tipo de contrato, 1002 centro, 1003 operacao) foi recusada com 400
+        // em "CodigoContrato" nos contratos 7 e 8 do QAS120 em 09/11/2026, e a nova foi aceita no
+        // protocolo 98. Ver CamposAdicionaisAcm.
+        IReadOnlyList<CampoAdicionalGuardianSet26> campos;
+        try { campos = CamposAdicionaisAcm.Montar(s.TipoPesagem, s.Centro, options.Ambiente); }
+        catch (ArgumentException ex) { throw new AcmR57BlockedException(ex.Message.Split(' ')[0]); }
         var request = new PreCadastroAcmR57(options.CallbackUrl, new(0, contract.Contrato.CodigoItem!,
             contract.Contrato.CodigoEmissor!, contract.Contrato.Codigo, null, contract.NumeroReferencia,
-            [new(1000, s.TipoContrato!), new(1002, s.Centro!), new(1003, s.OperacaoContrato!)]) { IdAgenda = options.IdAgenda })
+            campos) { IdAgenda = options.IdAgenda })
         {
             CallbackHomologado = options.CallbackApproved, CallbackBinding = options.CallbackBinding,
             CriacaoInicialSemDadosPesagem = true

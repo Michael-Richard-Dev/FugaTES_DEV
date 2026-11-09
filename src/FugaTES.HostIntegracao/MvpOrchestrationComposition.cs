@@ -61,7 +61,19 @@ public static class MvpOrchestrationComposition
                 // O recorte continuo vem da mesma secao do motor, como a janela: um unico
                 // lugar define o que pode ser despachado, e o gate R57 le dali.
                 var sharedAuto = (configuration ?? r57Config)?.GetSection("MotorIntegracao:AcmAutomatico").Get<AcmAutomaticoOptions>();
-                normal = normal with { AcmInboundWindow = sharedWindow ?? new(), AcmAutomatico = sharedAuto ?? new() };
+                // O AMBIENTE DO CAMPO 1006 SAI DO MESMO PAR SAP QUE DECIDE O BANCO.
+                //
+                // Nao e chave de ambiente propria de proposito: uma chave a mais seria uma chance
+                // a mais de um processo do QAS120 declarar "DEV" no protocolo - o cruzamento que
+                // este campo existe para evitar. Derivado, ele nao pode divergir do banco.
+                //
+                // Nulo quando a configuracao SAP nao esta presente (composicao de teste): ai o
+                // PrepararProtocolo bloqueia com nome, em vez de enviar rotulo qualquer.
+                string? ambienteGuardian = null;
+                try { ambienteGuardian = AcmEnvironmentBinding.Banco((configuration ?? r57Config)!).Nome; }
+                catch { /* sem par SAP comprovado nao ha ambiente a declarar */ }
+                normal = normal with { AcmInboundWindow = sharedWindow ?? new(), AcmAutomatico = sharedAuto ?? new(),
+                    Ambiente = normal.Ambiente ?? ambienteGuardian };
                 services.TryAddSingleton(normal);
                 if(normal.DynamicEmitterValidationEnabled)
                     services.TryAddScoped<AcmGuardianEmitterResolver>();
