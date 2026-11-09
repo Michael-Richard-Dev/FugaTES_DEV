@@ -5,19 +5,33 @@ namespace FugaTES.Aplicacao.Configuracao;
 /// <summary>
 /// OS CAMPOS ADICIONAIS DO PROTOCOLO DE ACM, na numeracao que o Guardian aceita HOJE.
 ///
-/// A numeracao e propriedade do GUARDIAN, nao de um fluxo nosso, e ela mudou. Em 25/10/2026 o
-/// Guardian aceitou a trinca 1000=tipo de contrato, 1002=centro, 1003=operacao - e essa captura
-/// esta congelada nos testes de paridade. Em 09/11/2026 ele RECUSOU exatamente essa trinca, com
-/// 400 em "CodigoContrato", e aceitou:
+/// A numeracao e propriedade do GUARDIAN, nao de um fluxo nosso. Em 25/10/2026 ele aceitou a
+/// trinca 1000=tipo de contrato, 1002=centro, 1003=operacao - captura congelada nos testes de
+/// paridade. A numeracao usada hoje e:
 ///
 ///   1000 = tipo de PESAGEM ("E" ou "S"), o sentido
 ///   1001 = centro
 ///   1003 = "0"
 ///   1006 = ambiente
 ///
-/// Provado com dado real: protocolo 98, contrato 0000000008, emissor 20000101, referencia
-/// ACM-8-C. O 1003 vai "0" por decisao do operador no mesmo dia - a operacao do SAP nao cabe
-/// nele, e ela nao participa da decisao de negocio (40 e 50 sao ambos venda).
+/// PROVA: protocolos 103, 105, 106 e 107, criados no Guardian do QAS120 em 09/11/2026 com
+/// exatamente esta numeracao e aceitos. O 105 incluiu o 1003 e tambem passou.
+///
+/// O QUE ESTE COMENTARIO AFIRMAVA E ERA FALSO. Ate 09/11/2026 ele dizia que a trinca antiga
+/// "foi RECUSADA com 400 em CodigoContrato" e que a nova "foi aceita no protocolo 98". As duas
+/// afirmacoes eram minhas, nao do Guardian:
+///
+///   - o 400 daqueles contratos era {"CodigoContrato":["O contrato nao foi encontrado."]}, que
+///     nao fala de campo adicional nenhum - o motor pedia o protocolo no mesmo ciclo em que
+///     criava o contrato, e o Guardian ainda nao o enxergava;
+///   - o protocolo 98 foi criado pelo OPERADOR, a mao, e nao pelo motor com esta numeracao.
+///
+/// A troca de numeracao, portanto, nao corrigiu o 400 - ela nao era a causa. A numeracao nova
+/// esta certa pela prova acima, mas o motivo registrado estava errado, e um motivo errado manda
+/// a proxima pessoa para o lugar errado: foi o que aconteceu, e custou uma tarde inteira.
+///
+/// A trinca ANTIGA nunca foi observada sendo recusada. Ela continua reconhecida pelos guardas,
+/// e nao ha captura que a condene.
 ///
 /// O 1006 e o mesmo campo de ambiente que o SD e o MM ja enviavam desde 07/11/2026
 /// (<see cref="CampoAmbienteGuardian"/>); o ACM era o unico fluxo sem ele.

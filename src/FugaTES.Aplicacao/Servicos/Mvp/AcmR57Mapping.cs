@@ -13,6 +13,13 @@ public interface IAcmGuardianHttpFailure
     string SafeCode { get; }
     string? SafeBusinessMessage { get; }
     bool ResultadoIndeterminado { get; }
+
+    /// <summary>
+    /// A recusa diz que o CONTRATO nao existe - e isso e transitorio quando fomos nos que
+    /// acabamos de cria-lo no mesmo ciclo. Padrao falso: so quem sabe ler a resposta do Guardian
+    /// pode afirmar isso, e afirmar por omissao seria transformar falha definitiva em laco.
+    /// </summary>
+    bool ContratoNaoEncontrado => false;
 }
 public interface IAcmR57RuntimeGate
 {
@@ -79,6 +86,38 @@ public sealed record AcmR57Plano(ContratoGuardianSet26 Contrato,PreCadastroAcmR5
 
 public static class AcmR57Mapping
 {
+    /// <summary>
+    /// A RECUSA DO GUARDIAN NOMEIA O CONTRATO? E, portanto, e transitoria quando fomos nos que
+    /// acabamos de cria-lo.
+    ///
+    /// Vive aqui, e nao dentro da excecao de transporte, por duas razoes: e uma regra de NEGOCIO
+    /// sobre o que a recusa significa, e a excecao tem construtor interno - a regra ficaria sem
+    /// teste, que e exatamente como este defeito sobreviveu a tres contratos.
+    ///
+    /// SO O 400. Com 5xx nao se sabe se o protocolo foi criado; tratar como dependencia externa
+    /// autorizaria um reenvio que pode duplicar.
+    /// </summary>
+    /// <param name="corpoSeguro">O corpo JA SANITIZADO da resposta. Valores podem estar redigidos;
+    /// o que importa e o NOME do campo recusado, que o sanitizador preserva.</param>
+    public static bool RecusaNomeiaContrato(int httpStatus, string? corpoSeguro)
+    {
+        if (httpStatus != 400 || string.IsNullOrEmpty(corpoSeguro)) return false;
+        try
+        {
+            using var documento = System.Text.Json.JsonDocument.Parse(corpoSeguro);
+            if (documento.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+            foreach (var propriedade in documento.RootElement.EnumerateObject())
+            {
+                var nome = propriedade.Name;
+                var ponto = nome.LastIndexOf('.');
+                if (ponto >= 0) nome = nome[(ponto + 1)..];
+                if (string.Equals(nome, "codigoContrato", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     public static AcmR57Plano Criar(VersaoContratoSapToledo version,AcmR57Vinculos links)
     {
         var s=version.Snapshot;

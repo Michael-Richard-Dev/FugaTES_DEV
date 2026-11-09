@@ -254,9 +254,35 @@ public sealed partial class AcmR57Pipeline
         {
             var failure = (IAcmGuardianHttpFailure)ex;
             using var capture = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var failed = State(failure.ResultadoIndeterminado ? StatusFluxoMvp.ResultadoIndeterminado :
-                StatusFluxoMvp.FalhaNaoReprocessavel,
-                failure.ResultadoIndeterminado ? restArmed : "R165Y_REST_REJECTED", failure.SafeCode) with
+
+            // O CONTRATO RECEM-CRIADO AINDA NAO ESTA VISIVEL NO GUARDIAN - e isso NAO e falha
+            // definitiva.
+            //
+            // Em 09/11/2026, no QAS120, tres contratos (7, 8 e 10) morreram aqui. O motor criava o
+            // contrato por SOAP e pedia o protocolo no MESMO ciclo; o Guardian respondia
+            // {"CodigoContrato":["O contrato nao foi encontrado."]} - a mesma resposta byte a byte
+            // nos tres, com numeracoes de campo adicional DIFERENTES, o que provou que a numeracao
+            // nunca foi a causa. Os mesmos corpos, postados a mao minutos depois, foram aceitos.
+            //
+            // Como todo 400 era FalhaNaoReprocessavel, a integracao ia para FALHA_DEFINITIVA: o
+            // motor nao tentava mais, e o operador criava o protocolo a mao. Tres vezes.
+            //
+            // A ETAPA GRAVADA E protocolBlocked, E NAO "REST_REJECTED", de proposito: ela e
+            // reentrante e marca o CONTRATO COMO JA CONFIRMADO, entao a proxima passada nao tenta
+            // criar o contrato de novo - ela retoma direto no protocolo. Sem isso, reprocessar
+            // significaria mandar o contrato duas vezes.
+            //
+            // O codigo gravado diz o motivo em vez de "HTTP 400", porque quem le a projecao amanha
+            // nao tem o journal em maos.
+            var aguardandoContrato = !failure.ResultadoIndeterminado && failure.ContratoNaoEncontrado;
+            var failed = State(
+                failure.ResultadoIndeterminado ? StatusFluxoMvp.ResultadoIndeterminado
+                    : aguardandoContrato ? StatusFluxoMvp.AguardandoDependenciaExterna
+                    : StatusFluxoMvp.FalhaNaoReprocessavel,
+                failure.ResultadoIndeterminado ? restArmed
+                    : aguardandoContrato ? protocolBlocked
+                    : "R165Y_REST_REJECTED",
+                aguardandoContrato ? "GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL" : failure.SafeCode) with
                 { ErroCategoria = "GUARDIAN_REST_HTTP_" + failure.HttpStatusCode.ToString(CultureInfo.InvariantCulture) };
             return await Save(restArmed, failed, capture.Token) ? failed : restPrepared;
         }

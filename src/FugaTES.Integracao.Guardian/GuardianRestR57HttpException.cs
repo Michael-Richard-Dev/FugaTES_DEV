@@ -19,6 +19,31 @@ public sealed class GuardianRestR57HttpException : Exception, IAcmGuardianHttpFa
     public string? ResponseRequestId { get; internal init; }
     public string? SafeResponseBody { get; internal init; }
 
+    /// <summary>
+    /// O 400 EM QUE O GUARDIAN DIZ QUE O CONTRATO NAO EXISTE - e que e TRANSITORIO quando somos
+    /// nos que acabamos de cria-lo.
+    ///
+    /// Provado em 09/11/2026 no QAS120: o motor criou o contrato por SOAP e pediu o protocolo no
+    /// MESMO ciclo, 8,5 segundos depois de ponta a ponta. O Guardian respondeu
+    /// {"CodigoContrato":["O contrato nao foi encontrado."]} nos contratos 7, 8 e 10 - a mesma
+    /// resposta byte a byte nos tres, inclusive entre numeracoes diferentes de campo adicional,
+    /// o que mostrou que a numeracao nunca foi a causa. Os mesmos corpos, postados a mao MINUTOS
+    /// depois, foram aceitos.
+    ///
+    /// Sem este sinal o 400 vira FalhaNaoReprocessavel, a integracao morre em FALHA_DEFINITIVA e
+    /// alguem tem de criar o protocolo a mao - foi o que aconteceu tres vezes.
+    ///
+    /// NAO E "QUALQUER 400 PODE TENTAR DE NOVO": e o 400 cujo corpo de validacao nomeia o campo
+    /// codigoContrato. Um codigo realmente errado continua tentando e continua falhando, mas
+    /// falha dizendo "aguardando dependencia externa", que e o que de fato esta acontecendo.
+    /// </summary>
+    /// <remarks>
+    /// A REGRA NAO MORA AQUI. Ela e de negocio - "o que esta recusa significa" - e esta classe tem
+    /// construtor interno, entao a regra ficaria sem teste. Ver AcmR57Mapping.RecusaNomeiaContrato.
+    /// </remarks>
+    public bool ContratoNaoEncontrado
+        => AcmR57Mapping.RecusaNomeiaContrato(HttpStatusCode, SafeResponseBody);
+
     private const int MaximumBodyBytes = 8192;
     private const int MaximumNodes = 128;
     private const string Redacted = "[REDACTED]";
@@ -44,7 +69,11 @@ public sealed class GuardianRestR57HttpException : Exception, IAcmGuardianHttpFa
         if (raw.Length > 256 || Sanitize(raw, token) is not { } safe) return null;
         var text = Regex.Replace(safe, @"(?:[.;\s]*\[REDACTED\])+$", "", RegexOptions.CultureInvariant).Trim();
         // A known field is not proof that an arbitrary value is a safe diagnostic.
-        if (Regex.IsMatch(text, @"^(?:The request is invalid\.?|One or more validation errors occurred\.?|Campo obrigat\u00f3rio\.?|Campo obrigatorio\.?|Campo inv\u00e1lido\.?|Campo invalido\.?)$",
+        // "O contrato nao foi encontrado." entrou em 09/11/2026. Ela e uma FRASE FIXA do Guardian,
+        // sem dado nenhum dentro, e era a unica coisa que explicava tres falhas do motor - ficava
+        // [REDACTED] e o operador teve de descobrir o motivo no Postman. Redigir um diagnostico que
+        // nao diagnostica custa mais do que a frase protege.
+        if (Regex.IsMatch(text, @"^(?:The request is invalid\.?|One or more validation errors occurred\.?|Campo obrigat\u00f3rio\.?|Campo obrigatorio\.?|Campo inv\u00e1lido\.?|Campo invalido\.?|O contrato n\u00e3o foi encontrado\.?|O contrato nao foi encontrado\.?)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return safe;
         var match = Regex.Match(text, @"^The (?<field>[A-Za-z0-9_.\[\]]{1,96}) field is (?:required|invalid)\.?$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
