@@ -10,11 +10,13 @@ public sealed class ToledoSupplierSapLookup(SapODataHttpExecutor sap):IToledoSup
 {
  public async Task<ToledoSupplierResult> FindAsync(string code,CancellationToken ct)
  {
-  var normalized=ToledoDeliveryPartners.Numeric(code);if(normalized.Length==0)return new(ToledoSupplierStatus.InvalidResponse);
-  // Numeric BP keys can be rendered with or without SAP's ten-position leading zeros.
-  // The filter is closed over validated ASCII digits; there is no caller-controlled URI or OData expression.
-  var padded=normalized.PadLeft(10,'0');
-  var filter=Uri.EscapeDataString($"BusinessPartner eq '{normalized}' or BusinessPartner eq '{padded}'");
+  var normalized=ToledoBusinessPartnerCode.Key(code);if(string.IsNullOrEmpty(normalized))return new(ToledoSupplierStatus.InvalidResponse);
+  // Numeric BP keys may have leading zeros; alphanumeric keys are queried exactly.
+  // The filter is closed over validated ASCII BP characters (no quotes); callers cannot choose URI or OData syntax.
+  var expression=code.All(char.IsAsciiDigit)
+   ? $"BusinessPartner eq '{normalized}' or BusinessPartner eq '{normalized.PadLeft(10,'0')}'"
+   : $"BusinessPartner eq '{code}'";
+  var filter=Uri.EscapeDataString(expression);
   var uri=sap.ConstruirUri("/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",$"$filter={filter}&$expand=to_Supplier&$format=json&$top=2");
   try
   {
@@ -28,13 +30,13 @@ public sealed class ToledoSupplierSapLookup(SapODataHttpExecutor sap):IToledoSup
    bool Blocked(JsonElement node,string field)
    {if(!node.TryGetProperty(field,out var p))return false;if(p.ValueKind is not(JsonValueKind.True or JsonValueKind.False))throw new JsonException();return p.GetBoolean();}
    var identity=Text(bp,"BusinessPartner");
-   if(ToledoDeliveryPartners.Numeric(identity)!=normalized||string.IsNullOrWhiteSpace(Text(bp,"BusinessPartnerFullName"))||Text(bp,"BusinessPartnerCategory") is not("1" or "2"))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
+   if(ToledoBusinessPartnerCode.Key(identity)!=normalized||string.IsNullOrWhiteSpace(Text(bp,"BusinessPartnerFullName"))||Text(bp,"BusinessPartnerCategory") is not("1" or "2"))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(Blocked(bp,"BusinessPartnerIsBlocked"))return new(ToledoSupplierStatus.Blocked,HttpStatus:200);
    if(!bp.TryGetProperty("to_Supplier",out var supplier))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(supplier.ValueKind==JsonValueKind.Null)return new(ToledoSupplierStatus.NotSupplier,HttpStatus:200);
    if(supplier.ValueKind!=JsonValueKind.Object||supplier.TryGetProperty("__deferred",out _))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    var supplierCode=Text(supplier,"Supplier");var name=Text(supplier,"SupplierName");var group=Text(supplier,"SupplierAccountGroup");
-   if(ToledoDeliveryPartners.Numeric(supplierCode)!=normalized||string.IsNullOrWhiteSpace(name)||name.Length>80||name.Any(char.IsControl)||string.IsNullOrWhiteSpace(group)||group.Length>4)return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
+   if(ToledoBusinessPartnerCode.Key(supplierCode)!=normalized||string.IsNullOrWhiteSpace(name)||name.Length>80||name.Any(char.IsControl)||string.IsNullOrWhiteSpace(group)||group.Length>4)return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(Blocked(supplier,"SupplierIsBlockedForPosting"))return new(ToledoSupplierStatus.Blocked,HttpStatus:200);
    return new(ToledoSupplierStatus.Found,identity,supplierCode,name,group,200,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(response.Body))));
   }

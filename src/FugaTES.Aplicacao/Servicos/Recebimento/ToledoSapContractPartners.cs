@@ -14,7 +14,8 @@ public sealed record ToledoSapParceiroAuditado(int Indice,string ContratoACM,str
  public bool Valido=>Indice>=0&&ToledoSapContractPartners.NumericKey(ContratoACM) is not null&&
   ToledoSapContractPartners.NumericKey(ContratoACM)==ToledoSapContractPartners.NumericKey(ContratoSap)&&
   ToledoSapContractPartners.NumericKey(Centro) is not null&&ToledoSapContractPartners.NumericKey(Material) is not null&&
-  IdParceiroSap.Length is >0 and <=10&&IdParceiroSap.All(char.IsAsciiDigit)&&IntegracaoContratoId!=Guid.Empty&&VersaoContrato>0&&
+  // Historical evidence accepted numeric zero; new dispatch still rejects it in Resolve.
+  ToledoBusinessPartnerCode.IsValid(IdParceiroSap)&&IntegracaoContratoId!=Guid.Empty&&VersaoContrato>0&&
   FingerprintContrato.Length==64&&FingerprintContrato.All(char.IsAsciiHexDigit);
 }
 // Resolves the SAP contract owner independently of the emitter selected at Guardian.
@@ -49,7 +50,7 @@ public static class ToledoSapContractPartners
    var item=Props(element);var contract=Value(item,"ContratoACM");var contractKey=NumericKey(contract);
    if(contractKey is null||!int.TryParse(Value(item,"Indice"),NumberStyles.None,CultureInfo.InvariantCulture,out var index)||index<0||!indexes.Add(index))throw Fail("SAP_CONTRACT_BINDING_INVALID");
    var delivery=Value(item,"IdParceiroEntrega");
-   if(delivery.Length is <1 or >10||!delivery.All(char.IsAsciiDigit))throw Fail("SAP_DELIVERY_PARTNER_REQUIRED");
+   if(!ToledoBusinessPartnerCode.HasIdentity(delivery))throw Fail("SAP_DELIVERY_PARTNER_REQUIRED");
    var eligible=proven.Where(x=>NumericKey(x.Source.NumeroContrato)==contractKey).ToArray();
    if(eligible.Length==0)throw Fail("SAP_CONTRACT_PARTNER_UNPROVEN");
    var latest=new List<(ToledoSapContratoFonte Source,ContratoSapToledoSnapshot Snapshot)>();
@@ -63,7 +64,7 @@ public static class ToledoSapContractPartners
    if(scoped.Length==0)throw Fail("SAP_CONTRACT_PARTNER_UNPROVEN");
    var partners=scoped.Select(x=>x.Snapshot.IdParceiro).Distinct(StringComparer.Ordinal).ToArray();
    if(partners.Length!=1)throw Fail("SAP_CONTRACT_PARTNER_AMBIGUOUS");
-   var partner=partners[0];if(partner is null||partner.Length is <1 or >10||!partner.All(char.IsAsciiDigit))throw Fail("SAP_CONTRACT_PARTNER_INVALID");
+   var partner=partners[0];if(!ToledoBusinessPartnerCode.HasIdentity(partner))throw Fail("SAP_CONTRACT_PARTNER_INVALID");
    var chosen=scoped.OrderByDescending(x=>x.Source.CriadoEm).ThenByDescending(x=>x.Source.Versao).ThenBy(x=>x.Source.IntegracaoId).First();
    result.Add(new(index,contract,chosen.Source.NumeroContrato,center,material,partner,chosen.Source.IntegracaoId,chosen.Source.Versao,chosen.Source.FingerprintContrato));
   }

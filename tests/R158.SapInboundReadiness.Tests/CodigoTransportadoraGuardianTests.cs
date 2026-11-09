@@ -91,6 +91,42 @@ public sealed class CodigoTransportadoraGuardianTests
     }
 
     /// <summary>
+    /// O CAMPO CHEGA AO SAP, e vai como veio do Guardian.
+    ///
+    /// Eu afirmei o contrario em 09/11/2026 - "e lido e descartado, nao vai ao SAP" - por ter
+    /// lido so o "_ = Identifier(...)" do receptor. Era a MESMA REGRA EM DUAS COPIAS: o
+    /// ToledoSapODataPayload projeta o IdTransportadora e tambem exigia digitos. A pesagem 0030426
+    /// correlacionou com o contrato 7, virou trabalho de saida e parou ali, com
+    /// SAP_IDENTIFIER_INVALID_IDTRANSPORTADORA e postIniciado=false - o POST nem comecou.
+    ///
+    /// Decisao do operador no mesmo dia: "tem que ir o IdTransportadora que esta vindo do
+    /// Guardian, normal".
+    /// </summary>
+    [Theory]
+    [InlineData("FU000002")]
+    [InlineData("14300001")]
+    public void O_codigo_da_transportadora_chega_ao_SAP_como_veio(string codigo)
+    {
+        var preparado = FugaTES.Integracao.SAP.Http.ToledoSapODataPayload.Prepare(
+            Pesagem(codigo), new("America/Sao_Paulo"));
+
+        using var json = JsonDocument.Parse(preparado.Json);
+        Assert.Equal(codigo, json.RootElement.GetProperty("IdTransportadora").GetString());
+    }
+
+    /// <summary>
+    /// A FORMA CONTINUA EXIGIDA TAMBEM NA SAIDA: rotulo com espaco nao vira identificador do SAP
+    /// so porque o campo deixou de exigir digitos.
+    /// </summary>
+    [Theory]
+    [InlineData("TRANSPORTADORA BOA")]
+    [InlineData("FU/000002")]
+    public void Rotulo_sem_forma_de_codigo_continua_barrado_na_saida(string codigo)
+        => Assert.Throws<FugaTES.Integracao.SAP.Http.ToledoSapPayloadException>(
+            () => FugaTES.Integracao.SAP.Http.ToledoSapODataPayload.Prepare(
+                Pesagem(codigo), new("America/Sao_Paulo")));
+
+    /// <summary>
     /// O "Ambiente" dentro do item e campo NOVO no payload do Guardian, e nao derruba a pesagem:
     /// o item guarda o JSON cru como veio, e o que o receptor le e o conjunto que ele conhece.
     /// </summary>

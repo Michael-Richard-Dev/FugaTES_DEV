@@ -61,8 +61,12 @@ public sealed class RegistroPesagemToledoPostgreSql(DbDataSource source, ToledoS
           -- igualdade exata usa o indice. Se um dia voltar sem os zeros, o estado sera
           -- H4_NOT_FOUND - visivel, e nao um casamento errado.
           and ltrim(v.payload_contrato->>'Material','0')=ltrim(@material,'0')
-          and ltrim(v.payload_contrato->>'IdParceiro','0')=ltrim(@parceiro,'0')
-          and ltrim(@material,'0')<>'' and ltrim(@parceiro,'0')<>''
+          -- Zeros equivalem somente em pares numericos; BP alfanumerico e identidade exata.
+          and case when (v.payload_contrato->>'IdParceiro') !~ '[^0-9]' and @parceiro !~ '[^0-9]'
+            then ltrim(v.payload_contrato->>'IdParceiro','0')=ltrim(@parceiro,'0') and ltrim(@parceiro,'0')<>''
+            else (v.payload_contrato->>'IdParceiro') = @parceiro and @parceiro<>''
+          end
+          and ltrim(@material,'0')<>''
           and i.origem='SAP' and i.destino='TOLEDO' and i.operacao='SAP_CONTRATO_TOLEDO'
           and i.chave_negocio=v.numero_contrato
         order by v.versao limit 2;
@@ -220,7 +224,7 @@ public sealed class RegistroPesagemToledoPostgreSql(DbDataSource source, ToledoS
         catch{return Pending("H4_UNVERIFIED");}
     }
     /// <summary>
-    /// Se os dois textos sao o MESMO identificador, ignorando zeros a esquerda.
+    /// Se os dois textos sao o MESMO identificador; ignora zeros apenas em pares numericos.
     ///
     /// A pesagem volta do Guardian com o codigo dele ("7000001", "20000091") e o contrato guarda o
     /// identificador do SAP ("000000000007000001", "0020000091"). Comparados como texto cru nunca
@@ -231,13 +235,16 @@ public sealed class RegistroPesagemToledoPostgreSql(DbDataSource source, ToledoS
     /// linhas sem identificador nenhum pareceriam a mesma coisa. Por isso a exigencia de
     /// comprimento, e nao so a igualdade.
     ///
-    /// Espelha o ltrim do H4Sql. Se mudar um, mude o outro - estao a vinte linhas de distancia e
+    /// Alfanumericos preservam zeros e caixa: 0FU000004 nao e FU000004.
+    /// Espelha o CASE do H4Sql. Se mudar um, mude o outro - estao a vinte linhas de distancia e
     /// eu ja corrigi so um deles uma vez.
     /// </summary>
     public static bool MesmoIdentificador(string? a,string? b)
     {
-        var x=(a??"").TrimStart('0');
-        return x.Length>0 && x==(b??"").TrimStart('0');
+        if(string.IsNullOrEmpty(a)||string.IsNullOrEmpty(b))return false;
+        if(!a.All(char.IsAsciiDigit)||!b.All(char.IsAsciiDigit))return string.Equals(a,b,StringComparison.Ordinal);
+        var x=a.TrimStart('0');
+        return x.Length>0 && x==b.TrimStart('0');
     }
 
     static DbCommand Command(DbConnection c,DbTransaction tx,string sql,params (string Name,object? Value)[] args)

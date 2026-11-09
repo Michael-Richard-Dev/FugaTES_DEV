@@ -36,8 +36,20 @@ public static partial class ToledoSapODataPayload
   if(Encoding.UTF8.GetByteCount(original)>1048576)throw Bad("SAP_PAYLOAD_TOO_LARGE");
   var root=JsonNode.Parse(original,new(){PropertyNameCaseInsensitive=false},new(){MaxDepth=32}) as JsonObject??throw Bad("SAP_PAYLOAD_OBJECT_REQUIRED");
   Names(root,["SistemaBalanca","DataPesagem","TipoPesagem","IdPesagem","UsuarioPesagem","UsuarioClassificacao","IdPlanejamento","Centro","IdAgendamento","IdTransportadora","PesoBruto","PesoTara","Material","PesoAntesDesconto","PesoAposDesconto","NomeMotorista","CpfMotorista","Placa","Observacao","to_QualidPes","to_Pesagem"]);
+  // O IdTransportadora VAI AO SAP COMO VEIO DO GUARDIAN, inclusive alfanumerico - decisao do
+  // operador em 09/11/2026: "tem que ir o IdTransportadora que esta vindo do Guardian, normal".
+  //
+  // A pesagem 0030426 parou aqui com SAP_IDENTIFIER_INVALID_IDTRANSPORTADORA e postIniciado=false:
+  // o campo chegava "FU000002" e esta linha exigia digitos. E A SEGUNDA COPIA DA MESMA REGRA - o
+  // receptor ja fora corrigido horas antes, e eu afirmei, errado, que o campo nao chegava ao SAP.
+  // Ele chega: esta na lista de campos projetados logo acima.
+  //
+  // So na projecao ATUAL. As historicas reproduzem bytes ja auditados e continuam exigindo
+  // digitos - corrigi-las seria reescrever o que foi enviado, nao corrigir o que vai sair.
   foreach(var name in new[]{"IdPesagem","Centro","IdPlanejamento","IdTransportadora","Material"})
-   if(root.ContainsKey(name))root[name]=Identifier(root[name],name,name is "IdPesagem" or "Centro");
+   if(root.ContainsKey(name))root[name]=name=="IdTransportadora"&&projection==Projection.Current
+    ? PartnerIdentifier(root[name],name,false)
+    : Identifier(root[name],name,name is "IdPesagem" or "Centro");
   // IdAgendamento VAI SEMPRE EM BRANCO ao SAP - decisao do operador em 08/11/2026.
   //
   // No Guardian ele e rotulo, "uma forma de o pessoal se localizar": vem "Contrato 5", "ACM-6-D".
@@ -100,13 +112,15 @@ public static partial class ToledoSapODataPayload
     var partner=partners.SingleOrDefault(x=>x.Indice==index);
     if(partner is null||partner.ContratoACM!=Scalar(w["ContratoACM"])||partner.Centro!=center||
      FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContractPartners.NumericKey(partner.Material)!=FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContractPartners.NumericKey(Scalar(root["Material"])))throw Bad("SAP_CONTRACT_BINDING_INVALID");
-    var delivery=Scalar(w["IdParceiroEntrega"]);if(delivery.Length is <1 or >10||!delivery.All(char.IsAsciiDigit))throw Bad("SAP_DELIVERY_PARTNER_REQUIRED");
+    var delivery=Scalar(w["IdParceiroEntrega"]);if(!ToledoBusinessPartnerCode.HasIdentity(delivery))throw Bad("SAP_DELIVERY_PARTNER_REQUIRED");
     w["IdParceiro"]=partner.IdParceiroSap; // Only the owner is projected; Guardian delivery partner stays original.
    }
    if(validateEntry)ValidateEntryNfe(w,direction);
    if(projection is Projection.Current or Projection.BeforeNameTruncation)foreach(var name in new[]{"PercentualDesdobro","PesoAntesDesconto","PesoAposDesconto"})NormalizeDecimalField(w,name);
    if(projection==Projection.Current){LimitSapName(w,"ParceiroNome",35);LimitSapName(w,"ParceiroEntregaNome",50);}
-   foreach(var name in new[]{"ContratoACM","IdParceiro","IdParceiroEntrega"})if(w.ContainsKey(name))w[name]=Identifier(w[name],name,name is "ContratoACM" or "IdParceiro");
+   foreach(var name in new[]{"ContratoACM","IdParceiro","IdParceiroEntrega"})if(w.ContainsKey(name))w[name]=projection==Projection.Current&&name!="ContratoACM"
+    ? PartnerIdentifier(w[name],name,name=="IdParceiro")
+    : Identifier(w[name],name,name is "ContratoACM" or "IdParceiro");
    foreach(var name in new[]{"Indice","NrIndiceTotal"}){if(!int.TryParse(Scalar(w[name]),NumberStyles.None,CultureInfo.InvariantCulture,out var n)||n<0)throw Bad("SAP_WEIGHING_INDEX_INVALID");w[name]=n;}
    if(!indexes.Add(w["Indice"]!.GetValue<int>())||w["NrIndiceTotal"]!.GetValue<int>()!=weights.Count)throw Bad("SAP_WEIGHING_INDEX_INVALID");
   }
@@ -147,6 +161,14 @@ public static partial class ToledoSapODataPayload
  {var id=Identifier(node,"IdPesagem",true);if(id.Length>10)throw Bad("SAP_WEIGHING_ID_LENGTH_INVALID");return id.PadLeft(10,'0');}
  static string Identifier(JsonNode? node,string field,bool required)
  {var text=Scalar(node);if((required&&text.Length==0)||text.Length>30||!text.All(char.IsAsciiDigit))throw Bad("SAP_IDENTIFIER_INVALID_"+field.ToUpperInvariant());return text;}
+ // Extend only the current BP projection. Keep numeric and historical wire bytes unchanged.
+ static string PartnerIdentifier(JsonNode? node,string field,bool required)
+ {
+  var value=Scalar(node);
+  if(value.All(char.IsAsciiDigit))return Identifier(node,field,required);
+  if(!ToledoBusinessPartnerCode.IsValid(value))throw Bad("SAP_IDENTIFIER_INVALID_"+field.ToUpperInvariant());
+  return value;
+ }
  // SAP-only projection; never shorten or edit the stored Guardian user/document.
  static string SapWeighingUser(string value)=>SapTextPrefix(value,15);
  // SAP CHAR limits apply only after supplier enrichment, on the outbound projection.
