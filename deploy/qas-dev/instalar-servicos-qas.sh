@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cria o segundo conjunto de servicos do SD: receptor e motor do QAS120.
+# Cria o conjunto de servicos de UM ambiente de qualidade: receptor e motor do SD.
 #
 # NAO TOCA EM NENHUMA UNIDADE DO DEV110. As unidades do QAS sao NOVAS, com nomes proprios,
 # porta propria e EnvironmentFile proprio. O DEV continua exatamente onde esta.
@@ -16,8 +16,9 @@
 #   arquivo, montado a partir das CHAVES que o DEV usa hoje - o estado, nao o historico.
 #
 #   O NGINX REESCREVE o caminho. As rotas sao constantes no codigo (/venda e /recebimento), entao
-#   o receptor do QAS serve os MESMOS caminhos, na porta dele. Quem traduz /venda-qas120 para /venda
-#   e o nginx - ver instalar-rotas-qas.sh. Mexer na constante criaria duas verdades no codigo.
+#   o receptor de cada QAS serve os MESMOS caminhos, na porta dele. Quem traduz a rota com o
+#   sufixo do ambiente (/venda-qas120, /venda-qas130) para /venda e o nginx - ver
+#   instalar-rotas-qas.sh. Mexer na constante criaria duas verdades no codigo.
 #
 # NENHUM SEGREDO E LIDO OU COPIADO. Do ambiente do DEV saem so os NOMES das chaves; todo valor
 # vai como <PREENCHER> e quem preenche e voce. O "aplicar" recusa subir com <PREENCHER> sobrando.
@@ -25,7 +26,55 @@
 # Uso:  sudo ./instalar-servicos-qas.sh {conferir|preparar|aplicar|reverter}
 set -euo pipefail
 
-PORTA_QAS="${PORTA_QAS:-18087}"
+
+# ==============================================================================================
+# O AMBIENTE. Tudo o que distingue um QAS do outro esta nesta tabela, e nada fora dela.
+#
+# PARAMETRIZADO E NAO CLONADO (09/11/2026), por decisao tomada depois de contar: sao 155
+# literais de ambiente nos cinco instaladores. Clonar seria 155 substituicoes a mao em arquivo
+# novo, e UMA que escape aponta um servico do QAS130 para o banco ou a unidade do QAS120 - o
+# cruzamento contra o qual o par (banco, papel) e a ultima defesa. Invocado sem AMB, o
+# comportamento do QAS120 e o mesmo.
+#
+# DUAS CONVENCOES DIFERENTES, E E POR ISSO QUE SAO DUAS VARIAVEIS:
+#
+#   a UNIDADE do QAS120 e "fugates-callback-qas", SEM numero, de quando havia um ambiente de
+#   qualidade so; a do QAS130 leva o numero. Renomear a do QAS120 pararia servico que esta no ar.
+#
+#   o DIRETORIO do QAS120 e "/etc/fugates/qas120", COM numero.
+#
+# Derivar as duas de um sufixo so daria "/etc/fugates/qas" ou "fugates-callback-qas120" - nos dois
+# casos um nome que nao existe, e o erro apareceria como arquivo ausente ou unidade ausente, longe
+# da causa. Nome de unidade, de diretorio e de credencial e CONTRATO: nao se deriva por elegancia.
+# ==============================================================================================
+AMB="${AMB:-QAS120}"
+case "$AMB" in
+  QAS120)
+    NOME=QAS120
+    PORTA_PADRAO=18087          # IngressosPrivadosReceptor.Qas120
+    SAP_CLI=120
+    SUF_UNIDADE=qas             # fugates-callback-qas / fugates-sd-protocolo-qas
+    SUF_ROTA=qas120             # /venda-qas120, /recebimento-qas120 e os diretorios -qas120
+    DIR_PADRAO=/etc/fugates/qas120
+    BANCO=fugates_qas
+    PREFIXO_PAPEL=fugates_qas_
+    ;;
+  QAS130)
+    NOME=QAS130
+    PORTA_PADRAO=18088          # IngressosPrivadosReceptor.Qas130
+    SAP_CLI=130
+    SUF_UNIDADE=qas130
+    SUF_ROTA=qas130
+    DIR_PADRAO=/etc/fugates/qas130
+    BANCO=fugates_qas130
+    PREFIXO_PAPEL=fugates_qas130_
+    ;;
+  *)
+    echo "AMB desconhecido: \"$AMB\". Use QAS120 ou QAS130."
+    exit 1 ;;
+esac
+
+PORTA_QAS="${PORTA_QAS:-$PORTA_PADRAO}"
 REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
@@ -35,20 +84,24 @@ SHA_MT='eb0ea8a0e9eb9aa3ec72acd18b02c25bb60f76580108f6d210bcff423ff9f83c'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
-QAS_CB=fugates-callback-qas
-QAS_MT=fugates-sd-protocolo-qas
+QAS_CB="fugates-callback-$SUF_UNIDADE"
+QAS_MT="fugates-sd-protocolo-$SUF_UNIDADE"
 
 # Sobrepor estes dois e o que torna o script ENSAIAVEL fora da VM, contra systemd falso. Tres
 # scripts meus falharam hoje por nao ter sido ensaiados; ensaio deixou de ser opcional.
-ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
+ENV_QAS="${ENV_QAS:-$DIR_PADRAO}"
 UNIDADES="${UNIDADES:-/etc/systemd/system}"
 
+# A ORIGEM DO SAP E A MESMA PARA OS DOIS QAS - um servidor servindo dois clients. Entre eles SO O
+# CLIENT SEPARA, e e por isso que $SAP_QAS_CLI e o valor mais importante deste arquivo: errado,
+# ele nao da recusa, da o OUTRO ambiente aprovado. Ver AmbientesSap.Qas130.
 SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
-SAP_QAS_CLI='120'
-BANCO_QAS='fugates_qas'
-PAPEL_SD='fugates_qas_sd_app'
-PAPEL_ACM='fugates_qas_acm_app'
-PASSFILE="${PASSFILE:-/etc/fugates/qas120/pg.pass}"
+SAP_QAS_CLI="$SAP_CLI"
+BANCO_QAS="$BANCO"
+PAPEL_SD="${PREFIXO_PAPEL}sd_app"
+PAPEL_ACM="${PREFIXO_PAPEL}acm_app"
+# Derivado do ENV_QAS, e nao escrito de novo: os dois TEM de concordar.
+PASSFILE="${PASSFILE:-$ENV_QAS/pg.pass}"
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
@@ -147,7 +200,7 @@ preparar)
   done
   echo "== pacotes conferidos"
 
-  MARCA="QAS120_$(date -u +%Y%m%d_%H%M%SZ)"
+  MARCA="${NOME}_$(date -u +%Y%m%d_%H%M%SZ)"
   echo "== extraindo os releases do QAS (o DEV nao e tocado)"
   install -d -m 0755 "$REL_CB/$MARCA" "$REL_MT/$MARCA"
   tar -xzf "$PACOTE_CB" -C "$REL_CB/$MARCA"
@@ -206,17 +259,24 @@ preparar)
     echo "   marca ...... $m presente no motor"
   done
 
-  # O RECEPTOR DO QAS120 DEPENDE DO INGRESSO PRIVADO, e eu descobri isso derrubando o servico.
+  # O RECEPTOR DE QAS DEPENDE DO INGRESSO PRIVADO, e eu descobri isso derrubando o servico.
   #
   # Em 09/11/2026 publiquei um pacote construido do HEAD, achando que "rastreavel a um commit" era
-  # melhor que "igual ao que funciona". O SapCorporatePrivateIngress nao esta commitado - e um
-  # arquivo da arvore de trabalho -, e o SecurityMode do callback.env do QAS120 conta com ele. Sem
-  # a classe, a composicao exige LoopbackOnly/LoopbackBasicHttps e o receptor entrou em loop de
-  # core-dump com SAP_INBOUND_SECURITY_MODE_REQUIRED. O "aplicar" imprimiu o estado real
-  # (activating, GET /venda = 000ERRO), mas isso ja era DEPOIS de trocar a unidade.
+  # melhor que "igual ao que funciona". O SapCorporatePrivateIngress ainda nao estava versionado,
+  # e o SecurityMode do callback.env conta com ele: sem a classe, a composicao exige
+  # LoopbackOnly/LoopbackBasicHttps e o receptor entrou em loop de core-dump com
+  # SAP_INBOUND_SECURITY_MODE_REQUIRED. O "aplicar" imprimiu o estado real (activating,
+  # GET /venda = 000ERRO), mas isso ja era DEPOIS de trocar a unidade.
   #
-  # Esta guarda recusa ANTES de tocar em qualquer unidade. Enquanto aquele arquivo nao for
-  # commitado, pacote de receptor construido de worktree limpo NAO serve para o QAS120.
+  # AQUELA RESTRICAO JA CAIU: o arquivo foi versionado em 7d24783, e o ToledoBusinessPartnerCode
+  # tambem esta rastreado - conferido com git ls-files em 09/11/2026, nao lembrado. Pacote
+  # construido de worktree limpo voltou a servir, e esta nota fica porque a versao anterior deste
+  # comentario dizia o contrario e mandava NAO usar worktree limpo: comentario velho afirma o que
+  # nao e mais verdade, com a autoridade de quem explica.
+  #
+  # A GUARDA FICA, e o motivo dela mudou. Ela nao prova mais "o arquivo existe na arvore": prova
+  # que as classes estao DENTRO do pacote que vai ser instalado, qualquer que tenha sido a origem
+  # dele. E recusa ANTES de tocar em qualquer unidade.
   MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode"
   for m in $MARCAS_CB; do
     achou=0
@@ -226,7 +286,7 @@ preparar)
     done
     [ "$achou" = 1 ] || {
       echo "O pacote do receptor NAO tem a marca $m."
-      echo "O callback.env do QAS120 usa o ingresso privado, e sem essa classe o receptor aborta"
+      echo "O callback.env do $NOME usa o ingresso privado, e sem essa classe o receptor aborta"
       echo "com SAP_INBOUND_SECURITY_MODE_REQUIRED. Reconstrua o pacote da ARVORE DE TRABALHO."
       echo "Nada mais foi alterado."
       CONCLUIDO=1; exit 1; }
@@ -256,7 +316,7 @@ preparar)
 
     HERDADAS=0; TROCADAS=""
     {
-      echo "# Ambiente do QAS120 - gerado em $(date -u +%Y-%m-%dT%H:%M:%SZ) a partir do $DEV."
+      echo "# Ambiente do $NOME - gerado em $(date -u +%Y-%m-%dT%H:%M:%SZ) a partir do $DEV."
       echo "#"
       echo "# OS VALORES FORAM HERDADOS, e so os que TEM de diferir foram trocados. O receptor do"
       echo "# DEV tem 59 chaves, a maioria campo de aprovacao (ApprovalReference, NotBeforeUtc,"
@@ -264,64 +324,66 @@ preparar)
       echo "# desliga uma guarda sem perceber - e voce ja decidiu reaproveitar as aprovacoes do"
       echo "# DEV110 neste ambiente."
       echo "#"
-      echo "# O que foi trocado esta marcado com QAS120 na linha acima da chave."
+      echo "# O que foi trocado esta marcado com $NOME na linha acima da chave."
       echo
       while IFS= read -r k; do
         v="$(valor_efetivo "$DEV" "$k")"
         case "$k" in
           ASPNETCORE_URLS|ASPNETCORE_HTTP_PORTS|Urls)
-            echo "# QAS120: porta propria. Sem isto a unidade do QAS disputaria a porta do DEV."
+            echo "# $NOME: porta propria. Sem isto a unidade do QAS disputaria a porta do DEV."
             echo "$k=http://127.0.0.1:$PORTA_QAS"
             TROCADAS="$TROCADAS $k" ;;
 
           # O PAR (Environment, porta) DA ADMISSAO, que vale JUNTO.
           #
-          # ToledoCallbackIngress aprova exatamente dois pares: ("DEV",18086) e ("QAS120",18087).
+          # IngressosPrivadosReceptor aprova UM PAR POR AMBIENTE e confere o par INTEIRO. Os
+          # numeros nao estao repetidos aqui de proposito: a lista vive no codigo, e uma copia em
+          # prosa envelhece e passa a afirmar o que nao e mais verdade. A porta vem de $PORTA_QAS.
           # Em modo PrivateDevNetworkOnly a admissao exige que o par exista E que a porta local da
           # conexao seja a dele - a conferencia em tempo de execucao e o que prova que a
           # requisicao entrou pelo ingresso configurado, e nao so que a configuracao diz isso.
           #
-          # Os dois sao trocados aqui porque sao um so: deixar Environment=DEV com a porta 18087
+          # Os dois sao trocados aqui porque sao um so: deixar Environment=DEV com a porta do QAS
           # - que foi o estado do QAS durante 06/11/2026 - recusa toda requisicao com
           # TOLEDO_SOURCE_NOT_ALLOWED, e trocar so um dos dois nunca e correto.
           *Authentication__Environment)
-            echo "# QAS120: metade do par de ingresso; a outra e a porta, logo abaixo."
-            echo "$k=QAS120"
+            echo "# $NOME: metade do par de ingresso; a outra e a porta, logo abaixo."
+            echo "$k=$NOME"
             TROCADAS="$TROCADAS $k" ;;
 
           *PrivateListenerPort)
-            echo "# QAS120: a porta deste receptor, e a outra metade do par de ingresso."
+            echo "# $NOME: a porta deste receptor, e a outra metade do par de ingresso."
             echo "$k=$PORTA_QAS"
             TROCADAS="$TROCADAS $k" ;;
 
           # O recebimento do QAS so funciona com o caminho ACM ligado. Ate 06/11/2026 ele nascia
           # desligado porque o vinculo com o banco so aceitava o DEV; agora ele deriva o ambiente.
           ToledoInbound__Enabled)
-            echo "# QAS120: o caminho ACM e o que serve /recebimento-qas120."
+            echo "# $NOME: o caminho ACM e o que serve /recebimento-$SUF_ROTA."
             echo "$k=true"
             TROCADAS="$TROCADAS $k" ;;
 
-          Sap__BaseUrl)   echo "# QAS120"; echo "$k=$SAP_QAS_URL"; TROCADAS="$TROCADAS $k" ;;
-          Sap__SapClient) echo "# QAS120"; echo "$k=$SAP_QAS_CLI"; TROCADAS="$TROCADAS $k" ;;
+          Sap__BaseUrl)   echo "# $NOME"; echo "$k=$SAP_QAS_URL"; TROCADAS="$TROCADAS $k" ;;
+          Sap__SapClient) echo "# $NOME"; echo "$k=$SAP_QAS_CLI"; TROCADAS="$TROCADAS $k" ;;
 
           # A fabrica exige Passfile e Password NULO (HasExplicitAcmPassfile), e Search Path
           # fugates. Senha na cadeia faz recusar com R165R_EXPLICIT_ACM_PASSFILE_REQUIRED.
           *ConnectionString|ConnectionStrings__*)
-            echo "# QAS120: banco e papel do QAS. A senha NAO vem aqui - vem do $PASSFILE,"
+            echo "# $NOME: banco e papel do QAS. A senha NAO vem aqui - vem do $PASSFILE,"
             echo "# porque a fabrica exige Passfile com Password nulo."
             echo "$k=Host=127.0.0.1;Port=5433;Database=$BANCO_QAS;Search Path=fugates;Username=$PAPEL;Enlist=false;Passfile=$PASSFILE"
             TROCADAS="$TROCADAS $k" ;;
 
           PGPASSFILE)
-            echo "# QAS120: o passfile deste ambiente."
+            echo "# $NOME: o passfile deste ambiente."
             echo "$k=$PASSFILE"
             TROCADAS="$TROCADAS $k" ;;
 
           # Diretorio de armazenamento compartilhado entre os dois ambientes seria o cruzamento
           # pelo disco: um grava o que o outro le, os dois com permissao legitima.
           *StoreDirectory|*Directory)
-            echo "# QAS120: diretorio proprio - compartilhar com o DEV seria cruzar pelo disco."
-            echo "$k=${v%/}-qas120"
+            echo "# $NOME: diretorio proprio - compartilhar com o DEV seria cruzar pelo disco."
+            echo "$k=${v%/}-$SUF_ROTA"
             TROCADAS="$TROCADAS $k" ;;
 
           # A rota de retorno vai DENTRO do pre-cadastro que o FugaTES manda ao Guardian: e ela
@@ -336,19 +398,21 @@ preparar)
           #
           # Entao: converte quando reconhece o caminho, e PEDE quando nao reconhece. Nunca copia.
           *UrlParaRetorno|*UrlRetorno|*CallbackUrl)
-            convertida="$(printf '%s' "$v" | sed -E 's#/(venda|recebimento)/?$#/\1-qas120#')"
+            # O sufixo vem do ambiente, entao o script do sed vai entre ASPAS DUPLAS: entre
+            # simples, "$SUF_ROTA" seria copiado como texto e a rota sairia literalmente assim.
+            convertida="$(printf '%s' "$v" | sed -E "s#/(venda|recebimento)/?\$#/\1-$SUF_ROTA#")"
             if [ "$convertida" != "$v" ]; then
-              echo "# QAS120: mesmo host, caminho do QAS."
+              echo "# $NOME: mesmo host, caminho do QAS."
               echo "$k=$convertida"
             else
-              echo "# QAS120: NAO consegui converter o valor que o DEV tem aqui - ele nao termina"
+              echo "# $NOME: NAO consegui converter o valor que o DEV tem aqui - ele nao termina"
               echo "# em /venda nem /recebimento, entao nao da para saber qual e o equivalente no"
               echo "# QAS. Copiar o do DEV faria o motor do QAS devolver no endereco do DEV (ou"
               echo "# no que estiver configurado la), entao ele nao foi copiado."
               echo "#"
               echo "# Ponha o endereco que o Guardian usa para alcancar ESTA VM, com o caminho do"
-              echo "# QAS. O aplicar confere que termina em -qas120."
-              echo "$k=http://<PREENCHER_HOST>/venda-qas120"
+              echo "# QAS. O aplicar confere que termina em -$SUF_ROTA."
+              echo "$k=http://<PREENCHER_HOST>/venda-$SUF_ROTA"
             fi
             TROCADAS="$TROCADAS $k" ;;
 
@@ -369,7 +433,7 @@ preparar)
     echo "== $PASSFILE ja existe, preservado"
   else
     {
-      echo "# Passfile do QAS120. Formato do libpq: host:porta:banco:usuario:senha"
+      echo "# Passfile do $NOME. Formato do libpq: host:porta:banco:usuario:senha"
       echo "# Modo 0600 e obrigatorio - o libpq ignora o arquivo em silencio se estiver mais aberto."
       echo "127.0.0.1:5433:$BANCO_QAS:$PAPEL_ACM:<PREENCHER_SENHA>"
       echo "127.0.0.1:5433:$BANCO_QAS:$PAPEL_SD:<PREENCHER_SENHA>"
@@ -392,8 +456,8 @@ preparar)
   echo "  Uma linha por papel, com a senha que voce definiu com \password:"
   echo "     $PAPEL_ACM     (receptor)"
   echo "     $PAPEL_SD      (motor SD)"
-  echo "     fugates_qas_read_app    (API privada de leitura)"
-  echo "     fugates_qas_mm_app      (motor MM)"
+  echo "     ${PREFIXO_PAPEL}read_app    (API privada de leitura)"
+  echo "     ${PREFIXO_PAPEL}mm_app      (motor MM)"
   echo
   echo "  Sem a senha ficar no historico, uma de cada vez:"
   echo "     read -rs -p 'senha: ' S && printf '127.0.0.1:5433:$BANCO_QAS:<papel>:%s\\n' \"\$S\" \\"
@@ -418,15 +482,15 @@ aplicar)
   MARCA="${MARCA:-}"
   case "${2:-}" in
     MARCA=*) MARCA="${2#MARCA=}" ;;
-    QAS120_*) MARCA="$2" ;;
+    "$NOME"_*) MARCA="$2" ;;
   esac
   [ -n "$MARCA" ] || {
     echo "Informe a marca, de qualquer um destes jeitos:"
-    echo "   sudo $0 aplicar MARCA=QAS120_..."
-    echo "   sudo $0 aplicar QAS120_..."
+    echo "   sudo $0 aplicar MARCA=${NOME}_..."
+    echo "   sudo $0 aplicar ${NOME}_..."
     echo
     echo "As que existem agora:"
-    ls -1 "$REL_CB" 2>/dev/null | grep '^QAS120_' | sed 's/^/   /' || echo "   (nenhuma: rode preparar)"
+    ls -1 "$REL_CB" 2>/dev/null | grep "^${NOME}_" | sed 's/^/   /' || echo "   (nenhuma: rode preparar)"
     CONCLUIDO=1; exit 1; }
   [ -d "$REL_CB/$MARCA" ] && [ -d "$REL_MT/$MARCA" ] || { echo "Release $MARCA nao existe. Rode preparar."; CONCLUIDO=1; exit 1; }
 
@@ -450,7 +514,7 @@ aplicar)
   [ -f "$PASSFILE" ] || { echo "Falta $PASSFILE. Rode preparar."; CONCLUIDO=1; exit 1; }
   if grep -v '^[[:space:]]*#' "$PASSFILE" | grep -q '<PREENCHER'; then
     echo "O $PASSFILE ainda tem <PREENCHER>."
-    echo "Preencha as senhas dos dois papeis do QAS120 e rode aplicar de novo. Nada foi alterado."
+    echo "Preencha as senhas dos dois papeis do $NOME e rode aplicar de novo. Nada foi alterado."
     CONCLUIDO=1; exit 1
   fi
   # 0600 OU O LIBPQ IGNORA EM SILENCIO. Esta e a pior falha possivel aqui: o arquivo existe,
@@ -504,7 +568,7 @@ aplicar)
       echo "A linha de $pp no $PASSFILE esta com a senha vazia."; FALTA=1
     fi
   done
-  echo "== passfile em modo 600, com linha para os dois papeis do QAS120"
+  echo "== passfile em modo 600, com linha para os dois papeis do $NOME"
 
   # LINHA DUPLICADA NO PASSFILE E AMBIGUIDADE, e nao redundancia. O libpq usa a PRIMEIRA que
   # casa; se as duas tiverem senhas diferentes, qual vale depende da ordem no arquivo - e o
@@ -590,10 +654,10 @@ aplicar)
         *ConnectionString*=*|ConnectionStrings__*=*)
           b="$(printf '%s' "$valor" | tr ';' '\n' | grep -iE '^ *Database *=' | cut -d= -f2- | tr -d ' ')"
           p="$(printf '%s' "$valor" | tr ';' '\n' | grep -iE '^ *Username *=' | cut -d= -f2- | tr -d ' ')"
-          [ "$b" = "$BANCO_QAS" ] || { echo "$(basename "$a"): Database=\"$b\"; o QAS120 e \"$BANCO_QAS\"."; FALTA=1; }
+          [ "$b" = "$BANCO_QAS" ] || { echo "$(basename "$a"): Database=\"$b\"; o $NOME e \"$BANCO_QAS\"."; FALTA=1; }
           case "$p" in
-            fugates_qas_*) ;;
-            *) echo "$(basename "$a"): Username=\"$p\" nao e papel do QAS120 (fugates_qas_*)."; FALTA=1 ;;
+            "$PREFIXO_PAPEL"*) ;;
+            *) echo "$(basename "$a"): Username=\"$p\" nao e papel do $NOME (${PREFIXO_PAPEL}*)."; FALTA=1 ;;
           esac
           # SENHA NA CADEIA FAZ RECUSAR. HasExplicitAcmPassfile exige Password NULO e um Passfile
           # absoluto; com senha na cadeia o servico nao sobe, e a mensagem e
@@ -629,34 +693,34 @@ aplicar)
           fi ;;
         *UrlParaRetorno=*|*UrlRetorno=*|*CallbackUrl=*)
           case "$valor" in
-            *-qas120) ;;
-            *) echo "$(basename "$a"): a URL de retorno nao termina em -qas120: \"$valor\""
+            *-"$SUF_ROTA") ;;
+            *) echo "$(basename "$a"): a URL de retorno nao termina em -$SUF_ROTA: \"$valor\""
                echo "   Um motor do QAS devolvendo na rota do DEV grava no banco do DEV."; FALTA=1 ;;
           esac ;;
         Sap__SapClient=*)
-          [ "$valor" = "$SAP_QAS_CLI" ] || { echo "$(basename "$a"): Sap__SapClient=\"$valor\"; o QAS120 e $SAP_QAS_CLI."; FALTA=1; } ;;
+          [ "$valor" = "$SAP_QAS_CLI" ] || { echo "$(basename "$a"): Sap__SapClient=\"$valor\"; o $NOME e $SAP_QAS_CLI."; FALTA=1; } ;;
       esac
     done < "$a"
   done
   [ "${FALTA:-0}" = 0 ] || { echo "Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  echo "== o par (banco, papel), o sap-client e a rota de retorno conferem com o QAS120"
+  echo "== o par (banco, papel), o sap-client e a rota de retorno conferem com o $NOME"
 
   # O PAR DE INGRESSO DA ADMISSAO, conferido antes de subir.
   #
-  # ToledoCallbackIngress aprova ("DEV",18086) e ("QAS120",18087), e so JUNTOS. Environment=DEV
-  # com a porta 18087 recusa toda requisicao com TOLEDO_SOURCE_NOT_ALLOWED - sem erro na subida,
+  # IngressosPrivadosReceptor aprova um par por ambiente e os confere JUNTOS. Environment=DEV
+  # com a porta de um QAS recusa toda requisicao com TOLEDO_SOURCE_NOT_ALLOWED - sem erro na subida,
   # sem linha no journal do receptor: a requisicao simplesmente nao entra. Conferir aqui, por
   # nome, evita procurar isso no Guardian.
   if grep -qE '^ToledoInbound__Enabled=true' "$ENV_QAS/callback.env"; then
     amb="$(grep -E '^[A-Za-z_]*Authentication__Environment=' "$ENV_QAS/callback.env" | tail -1 | cut -d= -f2-)"
     prt="$(grep -E '^[A-Za-z_]*PrivateListenerPort=' "$ENV_QAS/callback.env" | tail -1 | cut -d= -f2-)"
-    if [ "$amb" != QAS120 ] || [ "$prt" != "$PORTA_QAS" ]; then
-      echo "callback.env: o par de ingresso nao e o do QAS120."
-      echo "   Environment=\"$amb\" (esperado QAS120), PrivateListenerPort=\"$prt\" (esperado $PORTA_QAS)."
+    if [ "$amb" != "$NOME" ] || [ "$prt" != "$PORTA_QAS" ]; then
+      echo "callback.env: o par de ingresso nao e o do $NOME."
+      echo "   Environment=\"$amb\" (esperado $NOME), PrivateListenerPort=\"$prt\" (esperado $PORTA_QAS)."
       echo "   Os dois valem JUNTOS: trocar so um recusa toda requisicao em silencio."
       FALTA=1
     else
-      echo "== o par de ingresso da admissao e (QAS120, $PORTA_QAS)"
+      echo "== o par de ingresso da admissao e ($NOME, $PORTA_QAS)"
     fi
   else
     echo "== caminho ACM desligado neste receptor (ToledoInbound__Enabled nao e true)"
@@ -770,7 +834,7 @@ aplicar)
 
   {
     echo "[Unit]"
-    echo "Description=FugaTES - receptor do Guardian, ambiente QAS120 (porta $PORTA_QAS)"
+    echo "Description=FugaTES - receptor do Guardian, ambiente $NOME (porta $PORTA_QAS)"
     echo "After=network-online.target postgresql.service"
     echo "Wants=network-online.target"
     echo
@@ -789,7 +853,7 @@ aplicar)
     # O rotulo do journal e a UNICA diretiva que NAO se herda igual: com os dois ambientes
     # gravando sob o mesmo nome, a linha do QAS seria lida como linha do DEV - e e no journal
     # que se descobre qual ambiente recusou o que.
-    if [ -n "$ROTULO_CB" ]; then echo "SyslogIdentifier=$ROTULO_CB-qas120"; fi
+    if [ -n "$ROTULO_CB" ]; then echo "SyslogIdentifier=$ROTULO_CB-$SUF_ROTA"; fi
     echo
     echo "[Install]"
     echo "WantedBy=multi-user.target"
@@ -797,7 +861,7 @@ aplicar)
 
   {
     echo "[Unit]"
-    echo "Description=FugaTES - motor de protocolos SD, ambiente QAS120"
+    echo "Description=FugaTES - motor de protocolos SD, ambiente $NOME"
     echo "After=network-online.target postgresql.service"
     echo "Wants=network-online.target"
     echo
@@ -810,7 +874,7 @@ aplicar)
     echo "EnvironmentFile=$ENV_QAS/motor.env"
     if [ -n "$DIR_MT" ]; then echo "WorkingDirectory=$DIR_MT"; fi
     echo "ExecStart=$ARGV_MT"
-    if [ -n "$ROTULO_MT" ]; then echo "SyslogIdentifier=$ROTULO_MT-qas120"; fi
+    if [ -n "$ROTULO_MT" ]; then echo "SyslogIdentifier=$ROTULO_MT-$SUF_ROTA"; fi
     echo
     echo "[Install]"
     echo "WantedBy=multi-user.target"
@@ -907,7 +971,7 @@ aplicar)
     PARADO=1
   fi
   [ "$PARADO" = 0 ] || { CONCLUIDO=1; exit 1; }
-  echo "Pronto: os DOIS servicos do QAS120 estao ativos e a rota responde."
+  echo "Pronto: os DOIS servicos do $NOME estao ativos e a rota responde."
   echo "Falta a rota no nginx, se ainda nao: sudo ./instalar-rotas-qas.sh aplicar"
   CONCLUIDO=1
   ;;
