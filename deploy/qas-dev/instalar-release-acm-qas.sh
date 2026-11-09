@@ -30,14 +30,18 @@ set -euo pipefail
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='eb0ea8a0e9eb9aa3ec72acd18b02c25bb60f76580108f6d210bcff423ff9f83c'
+SHA_MT='559cf0670eea4973116023308c906e1a0d3cdb8d373f89fd2e696a2f039b0c84'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
 # esperado; a marca prova que o conteudo e. Literal de .NET esta em UTF-16 no assembly, por isso
 # o "tr -d '\0'" antes do grep - grep ASCII direto no .dll nao acha e a guarda recusaria um
 # binario correto.
-MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app'
+# GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL entrou em 09/11/2026 e e a razao desta publicacao: sem
+# ela, o 400 "o contrato nao foi encontrado" continua virando FALHA_DEFINITIVA e o protocolo
+# continua sendo criado a mao. Um pacote sem esta marca nao serve para o que estamos corrigindo,
+# por mais que o SHA confira - o SHA prova que o arquivo e o esperado, a marca prova o conteudo.
+MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL'
 
 CONCLUIDO=0
 trap '[ "$CONCLUIDO" = 1 ] || echo "INTERROMPIDO: confira o que ficou pela metade antes de repetir."' EXIT
