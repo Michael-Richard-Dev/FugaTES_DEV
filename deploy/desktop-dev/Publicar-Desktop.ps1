@@ -49,6 +49,14 @@ $marcadores = @(
     # sobre a que motivou esta.
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'QAS120';                    Porque = 'o segundo ambiente existe para o desktop' },
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'fugates_qas_sd_app';        Porque = 'o par banco+papel do QAS e conhecido' },
+    # 09/11/2026: o TERCEIRO ambiente. Sem estes dois marcadores a publicacao do desktop do
+    # QAS130 dizia "Publicado" sobre um binario que nunca ouviu falar dele - o par (banco, papel)
+    # seria recusado na abertura e o erro apareceria como problema de credencial, longe da causa.
+    # Foi essa a primeira publicacao do QAS130: ela passou em vinte marcadores sem conferir o
+    # unico que era novo.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'fugates_qas130_sd_app';     Porque = 'o par banco+papel do QAS130 e conhecido' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = '/venda-qas130';             Porque = 'a rota de retorno do QAS130 existe' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'IngressosPrivadosReceptor'; Porque = 'a porta do receptor vem de uma lista, e nao de tres copias' },
     # SO ASCII NOS MARCADORES. A primeira versao deste usava "ambiente nao identificado" COM til,
     # e o PowerShell 5.1 leu este arquivo (UTF-8 sem BOM) como ANSI: o marcador virou outra
     # sequencia de bytes e deu AUSENTE num binario que tem a correcao. Marcador que nunca casa
