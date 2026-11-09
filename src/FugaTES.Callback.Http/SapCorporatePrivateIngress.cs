@@ -16,16 +16,25 @@ public static class SapCorporatePrivateIngress
  const string Prefix="SapInbound:PrivateIngress:";
  public static bool Selected(IConfiguration c)=>c["SapContractInbound:SecurityMode"]==SecurityMode;
  public static void ValidateConfiguration(IConfiguration c)
- {if(!TryBinding(c,out _))throw new InvalidOperationException("SAP_PRIVATE_INGRESS_CONFIGURATION_REQUIRED");}
+ {if(!TryBinding(c,out _,out _))throw new InvalidOperationException("SAP_PRIVATE_INGRESS_CONFIGURATION_REQUIRED");}
  static bool Disabled(IConfiguration c,string key)=>c[key] is null||bool.TryParse(c[key],out var value)&&!value;
- static bool TryBinding(IConfiguration c,out HashSet<IPAddress> sources)
+ // The approved port is an OUTPUT of the binding, not a literal in this file. It used to be
+ // written twice here - once against the profile and once against the live connection - plus a
+ // third time in ToledoCallbackAdmission. Since 09/11/2026 it comes from
+ // IngressosPrivadosReceptor, so the profile check and the connection check cannot disagree.
+ static bool TryBinding(IConfiguration c,out HashSet<IPAddress> sources,out int port)
  {
-  sources=[];
+  sources=[];port=0;
   try
   {
    // The SAP pair selects the process database; the ingress environment/port is one tuple.
+   // Approved for the QAS environments only: this inbound never serves DEV110, which is why the
+   // environments are named here even though the port comes from the shared list.
    var bank=AcmEnvironmentBinding.Banco(c);
-   if(!Selected(c)||bank!=AmbientesBanco.Qas120||c[Prefix+"Environment"]!=bank.Nome||c[Prefix+"ListenerPort"]!="18087"||
+   if(!Selected(c)||bank!=AmbientesBanco.Qas120&&bank!=AmbientesBanco.Qas130||
+      IngressosPrivadosReceptor.PorAmbiente(bank) is not {} ingress||
+      c[Prefix+"Environment"]!=bank.Nome||
+      c[Prefix+"ListenerPort"]!=ingress.Porta.ToString(System.Globalization.CultureInfo.InvariantCulture)||
       !bool.TryParse(c["SapContractInbound:ProductiveEnabled"],out var productive)||!productive)return false;
    foreach(var key in new[]{"SapContractInbound:OfflineEnabled","SapContractInbound:AutomaticProcessingEnabled","MotorIntegracao:AcmInboundWindow:Enabled",
     "FUGATES_INTEGRATION_WORKER_ENABLED","INC005_WORKER_ENABLED","AcmR57:Enabled","AcmR57:Normal:Enabled"})if(!Disabled(c,key))return false;
@@ -43,6 +52,8 @@ public static class SapCorporatePrivateIngress
     if(!IPAddress.TryParse(value,out var ip)||ip.AddressFamily!=AddressFamily.InterNetwork||ip.ToString()!=value||
        IPAddress.IsLoopback(ip)||ip.Equals(IPAddress.Any)||ip.Equals(IPAddress.Broadcast)||!sources.Add(ip))return false;
    }
+   // Only on the success path: a caller that ignores the return value must not read a port.
+   port=ingress.Porta;
    return true;
   }
   catch(Exception e) when(e is ArgumentException or InvalidOperationException or FormatException){return false;}
@@ -50,10 +61,10 @@ public static class SapCorporatePrivateIngress
  public static int? DenialStatus(HttpContext c)
  {
   var configuration=c.RequestServices.GetRequiredService<IConfiguration>();
-  if(!TryBinding(configuration,out var sources))return StatusCodes.Status503ServiceUnavailable;
+  if(!TryBinding(configuration,out var sources,out var port))return StatusCodes.Status503ServiceUnavailable;
   var connection=c.Connection;var request=c.Request;
   if(connection.RemoteIpAddress is not{} peer||!IPAddress.IsLoopback(peer)||connection.LocalIpAddress is not{} local||!IPAddress.IsLoopback(local)||
-     connection.LocalPort!=18087||request.Scheme!="http"||request.Method!="POST"||request.Path!=SapContractInboundEndpoint.Route||
+     connection.LocalPort!=port||request.Scheme!="http"||request.Method!="POST"||request.Path!=SapContractInboundEndpoint.Route||
      request.PathBase.HasValue||request.QueryString.HasValue||
      c.Features.Get<IHttpRequestFeature>()?.RawTarget!=SapContractInboundEndpoint.Route||
      request.Headers.Authorization.Count!=0||request.Headers["X-Real-IP"].Count!=1||request.Headers["X-Forwarded-For"].Count!=1||

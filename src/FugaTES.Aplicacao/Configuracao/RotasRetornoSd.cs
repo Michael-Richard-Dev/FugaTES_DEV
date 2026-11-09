@@ -26,7 +26,18 @@ public static class RotasRetornoSd
     public static readonly RotaRetornoSd Dev110 = new("DEV110", "/venda");
     public static readonly RotaRetornoSd Qas120 = new("QAS120", "/venda-qas120");
 
-    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120];
+    /// <summary>
+    /// QAS130. O caminho segue o do QAS120 - o nginx traduz os tres para o mesmo caminho canonico
+    /// no receptor de cada ambiente.
+    ///
+    /// AQUI A COMPARACAO EXATA PASSOU A VALER MAIS. "/venda-qas120" e "/venda-qas130" diferem por
+    /// um digito, e os dois ambientes compartilham a origem do SAP: um protocolo do QAS130 que
+    /// devolva na rota do QAS120 grava a pesagem no banco do outro, com credencial valida e sem
+    /// erro nenhum. E por isso que <see cref="Motivo"/> compara byte a byte e nao por prefixo.
+    /// </summary>
+    public static readonly RotaRetornoSd Qas130 = new("QAS130", "/venda-qas130");
+
+    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120, Qas130];
 
     public static RotaRetornoSd? PorAmbiente(string? nome)
         => nome is null ? null

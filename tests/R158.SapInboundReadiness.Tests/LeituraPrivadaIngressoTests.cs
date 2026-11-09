@@ -42,12 +42,18 @@ public sealed class LeituraPrivadaIngressoTests
     /// serve": o tunel e um encaminhamento para dentro da VM, e o destino e parte do que se
     /// autoriza.
     /// </summary>
+    /// <remarks>
+    /// 18765 SAIU desta lista em 09/11/2026: ela era a proxima livre e passou a ser o canal do
+    /// QAS130. O lugar dela aqui e do 18766, porque o que este teste guarda nao e um numero - e a
+    /// propriedade de que existe porta recusada.
+    /// </remarks>
     [Theory]
-    [InlineData(18765)]
+    [InlineData(18766)]
     [InlineData(18763)]  // fugates-acm-manual-retry: servico legitimo, e nao canal de leitura
     [InlineData(5433)]
     [InlineData(22)]
-    [InlineData(18087)]
+    [InlineData(18087)]  // receptor do QAS120: porta de receptor nao e canal de leitura
+    [InlineData(18088)]  // receptor do QAS130, pelo mesmo motivo
     [InlineData(0)]
     public void Porta_fora_da_lista_continua_recusada(int porta)
         => Assert.Throws<PhysicalConnectionException>(() => LocalReadTunnel.BuildArguments(Opcoes(porta)));
@@ -111,11 +117,16 @@ public sealed class LeituraPrivadaListaUnicaTests
     /// <summary>
     /// 18763 NAO e canal de leitura: e do servico fugates-acm-manual-retry, conferido na VM. Foi
     /// a primeira escolha para o QAS e colidia com um servico em uso.
+    ///
+    /// 18765 estava nesta lista e SAIU em 09/11/2026, ao virar o canal do QAS130. 18766 tomou o
+    /// lugar: uma porta vizinha e livre prova a mesma coisa, e o teste nao vira uma lista que
+    /// acompanha a outra.
     /// </summary>
     [Theory]
     [InlineData(18763)]
-    [InlineData(18765)]
+    [InlineData(18766)]
     [InlineData(18087)]
+    [InlineData(18088)]
     [InlineData(5433)]
     public void Porta_que_nao_e_canal_e_recusada(int porta)
         => Assert.False(FugaTES.Aplicacao.Configuracao.LeituraPrivadaIngressos.EhPortaRemotaAprovada(porta));

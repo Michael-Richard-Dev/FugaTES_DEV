@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using FugaTES.Aplicacao.Configuracao;
 using FugaTES.Callback.Http.ManualRetry;
 
 namespace FugaTES.Callback.Http;
@@ -10,11 +11,15 @@ public interface IToledoCallbackAdmission
 {Task<ToledoCallbackActor> AuthorizeAsync(HttpContext context,CancellationToken ct);}
 
 // The environment and its private listener are one approval, never independent allowlists.
+// The pair itself lives in IngressosPrivadosReceptor since 09/11/2026: the QAS120 port had been
+// written in three places - here and twice inside SapCorporatePrivateIngress - and adding
+// QAS130 by copy would have made six. This type stays as the local shape of that pair.
+// The number is deliberately not repeated here, not even in prose: a stale comment asserts
+// something false just as a stale literal does, and a test scans this file for it.
 internal sealed record ToledoCallbackIngress(string Environment,int Port)
 {
- private static readonly ToledoCallbackIngress[] Approved=[new("DEV",18086),new("QAS120",18087)];
  internal static ToledoCallbackIngress? Find(string? environment,int port)
-  =>Approved.SingleOrDefault(i=>i.Environment==environment&&i.Port==port);
+  =>IngressosPrivadosReceptor.Por(environment,port) is {} i?new(i.Rotulo,i.Porta):null;
 }
 
 public sealed record ToledoCallbackAdmissionOptions

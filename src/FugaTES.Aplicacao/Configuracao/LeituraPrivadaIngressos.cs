@@ -38,7 +38,18 @@ public static class LeituraPrivadaIngressos
     public static readonly LeituraPrivadaIngresso Qas120 =
         new("QAS120", "FUGATES-UNIFIED-POSTGRESQL-QAS120", 18764);
 
-    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120];
+    /// <summary>
+    /// QAS130. A porta remota é 18765, a seguinte livre: 18763 é do fugates-acm-manual-retry e
+    /// 18764 é do QAS120. O operador aprovou 18765 em 09/11/2026.
+    ///
+    /// A frase é o que o perfil do QAS130 tem de declarar, exatamente assim — a lista diz qual
+    /// frase vale para qual ambiente, e o operador a escreve no perfil. Declarar a frase do
+    /// QAS120 num processo do QAS130 não abre canal nenhum, que é o ponto do par.
+    /// </summary>
+    public static readonly LeituraPrivadaIngresso Qas130 =
+        new("QAS130", "FUGATES-UNIFIED-POSTGRESQL-QAS130", 18765);
+
+    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120, Qas130];
 
     /// <summary>O canal deste par, ou nulo quando a frase não é a daquele ambiente.</summary>
     public static LeituraPrivadaIngresso? Por(string? ambiente, string? aprovacao)
