@@ -44,6 +44,13 @@ public sealed record AcmR57Vinculos(string NumeroContratoSap,string? ItemSap,str
     public AcmR104RestBinding? RestBinding { get; init; }
     public AcmR104CallbackBinding? CallbackBinding { get; init; }
     public AcmR104CorrelationBinding? CorrelationBinding { get; init; }
+
+    /// <summary>
+    /// O nome do ambiente, para o campo adicional 1006 do protocolo. Propriedade com init, e nao
+    /// posicional, para nao mexer nas vinte e uma posicoes deste record - mas e exigida na pratica:
+    /// sem ela CamposAdicionaisAcm.Montar para com nome.
+    /// </summary>
+    public string? Ambiente { get; init; }
 }
 
 public sealed record DocumentoAcmR57(string Descricao,string PesoOrigem);
@@ -151,7 +158,7 @@ public static class AcmR57Mapping
             links.EstadoGuardian,0m,links.TipoLancamentoGuardian){CodigoEmissor=links.CodigoEmissorGuardian,CodigoItem=links.CodigoItemGuardian};
         var request=new PreCadastroAcmR57(links.CallbackOperacional,new(0,links.CodigoItemGuardian,links.CodigoEmissorGuardian,
             links.CodigoContratoGuardian,documents,links.NumeroReferencia,
-            [new(1000,s.TipoContrato!),new(1002,s.Centro!),new(1003,s.OperacaoContrato!)])
+            CamposAdicionaisAcm.Montar(s.TipoPesagem,s.Centro,links.Ambiente))
             {CodigoTransportadora=rest.CodigoTransportadora,CodigoFluxo=rest.CodigoFluxo})
             {CallbackHomologado=links.CallbackHomologado,CallbackBinding=links.CallbackBinding};
         Validar(request);
@@ -203,11 +210,22 @@ public static class AcmR57Mapping
                 throw new AcmR57BlockedException("R57_ADDITIONAL_FIELD_INVALID");
         }
         foreach(var field in d.CamposAdicionais)Require(field.Valor,50,"R57_ADDITIONAL_VALUE_REQUIRED");
+        // A HOMOLOGACAO DO 1106 VALE NAS DUAS NUMERACOES.
+        //
+        // Ela foi feita em 25/10/2026 com a trinca (1000 AC3P, 1002 3011, 1003 10) e a referencia
+        // OC1106. Exigir so aquela forma travaria o 1106 se ele voltasse a fluir hoje; trocar
+        // pela nova apagaria o que o negocio homologou. Entao cada numeracao e conferida pelos
+        // valores que fazem sentido NELA - no conjunto atual o 1000 e o sentido ("E", porque o
+        // 1106 e compra) e o centro esta no 1001.
+        var campos1106 = CamposAdicionaisAcm.Atuais(numeros)
+            ? d.CamposAdicionais.Any(c=>c.Numero==1000&&c.Valor=="E") &&
+              d.CamposAdicionais.Any(c=>c.Numero==1001&&c.Valor=="3011") &&
+              d.CamposAdicionais.Any(c=>c.Numero==1003&&c.Valor==CamposAdicionaisAcm.ValorCampo1003)
+            : d.CamposAdicionais.Any(c=>c.Numero==1000&&c.Valor=="AC3P") &&
+              d.CamposAdicionais.Any(c=>c.Numero==1002&&c.Valor=="3011") &&
+              d.CamposAdicionais.Any(c=>c.Numero==1003&&c.Valor=="10");
         if(!request.CriacaoInicialSemDadosPesagem && d.CodigoContrato.TrimStart('0')=="1106" && (d.CodigoContrato!="1106" || d.CodigoEmissor!="20000184" ||
-            d.CodigoItem!="7000000" || d.NumeroReferencia!="OC1106" ||
-            !d.CamposAdicionais.Any(c=>c.Numero==1000&&c.Valor=="AC3P") ||
-            !d.CamposAdicionais.Any(c=>c.Numero==1002&&c.Valor=="3011") ||
-            !d.CamposAdicionais.Any(c=>c.Numero==1003&&c.Valor=="10")))
+            d.CodigoItem!="7000000" || d.NumeroReferencia is not ("OC1106" or "ACM-1106-D") || !campos1106))
             throw new AcmR57BlockedException("R69_BUSINESS_APPROVAL_MISMATCH");
     }
     public static bool RespostaConfere(ProtocoloAcmR57 response,PreCadastroAcmR57 request)

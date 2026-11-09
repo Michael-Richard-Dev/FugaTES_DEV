@@ -155,15 +155,16 @@ public sealed class AcmGenericSourceR3AcceptanceTests
     [Fact]
     public void Proven_carrier_maps_only_approved_pre_registration_fields()
     {
-        var pre = MapeadorContratoAcmGuardian.MapearPreCadastro(Snapshot(), new("CARRIER", "TRANSACTION-1"), "https://callback.invalid");
+        var pre = MapeadorContratoAcmGuardian.MapearPreCadastro(Snapshot(), new("CARRIER", "TRANSACTION-1"), "https://callback.invalid", ambiente: "DEV110");
         Assert.Equal("FLX_RECEBIMENTO", pre.CodigoFluxo);
         Assert.Equal("MAT-9", pre.CodigoItem);
         Assert.Equal("EM-9", pre.CodigoEmissor);
         Assert.Equal(Snapshot().NumeroContrato, pre.CodigoContrato);
         Assert.Equal(1, pre.IdAgenda);
         Assert.Equal("ACM-98765-D", pre.NumeroReferencia);
-        Assert.Equal(new[] { "AC3P", "3011", "10" }, pre.CamposAdicionais.Select(x => x.Valor));
-        Assert.Equal(new[] { 1000, 1002, 1003 }, pre.CamposAdicionais.Select(x => x.Numero));
+        // A numeracao do Guardian de hoje: sentido, centro, "0", ambiente - ver CamposAdicionaisAcm.
+        Assert.Equal(new[] { "E", "3011", "0", "DEV110" }, pre.CamposAdicionais.Select(x => x.Valor));
+        Assert.Equal(new[] { 1000, 1001, 1003, 1006 }, pre.CamposAdicionais.Select(x => x.Numero));
     }
 
     private const string Ns = "http://toledobrasil.com.br/WS_Guardian";

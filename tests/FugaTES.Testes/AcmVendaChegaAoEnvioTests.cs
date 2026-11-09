@@ -52,7 +52,8 @@ public sealed class AcmVendaChegaAoEnvioTests
         {
             RestBinding = new(id, 1, s.NumeroContrato, canonico.FingerprintSha256, "SYNTH-CARRIER",
                 "FLX_RECEBIMENTO", "SYNTHETIC-CARRIER-PROOF", "SYNTHETIC-FLOW-PROOF"),
-            CallbackBinding = new("HML", Callback, "192.0.2.1/32", true, true, "SYNTHETIC-CALLBACK-PROOF")
+            CallbackBinding = new("HML", Callback, "192.0.2.1/32", true, true, "SYNTHETIC-CALLBACK-PROOF"),
+            Ambiente = "DEV110"
         };
         return (versao, vinculos);
     }
@@ -74,9 +75,13 @@ public sealed class AcmVendaChegaAoEnvioTests
         var plano = AcmR57Mapping.Criar(versao, vinculos);
 
         Assert.Equal(referencia, plano.Protocolo.Dados.NumeroReferencia);
-        Assert.Equal(Venda, plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1000).Valor);
-        Assert.Equal("3011", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1002).Valor);
-        Assert.Equal(operacao, plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1003).Valor);
+        // A numeracao do Guardian de hoje: o 1000 leva o SENTIDO ("S" para venda), nao o tipo de
+        // contrato, e a operacao do SAP nao vai em campo nenhum.
+        Assert.Equal("S", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1000).Valor);
+        Assert.Equal("3011", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1001).Valor);
+        Assert.Equal("0", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1003).Valor);
+        Assert.Equal("DEV110", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1006).Valor);
+        Assert.DoesNotContain(1002, plano.Protocolo.Dados.CamposAdicionais.Select(c => c.Numero));
         Assert.Equal("309838", plano.Contrato.TipoLancamento);
     }
 
@@ -95,7 +100,8 @@ public sealed class AcmVendaChegaAoEnvioTests
         var plano = AcmR57Mapping.Criar(versao, vinculos);
 
         Assert.Equal("ACM-7-D", plano.Protocolo.Dados.NumeroReferencia);
-        Assert.Equal(operacao, plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1003).Valor);
+        Assert.Equal("E", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1000).Valor);
+        Assert.Equal("0", plano.Protocolo.Dados.CamposAdicionais.Single(c => c.Numero == 1003).Valor);
         Assert.Equal("309837", plano.Contrato.TipoLancamento);
     }
 

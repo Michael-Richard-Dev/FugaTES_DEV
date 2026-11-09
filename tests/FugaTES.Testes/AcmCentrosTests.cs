@@ -95,17 +95,20 @@ public sealed class AcmCentrosTests
         => Assert.False(Escopo("3011", "3011").EhValida());
 
     // O que o operador pediu em 04/11/2026, por escrito: "no 1002 do guardian tem que ir o centro
-    // do contrato, se 3011 vai o 3011 e se 3008 vai 3008".
+    // do contrato, se 3011 vai o 3011 e se 3008 vai 3008". O PEDIDO CONTINUA VALENDO; o NUMERO
+    // mudou: em 09/11/2026 o Guardian passou a querer o centro no 1001 (protocolo 98), e o 1002
+    // saiu do conjunto. Ver CamposAdicionaisAcm.
     [Theory]
     [InlineData("3011")]
     [InlineData("3008")]
-    public void Campo_adicional_1002_leva_o_centro_do_proprio_contrato(string centro)
+    public void Campo_adicional_do_centro_leva_o_centro_do_proprio_contrato(string centro)
     {
         var preCadastro = MapeadorContratoAcmGuardian.MapearPreCadastro(
             Snapshot(centro), new TransportadoraAcmComprovada("9000", "R170-TRANSPORTADORA"),
-            "https://exemplo.invalido/callback");
+            "https://exemplo.invalido/callback", ambiente: "DEV110");
 
-        var campo = preCadastro.CamposAdicionais.Single(c => c.Numero == 1002);
+        var campo = preCadastro.CamposAdicionais.Single(c => c.Numero == 1001);
+        Assert.DoesNotContain(1002, preCadastro.CamposAdicionais.Select(c => c.Numero));
         Assert.Equal(centro, campo.Valor);
     }
 

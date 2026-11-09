@@ -135,9 +135,13 @@ public sealed class MapeadorContratoAcmGuardian(RegraValorProximidadeFimAcm? reg
         { CodigoEmissor = contrato.IdParceiro, CodigoItem = contrato.Material };
     }
 
+    /// <param name="ambiente">
+    /// O nome do ambiente, para o campo adicional 1006. Sem ele a montagem para com nome: um
+    /// protocolo que nao diz de onde veio e o cruzamento que esse campo existe para evitar.
+    /// </param>
     public static PreCadastroRecebimentoGuardianSet26 MapearPreCadastro(ContratoSapToledoSnapshot contrato,
         TransportadoraAcmComprovada? transportadora, string urlParaRetorno,
-        bool transportadoraPreenchidaNoGuardian = false)
+        bool transportadoraPreenchidaNoGuardian = false, string? ambiente = null)
     {
         // Explicit functional decision: the agent completes the carrier in Guardian.
         // Existing callers retain the previous fail-closed default; no BP fallback.
@@ -150,9 +154,14 @@ public sealed class MapeadorContratoAcmGuardian(RegraValorProximidadeFimAcm? reg
         var campos = MapearCamposConfirmados(contrato);
         if (string.IsNullOrWhiteSpace(contrato.Material) || string.IsNullOrWhiteSpace(contrato.IdParceiro))
             throw new DecisaoFuncionalPendenteSapException("ACM_PRECADASTRO_MAPPING");
+        // A numeracao do Guardian de hoje. Aqui o TIPO DE PESAGEM vem do snapshot, nao deduzido
+        // do tipo de contrato: e o valor que o SAP mandou, e deduzir esconderia o par misturado.
+        IReadOnlyList<CampoAdicionalGuardianSet26> adicionais;
+        try { adicionais = CamposAdicionaisAcm.Montar(contrato.TipoPesagem, contrato.Centro, ambiente); }
+        catch (ArgumentException ex) { throw new DecisaoFuncionalPendenteSapException(ex.Message.Split(' ')[0]); }
         return new(0, campos.CodigoFluxo, contrato.Material, contrato.IdParceiro,
             transportadora?.Codigo, contrato.NumeroContrato, 1, campos.NumeroReferencia, urlParaRetorno,
-            [new(1000, contrato.TipoContrato!), new(1002, contrato.Centro!), new(1003, contrato.OperacaoContrato!)])
+            adicionais)
         { TransportadoraPreenchidaNoGuardian = transportadoraPreenchidaNoGuardian };
     }
 

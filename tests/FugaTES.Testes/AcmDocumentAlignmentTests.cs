@@ -78,7 +78,7 @@ public sealed class AcmDocumentAlignmentTests
         var s=JsonSerializer.Deserialize<ContratoSapToledoSnapshot>("{\"NumeroContrato\":\"0000001031\",\"TipoContrato\":\"AC3P\",\"StatusContrato\":\"T\",\"OperacaoContrato\":\"10\",\"Centro\":\"3011\",\"TipoPesagem\":\"E\",\"Material\":\"000000000007000000\",\"IdParceiro\":\"0020000184\",\"CentroOpcional\":[]}")!;
         Assert.Throws<DecisaoFuncionalPendenteSapException>(()=>MapeadorContratoAcmGuardian.MapearPreCadastro(s,null,"https://callback.invalid/"));
         // An explicit decision is represented by the approved completion mode; it never uses IdParceiro as carrier.
-        var p=MapeadorContratoAcmGuardian.MapearPreCadastro(s,null,"https://callback.invalid/",transportadoraPreenchidaNoGuardian:true);
+        var p=MapeadorContratoAcmGuardian.MapearPreCadastro(s,null,"https://callback.invalid/",transportadoraPreenchidaNoGuardian:true,ambiente:"DEV110");
         Assert.Null(p.CodigoTransportadora);Assert.Equal("0020000184",p.CodigoEmissor);Assert.Equal("ACM-1031-D",p.NumeroReferencia);
     }
     [Theory][InlineData(false)][InlineData(true)]

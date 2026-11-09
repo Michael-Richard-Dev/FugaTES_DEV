@@ -85,8 +85,10 @@ public class R57PipelineTests
   var f=new Fixture();var p=AcmR57Mapping.Criar(f.Source.Version,f.Prep.Value);var json=JsonSerializer.Serialize(GuardianSet26HttpClient.CriarPayloadR57(p.Protocolo),new JsonSerializerOptions(JsonSerializerDefaults.Web));using var doc=JsonDocument.Parse(json);var data=doc.RootElement.GetProperty("dadosProtocoloPreCadastro");
   // R104 approved composer adds mandatory carrier/flow; R69 fields come from the bound H4 snapshot.
   Assert.Equal(new[]{"id","codigoItem","codigoEmissor","codigoContrato","documentos","numeroReferencia","camposAdicionais","codigoTransportadora","codigoFluxo"}.Order(StringComparer.Ordinal),data.EnumerateObject().Select(x=>x.Name).Order(StringComparer.Ordinal));
-  Assert.Equal(0,data.GetProperty("id").GetInt32());Assert.Equal(new[]{1000,1002,1003},data.GetProperty("camposAdicionais").EnumerateArray().Select(x=>x.GetProperty("numero").GetInt32()));
-  Assert.Equal(new[]{"AC3P","3011","10"},data.GetProperty("camposAdicionais").EnumerateArray().Select(x=>x.GetProperty("valor").GetString()));
+  Assert.Equal(0,data.GetProperty("id").GetInt32());// A numeracao do Guardian de hoje: sentido, centro, "0", ambiente. Eram tres (tipo, centro,
+  // operacao) ate 09/11/2026 - ver CamposAdicionaisAcm.
+  Assert.Equal(new[]{1000,1001,1003,1006},data.GetProperty("camposAdicionais").EnumerateArray().Select(x=>x.GetProperty("numero").GetInt32()));
+  Assert.Equal(new[]{"E","3011","0","DEV110"},data.GetProperty("camposAdicionais").EnumerateArray().Select(x=>x.GetProperty("valor").GetString()));
   Assert.Equal("SYNTH-CARRIER",data.GetProperty("codigoTransportadora").GetString());Assert.Equal("FLX_RECEBIMENTO",data.GetProperty("codigoFluxo").GetString());Assert.DoesNotContain("10000.000",json);Assert.DoesNotContain("placa",json);Assert.DoesNotContain("idAgenda",json);Assert.DoesNotContain("versaoContrato",json);
  }
  [Fact] public void Fingerprint_distinguishes_sap_item_and_preserves_decimal_identity()
@@ -148,7 +150,9 @@ public class R57PipelineTests
    {
     RestBinding=new(id,1,sap,canonical.FingerprintSha256,"SYNTH-CARRIER","FLX_RECEBIMENTO","SYNTHETIC-CARRIER-PROOF","SYNTHETIC-FLOW-PROOF"),
     CallbackBinding=new("HML",callback,"192.0.2.1/32",true,true,"SYNTHETIC-CALLBACK-PROOF"),
-    CorrelationBinding=new(id,1,sap,canonical.FingerprintSha256,"SYNTHETIC-SNAPSHOT-PROOF",snapshot)
+    CorrelationBinding=new(id,1,sap,canonical.FingerprintSha256,"SYNTHETIC-SNAPSHOT-PROOF",snapshot),
+    // O campo adicional 1006: um dos dois nomes que AmbientesBanco aprova.
+    Ambiente="DEV110"
    });
    Correlation=new(Correlations,TimeProvider.System);
    Soap=new(this);Rest=new(this);Journal=new(this);Link=new(this);Claim=new(id,Guid.NewGuid(),"synthetic-correlation","SAP","TOLEDO","SAP_CONTRATO_TOLEDO",sap,canonical.FingerprintSha256,1,"synthetic-worker",DateTimeOffset.UtcNow.AddMinutes(1));

@@ -46,6 +46,24 @@ public static class CamposAdicionaisAcm
         => numeros is not null && numeros.Order().SequenceEqual(esperado.Order());
 
     /// <summary>
+    /// O SENTIDO DEDUZIDO DO TIPO DE CONTRATO, para quem nao tem o tipo de pesagem em maos.
+    ///
+    /// E a regra do R170 lida ao contrario: o par aprovado e (AC3P,E) ou (AC3S,S), entao para um
+    /// tipo aprovado o sentido esta determinado. Serve o fluxo de recebimento por snapshot do CPI,
+    /// cujo <c>RecebimentoSapCpiMvp</c> nao carrega tipo de pesagem.
+    ///
+    /// NAO USAR onde o snapshot do contrato esta disponivel: la o <c>TipoPesagem</c> e o valor que
+    /// o SAP mandou, e deduzir no lugar de ler esconderia justamente o par misturado que
+    /// EscopoContratoAprovado existe para recusar.
+    /// </summary>
+    public static string? SentidoPorTipoContrato(string? tipoContrato) => tipoContrato switch
+    {
+        "AC3P" => "E",
+        "AC3S" => "S",
+        _ => null
+    };
+
+    /// <summary>
     /// Monta os quatro campos. Lanca quando falta o sentido ou o ambiente, em vez de completar
     /// com rotulo qualquer: o 1000 diz se a carga entra ou sai, e o 1006 diz de qual FugaTES o
     /// protocolo veio. Inventar um dos dois e escrever na etiqueta da balanca algo que ninguem
