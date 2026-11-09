@@ -30,7 +30,7 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='808465061202e74b5387af05b50b464708f94cf1ae8f24d40e83b9992a0e2e69'
+SHA_CB='64a5752f462a4b07034116b28d411b0f94a821b0196a47ad9c0a7e5f8448173e'
 SHA_MT='eb0ea8a0e9eb9aa3ec72acd18b02c25bb60f76580108f6d210bcff423ff9f83c'
 
 DEV_CB=fugates-toledo-callback
@@ -204,6 +204,33 @@ preparar)
     done
     [ "$achou" = 1 ] || { echo "O pacote do motor NAO tem a marca $m - e anterior a 08/11/2026. Nada mais foi alterado."; CONCLUIDO=1; exit 1; }
     echo "   marca ...... $m presente no motor"
+  done
+
+  # O RECEPTOR DO QAS120 DEPENDE DO INGRESSO PRIVADO, e eu descobri isso derrubando o servico.
+  #
+  # Em 09/11/2026 publiquei um pacote construido do HEAD, achando que "rastreavel a um commit" era
+  # melhor que "igual ao que funciona". O SapCorporatePrivateIngress nao esta commitado - e um
+  # arquivo da arvore de trabalho -, e o SecurityMode do callback.env do QAS120 conta com ele. Sem
+  # a classe, a composicao exige LoopbackOnly/LoopbackBasicHttps e o receptor entrou em loop de
+  # core-dump com SAP_INBOUND_SECURITY_MODE_REQUIRED. O "aplicar" imprimiu o estado real
+  # (activating, GET /venda = 000ERRO), mas isso ja era DEPOIS de trocar a unidade.
+  #
+  # Esta guarda recusa ANTES de tocar em qualquer unidade. Enquanto aquele arquivo nao for
+  # commitado, pacote de receptor construido de worktree limpo NAO serve para o QAS120.
+  MARCAS_CB="SapCorporatePrivateIngress"
+  for m in $MARCAS_CB; do
+    achou=0
+    for dll in "$REL_CB/$MARCA/FugaTES.Callback.Http.dll" "$REL_CB/$MARCA/FugaTES.Aplicacao.dll"; do
+      [ -f "$dll" ] || continue
+      if [ "$(tr -d '\0' < "$dll" | grep -c "$m" || true)" != 0 ]; then achou=1; break; fi
+    done
+    [ "$achou" = 1 ] || {
+      echo "O pacote do receptor NAO tem a marca $m."
+      echo "O callback.env do QAS120 usa o ingresso privado, e sem essa classe o receptor aborta"
+      echo "com SAP_INBOUND_SECURITY_MODE_REQUIRED. Reconstrua o pacote da ARVORE DE TRABALHO."
+      echo "Nada mais foi alterado."
+      CONCLUIDO=1; exit 1; }
+    echo "   marca ...... $m presente no receptor"
   done
   # O DIRETORIO PRECISA SER ATRAVESSAVEL PELO SERVICO, E NAO SO O ARQUIVO LEGIVEL.
   #
