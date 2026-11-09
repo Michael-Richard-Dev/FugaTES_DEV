@@ -454,11 +454,34 @@ preparar)
   echo "     read -rs -p 'senha: ' S && printf '127.0.0.1:5433:$BANCO_QAS:<papel>:%s\\n' \"\$S\" \\"
   echo "       | sudo tee -a $PASSFILE > /dev/null; unset S"
   echo
-  echo "  Os dois .env ja estao completos: nada de <PREENCHER> neles."
+  # ESTA FRASE OLHA OS ARQUIVOS. Ate 09/11/2026 ela era um echo incondicional dizendo "os dois
+  # .env ja estao completos: nada de <PREENCHER> neles" - e no QAS130 ela disse isso sobre um
+  # motor.env que tinha <PREENCHER_HOST> na rota de retorno. Afirmacao sem conferencia, impressa
+  # no momento em que o operador decide seguir.
+  #
+  # O procurado e o PREFIXO "<PREENCHER", e nao "<PREENCHER>": os marcadores reais sao
+  # <PREENCHER_HOST> e <PREENCHER_SENHA>, e a forma com ">" nao casa com nenhum deles. O aplicar
+  # sempre procurou pelo prefixo e teria recusado - quem mentia era so a mensagem.
+  pendentes=""
+  for a in "$ENV_QAS/callback.env" "$ENV_QAS/motor.env"; do
+    [ -f "$a" ] || continue
+    if grep -v '^[[:space:]]*#' "$a" | grep -q '<PREENCHER'; then
+      pendentes="$pendentes $(basename "$a")"
+    fi
+  done
+  if [ -z "$pendentes" ]; then
+    echo "  Os dois .env estao completos: nenhum <PREENCHER neles, conferido agora."
+  else
+    echo "  FALTA TAMBEM NOS .env - o aplicar recusa enquanto isto existir:"
+    for a in $pendentes; do
+      echo "     $ENV_QAS/$a"
+      grep -n '<PREENCHER' "$ENV_QAS/$a" | grep -v ':[[:space:]]*#' | sed -E 's/=.*/=<PREENCHER...>/' | sed 's/^/        /'
+    done
+  fi
   echo "  Confira se quiser:  sudo diff <(sudo cat $ENV_QAS/motor.env) /dev/null | head -40"
   echo
   echo "  Marca deste release:  $MARCA"
-  echo "  Depois:  sudo $0 aplicar MARCA=$MARCA"
+  echo "  Depois:  sudo $0 aplicar MARCA=$MARCA AMB=$NOME"
   CONCLUIDO=1
   ;;
 aplicar)
@@ -474,6 +497,27 @@ aplicar)
   case "${2:-}" in
     MARCA=*) MARCA="${2#MARCA=}" ;;
     "$NOME"_*) MARCA="$2" ;;
+  esac
+  # A MARCA TEM DE SER DESTE AMBIENTE.
+  #
+  # O case acima aceita "MARCA=..." venha de onde vier, e isso abriu um buraco que o proprio
+  # script cavou: ate 09/11/2026 o preparar terminava imprimindo
+  # "sudo ... aplicar MARCA=QAS130_<data>" SEM o AMB. Colada como impressa, aquela linha roda
+  # como QAS120 - o padrao - e aponta as UNIDADES DO QAS120 para o release do QAS130, reescrevendo
+  # as unidades do ambiente que esta no ar.
+  #
+  # Nao e erro de digitacao de ninguem: era a instrucao do script levando ao cruzamento.
+  case "$MARCA" in
+    ""|"${NOME}_"*) ;;
+    *)
+      echo "A marca \"$MARCA\" nao e do $NOME - ela comeca com o nome do ambiente a que pertence."
+      echo "Este script esta rodando como $NOME (sem AMB, vale QAS120)."
+      echo
+      echo "Se era para instalar o ambiente da marca, acrescente o AMB:"
+      echo "   sudo $0 aplicar MARCA=$MARCA AMB=<o ambiente da marca>"
+      echo
+      echo "Nada foi alterado."
+      CONCLUIDO=1; exit 1 ;;
   esac
   [ -n "$MARCA" ] || {
     echo "Informe a marca, de qualquer um destes jeitos:"
