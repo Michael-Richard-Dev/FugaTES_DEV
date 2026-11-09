@@ -30,7 +30,7 @@ set -euo pipefail
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='fec905e753e7ea5acc9d7c5cedd72974d8da204a152b7565795b44f21e335ec7'
+SHA_MT='3a60ed6f71380d83565aaaff9fadbfb2ca2ddcb20d5404011c36066387b0940b'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
@@ -41,7 +41,7 @@ UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # ela, o 400 "o contrato nao foi encontrado" continua virando FALHA_DEFINITIVA e o protocolo
 # continua sendo criado a mao. Um pacote sem esta marca nao serve para o que estamos corrigindo,
 # por mais que o SHA confira - o SHA prova que o arquivo e o esperado, a marca prova o conteudo.
-MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL'
+MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL fugates-sd-protocolo-qas130.service'
 
 CONCLUIDO=0
 trap '[ "$CONCLUIDO" = 1 ] || echo "INTERROMPIDO: confira o que ficou pela metade antes de repetir."' EXIT

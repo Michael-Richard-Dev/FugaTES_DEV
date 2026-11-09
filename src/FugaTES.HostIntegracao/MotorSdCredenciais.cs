@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text;
+using FugaTES.Aplicacao.Configuracao;
 using FugaTES.Aplicacao.Contratos.Recebimento;
 using FugaTES.Integracao.SAP.Autenticacao;
 
@@ -35,20 +36,19 @@ public sealed class MotorSdCredenciais(string diretorio)
     /// aprovada. Um processo so recebe o diretorio da unidade sob a qual ele roda; aceitar os dois
     /// nomes nao da a um deles acesso ao do outro.
     ///
-    /// Estes nomes sao os mesmos de instalar-motor-sd.sh (DEV110) e instalar-servicos-qas.sh
-    /// (QAS120). Renomear uma unidade sem mexer aqui faz aquele motor parar de subir.
+    /// A LISTA NAO VIVE MAIS AQUI. Ate 09/11/2026 os dois nomes estavam escritos nesta classe, e o
+    /// receptor tinha a SUA propria copia dentro do CarrierSystemdCredentials. O QAS130 subiu com
+    /// as duas desatualizadas: este motor recusou a partida com
+    /// SD_MOTOR_CREDENCIAL_DIRETORIO_INVALIDO lendo o diretorio CERTO - o dele. Agora os nomes vem
+    /// de <see cref="UnidadesSystemd"/>, que e a unica lista, e ampliar passou a valer para os dois
+    /// leitores de uma vez.
     /// </summary>
-    public static readonly IReadOnlyList<string> ServicosAprovados =
-    [
-        "fugates-sd-protocolo.service",      // DEV110
-        "fugates-sd-protocolo-qas.service",  // QAS120
-    ];
+    public static readonly IReadOnlyList<string> ServicosAprovados = UnidadesSystemd.MotoresSd;
 
     /// <summary>O nome da unidade do DEV110, preservado para quem ja o referenciava.</summary>
     public const string Servico = "fugates-sd-protocolo.service";
 
-    public static readonly IReadOnlyList<string> DiretoriosAprovados =
-        [.. ServicosAprovados.Select(s => "/run/credentials/" + s)];
+    public static readonly IReadOnlyList<string> DiretoriosAprovados = UnidadesSystemd.DiretoriosMotorSd;
 
     public static readonly IReadOnlyList<string> Exigidas =
     [

@@ -45,11 +45,12 @@ public sealed class ToledoSystemdCredentialScopeTests
 public sealed class ToledoSystemdCredentialScopeQasTests
 {
     const string Qas="/run/credentials/fugates-callback-qas.service";
+    const string Qas130="/run/credentials/fugates-callback-qas130.service";
     const string Dev="/run/credentials/fugates-toledo-callback.service";
     const UnixFileMode Dir550=UnixFileMode.UserRead|UnixFileMode.UserExecute|UnixFileMode.GroupRead|UnixFileMode.GroupExecute;
     const UnixFileMode Parent755=Dir550|UnixFileMode.UserWrite|UnixFileMode.OtherRead|UnixFileMode.OtherExecute;
 
-    [Theory][InlineData(Qas)][InlineData(Dev)]
+    [Theory][InlineData(Qas)][InlineData(Qas130)][InlineData(Dev)]
     public void Os_dois_receptores_sao_aprovados(string diretorio)
         => Assert.True(CarrierSystemdCredentials.IsApprovedToledoRuntimeDirectory(
             "carrier-hml-sap-password",diretorio,diretorio,Dir550,Parent755,false));

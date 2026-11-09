@@ -71,8 +71,8 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='5e120573b2e51e5bfe1c44d34c6a355901e5d04f72dfdcb4817211a73c2e8f6a'
-SHA_MT='fec905e753e7ea5acc9d7c5cedd72974d8da204a152b7565795b44f21e335ec7'
+SHA_CB='2989891fa37d7df9bcf99744710d40448c989f95e3a44926376b727e2466400c'
+SHA_MT='3a60ed6f71380d83565aaaff9fadbfb2ca2ddcb20d5404011c36066387b0940b'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
@@ -239,7 +239,7 @@ preparar)
   #
   # Literal de .NET esta em UTF-16 no assembly, por isso o "tr -d '\0'" antes do grep: buscar
   # ASCII direto no .dll nao acha e a guarda recusaria um binario correto.
-  MARCAS_MT="ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado GuardianContractRejected RequestExtraFieldNumbers"
+  MARCAS_MT="ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado GuardianContractRejected RequestExtraFieldNumbers fugates-sd-protocolo-qas130.service"
   for m in $MARCAS_MT; do
     achou=0
     for dll in "$REL_MT/$MARCA/FugaTES.Aplicacao.dll" "$REL_MT/$MARCA/FugaTES.Integracao.Guardian.dll"; do
@@ -268,7 +268,7 @@ preparar)
   # A GUARDA FICA, e o motivo dela mudou. Ela nao prova mais "o arquivo existe na arvore": prova
   # que as classes estao DENTRO do pacote que vai ser instalado, qualquer que tenha sido a origem
   # dele. E recusa ANTES de tocar em qualquer unidade.
-  MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode IngressosPrivadosReceptor"
+  MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode IngressosPrivadosReceptor fugates-callback-qas130.service"
   for m in $MARCAS_CB; do
     achou=0
     for dll in "$REL_CB/$MARCA/FugaTES.Callback.Http.dll" "$REL_CB/$MARCA/FugaTES.Aplicacao.dll"; do
@@ -345,6 +345,26 @@ preparar)
           *PrivateListenerPort)
             echo "# $NOME: a porta deste receptor, e a outra metade do par de ingresso."
             echo "$k=$PORTA_QAS"
+            TROCADAS="$TROCADAS $k" ;;
+
+          # O AMBIENTE DECLARADO DO ENVIO Toledo->SAP, que e OUTRO par - e nao casava com o de
+          # cima: o padrao "*Authentication__Environment" nao pega "ToledoSapReturn__Environment",
+          # entao esta chave era HERDADA com o valor do DEV.
+          #
+          # O ToledoSapReturnComposition confere o par (declarado, SAP real): o declarado tem de
+          # corresponder ao SAP que o processo realmente fala, derivado de Sap__BaseUrl e
+          # Sap__SapClient - que SAO trocados logo abaixo. Com o declarado herdado como "DEV" e o
+          # SAP do QAS, o par nao fecha e o receptor recusa a partida com
+          # TOLEDO_SAP_EXPLICIT_ACTIVATION_REQUIRED - erro que fala de ATIVACAO quando o que falta
+          # e o nome do ambiente. Foi o que derrubou o receptor do QAS130 em 09/11/2026, em laco de
+          # reinicio, com todas as guardas deste script dizendo que estava tudo certo.
+          #
+          # O DEV declara "DEV" e nao "DEV110": o valor esta em producao desde antes de existir um
+          # segundo ambiente. Para os ambientes de QAS o declarado e o proprio nome.
+          ToledoSapReturn__Environment)
+            echo "# $NOME: o ambiente DECLARADO do envio Toledo->SAP. Tem de corresponder ao SAP"
+            echo "# que este processo fala - as duas chaves do Sap__ logo abaixo."
+            echo "$k=$NOME"
             TROCADAS="$TROCADAS $k" ;;
 
           # O recebimento do QAS so funciona com o caminho ACM ligado. Ate 06/11/2026 ele nascia
@@ -734,11 +754,32 @@ aplicar)
           esac ;;
         Sap__SapClient=*)
           [ "$valor" = "$SAP_QAS_CLI" ] || { echo "$(basename "$a"): Sap__SapClient=\"$valor\"; o $NOME e $SAP_QAS_CLI."; FALTA=1; } ;;
+        # O AMBIENTE DECLARADO DO ENVIO Toledo->SAP.
+        #
+        # Esta linha existe porque a sua falta custou um ciclo em 09/11/2026: o receptor do QAS130
+        # subiu em laco de reinicio com TOLEDO_SAP_EXPLICIT_ACTIVATION_REQUIRED, que fala de
+        # ATIVACAO, enquanto o que faltava era o NOME do ambiente - herdado como "DEV" porque o
+        # padrao de troca das chaves de ingresso nao pegava este nome. Todas as guardas deste
+        # script diziam que estava tudo certo, e estavam certas sobre o que conferiam.
+        #
+        # CONFERIDO SO NO callback.env, de proposito: quem le esta chave e o
+        # ToledoSapReturnComposition, que roda no receptor. Se ela existir herdada no motor.env, o
+        # motor nao a le - e recusar por causa dela impediria reaplicar o QAS120, que esta no ar.
+        ToledoSapReturn__Environment=*)
+          # if, e nao "[ ] && { }": com set -e, um teste falso como ultimo comando do ramo
+          # abortaria o script inteiro em vez de seguir para a proxima linha.
+          if [ "$(basename "$a")" = callback.env ] && [ "$valor" != "$NOME" ]; then
+            echo "$(basename "$a"): ToledoSapReturn__Environment=\"$valor\"; o $NOME declara $NOME."
+            echo "   O receptor confere este nome contra o SAP que ele realmente fala; sem casar,"
+            echo "   ele recusa a partida com TOLEDO_SAP_EXPLICIT_ACTIVATION_REQUIRED."
+            FALTA=1
+          fi ;;
       esac
     done < "$a"
   done
   [ "${FALTA:-0}" = 0 ] || { echo "Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  echo "== o par (banco, papel), o sap-client e a rota de retorno conferem com o $NOME"
+  echo "== o par (banco, papel), o sap-client, a rota de retorno e o ambiente declarado do"
+  echo "   envio Toledo->SAP conferem com o $NOME"
 
   # O PAR DE INGRESSO DA ADMISSAO, conferido antes de subir.
   #

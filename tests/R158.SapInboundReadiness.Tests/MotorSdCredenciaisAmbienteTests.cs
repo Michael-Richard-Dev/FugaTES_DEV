@@ -19,6 +19,7 @@ public sealed class MotorSdCredenciaisAmbienteTests
     [Theory]
     [InlineData("fugates-sd-protocolo.service")]
     [InlineData("fugates-sd-protocolo-qas.service")]
+    [InlineData("fugates-sd-protocolo-qas130.service")]
     public void A_unidade_de_cada_ambiente_esta_aprovada(string unidade)
     {
         Assert.Contains(unidade, MotorSdCredenciais.ServicosAprovados);
@@ -34,7 +35,11 @@ public sealed class MotorSdCredenciaisAmbienteTests
     {
         Assert.Equal(MotorSdCredenciais.DiretoriosAprovados.Count,
                      MotorSdCredenciais.DiretoriosAprovados.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(2, MotorSdCredenciais.DiretoriosAprovados.Count);
+        // UM POR AMBIENTE, e o numero vem da tabela em vez de ser escrito aqui: com o "2" literal,
+        // acrescentar o QAS130 reprovava este teste sem dizer nada sobre o defeito - e o defeito
+        // era justamente o ambiente que FALTAVA na lista, nao a quantidade dela.
+        Assert.Equal(FugaTES.Aplicacao.Configuracao.UnidadesSystemd.Aprovadas.Length,
+                     MotorSdCredenciais.DiretoriosAprovados.Count);
     }
 
     /// <summary>

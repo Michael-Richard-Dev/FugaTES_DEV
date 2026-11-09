@@ -31,12 +31,17 @@ public sealed class CarrierSystemdCredentials(string directory,AmbienteBanco? am
         // E o mesmo desenho do par (Environment, porta) em ToledoCallbackAdmission e do par
         // (banco, papel) em AmbientesBanco: o nome da unidade e CONTRATO, e atender um ambiente
         // novo e acrescenta-lo na lista, nominalmente. Diretorio de outro servico continua fora.
-        string[] aprovados=["/run/credentials/fugates-toledo-callback.service",
-                            "/run/credentials/fugates-callback-qas.service"];
+        //
+        // A LISTA NAO E MAIS ESCRITA AQUI. Ate 09/11/2026 estes dois nomes eram literais deste
+        // metodo, e o motor SD tinha a SUA propria copia da lista equivalente. O QAS130 subiu com
+        // as duas desatualizadas; o motor recusou a partida lendo o diretorio certo, e este
+        // receptor teria falhado depois pelo mesmo motivo, por outro codigo. Agora os dois leem
+        // UnidadesSystemd - ampliar continua sendo um ato nominal, mas vale para os dois de uma vez.
+        var aprovados=UnidadesSystemd.DiretoriosReceptor;
         var owner=UnixFileMode.UserRead|UnixFileMode.UserExecute;
         var serviceGroup=owner|UnixFileMode.GroupRead|UnixFileMode.GroupExecute;
         return (name is "carrier-hml-sap-user" or "carrier-hml-sap-password") &&
-            Array.IndexOf(aprovados,directory)>=0&&runtimeDirectory==directory&&!hasLinks&&
+            aprovados.Contains(directory,StringComparer.Ordinal)&&runtimeDirectory==directory&&!hasLinks&&
             (directoryMode==owner||directoryMode==serviceGroup)&&
             (parentMode&(UnixFileMode.GroupWrite|UnixFileMode.OtherWrite))==0;
     }
