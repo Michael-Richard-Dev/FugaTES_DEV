@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Acrescenta ao nginx as duas rotas do QAS120: /venda-qas120 e /recebimento-qas120.
+# Acrescenta ao nginx as rotas de UM ambiente de qualidade: /venda-<suf>, /recebimento-<suf> e
+# /contratos-sap-<suf>.
 #
 # POR QUE ROTAS COM SUFIXO, E NAO UM SERVER PROPRIO. As rotas do receptor sao CONSTANTES no
-# codigo (DevolutivaSdEndpoint.Route e GuardianCallbackEndpoint.Route). O receptor do QAS serve os
-# mesmos caminhos, na porta dele. Entao quem traduz /venda-qas120 para /api/guardian/set26/callback/
-# venda e o nginx - o proxy_pass leva o caminho canonico no fim. Mexer na constante criaria duas
-# verdades no codigo, uma por ambiente, e seria a origem do proximo cruzamento.
+# codigo (DevolutivaSdEndpoint.Route e GuardianCallbackEndpoint.Route). O receptor de cada QAS
+# serve os mesmos caminhos, na porta dele. Entao quem traduz /venda-qas120 para
+# /api/guardian/set26/callback/venda e o nginx - o proxy_pass leva o caminho canonico no fim.
+# Mexer na constante criaria duas verdades no codigo, uma por ambiente, e seria a origem do
+# proximo cruzamento.
 #
 # O QUE E DERIVADO, E POR QUE. A lista de origens permitidas NAO e digitada aqui: ela e copiada,
-# linha por linha, do bloco /venda que esta no ar hoje. O Guardian e o MESMO nos dois ambientes,
+# linha por linha, do bloco /venda que esta no ar hoje. O Guardian e o MESMO nos ambientes,
 # entao a lista tem de ser a mesma - e redigitar uma lista de IPs e como se escreve um buraco.
 #
 # COMO ELE SE PROVA. Retrata a resposta de todas as rotas do DEV antes e depois. Se qualquer uma
@@ -16,11 +18,33 @@
 # producao: a unica mudanca aceitavel e nenhuma.
 #
 # Uso:  sudo ./instalar-rotas-qas.sh {conferir|aplicar|reverter}
+#       sudo ./instalar-rotas-qas.sh conferir AMB=QAS130
 set -euo pipefail
+
+# O AMBIENTE PODE VIR COMO ARGUMENTO, e nao so como variavel - ver ambiente-qas.sh.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
+
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente instalar, e adivinhar seria o erro" >&2
+  echo "mais caro possivel aqui." >&2
+  exit 1
+}
+. "$TABELA"
 
 DIR="${DIR:-/etc/nginx/sites-enabled}"
 GUARDA="${GUARDA:-/var/backups/fugates/nginx}"
-PORTA_QAS="${PORTA_QAS:-18087}"
+PORTA_QAS="${PORTA_QAS:-$PORTA_RECEPTOR}"
 NGINX="${NGINX:-nginx}"
 
 CANONICA_VENDA=/api/guardian/set26/callback/venda
@@ -34,39 +58,56 @@ CANONICA_SAP=/api/v1/integracoes/sap/contratos
 # Antes eram tres lugares repetindo o mesmo par - a declaracao, a conferencia da copia e a
 # montagem. Acrescentar a rota do SAP exigiria lembrar dos tres; esquecer um deixaria a rota
 # existir sem ser conferida, ou ser conferida sem existir.
+# UMA LISTA SO, "rota do ambiente : caminho canonico do DEV".
+#
+# Antes eram tres lugares repetindo o mesmo par - a declaracao, a conferencia da copia e a
+# montagem. Acrescentar a rota do SAP exigiria lembrar dos tres; esquecer um deixaria a rota
+# existir sem ser conferida, ou ser conferida sem existir.
+#
+# A ORDEM E A ORIGINAL DE PROPOSITO. A correspondencia e EXATA, entao ordem nao muda
+# comportamento no nginx - mas muda o DIFF do conferir, e a regra combinada com o operador e que
+# qualquer linha diferente no QAS120 significa parar. Uma diferenca cosmetica gastaria aquela
+# parada a toa.
 PARES=(
-  "/venda-qas120:$CANONICA_VENDA"
-  "/recebimento-qas120:$CANONICA_RECEB"
-  "/contratos-sap-qas120:$CANONICA_SAP"
-  # ROTA HERDADA, e ela existe por causa de contratos JA CRIADOS.
-  #
-  # Ate 07/11/2026 a constante AcmR104Bindings.InternalHmlUrlQas dizia
-  # "/api/guardian/set26/callback/recebimento-qas" - caminho que este nginx nunca expos. Os
-  # contratos criados naquele intervalo (o 0000000003 entre eles) foram gravados NO GUARDIAN com
-  # essa url dentro, e isso nao se corrige daqui: o Guardian guarda a url do pre-cadastro e a
-  # chama depois. Sem esta rota, a pesagem deles bate em 404 para sempre.
-  #
-  # A constante ja foi corrigida para /recebimento-qas120, entao contrato NOVO nao usa este
-  # caminho. Esta linha atende so os antigos, e pode sair quando nenhum deles tiver pesagem
-  # pendente. Correspondencia EXATA, como todas: ela nao encosta no /recebimento do DEV110.
-  "/api/guardian/set26/callback/recebimento-qas:$CANONICA_RECEB"
-  # A ROTA QUE O GUARDIAN REALMENTE CHAMA, e ela nasce de como ELE monta a chamada.
-  #
-  # O cadastro da integracao tem dois campos: "URL" e "WebMetodo / API". O Guardian CONCATENA os
-  # dois. No DEV110 isso casa por acaso feliz - base ".../set26/callback/" + metodo "recebimento"
-  # da o caminho canonico, que existe. No QAS o metodo e "recebimento-qas120", e a concatenacao
-  # da ".../set26/callback/recebimento-qas120", que nao existia: as rotas do QAS foram postas na
-  # RAIZ (/recebimento-qas120).
-  #
-  # Quem estava fora do padrao era o nosso nginx, nao o cadastro do operador. Em 07/11/2026 a
-  # pesagem do ticket 0030406 levou 404 por isso, e o diagnostico so fechou quando ele mostrou a
-  # tela: a concatenacao nao aparece em lugar nenhum dos nossos logs.
-  #
-  # As duas formas passam a existir. A da raiz continua valendo para quem a use.
-  "/api/guardian/set26/callback/recebimento-qas120:$CANONICA_RECEB"
-  "/api/guardian/set26/callback/venda-qas120:$CANONICA_VENDA"
+  "/venda-$SUF_ROTA:$CANONICA_VENDA"
+  "/recebimento-$SUF_ROTA:$CANONICA_RECEB"
+  "/contratos-sap-$SUF_ROTA:$CANONICA_SAP"
 )
 
+# A ROTA HERDADA E SO DO QAS120, e existe por causa de contratos JA CRIADOS.
+#
+# Ate 07/11/2026 a constante AcmR104Bindings.InternalHmlUrlQas dizia
+# ".../set26/callback/recebimento-qas" - sem numero, caminho que o nginx nunca expos. Os
+# contratos criados naquele intervalo (o 0000000003 entre eles) foram gravados NO GUARDIAN com
+# essa url dentro, e isso nao se corrige daqui: o Guardian guarda a url do pre-cadastro e a chama
+# depois. Sem esta rota, a pesagem deles bate em 404 para sempre.
+#
+# O QAS130 NAO TEM ESSE PASSADO: nenhum contrato dele nasceu com aquela url, entao cria-la la
+# seria expor um caminho que ninguem chama. Rota que existe sem ser chamada e superficie a toa, e
+# daqui a um ano ninguem sabe por que ela esta ali.
+#
+# Ela pode sair do QAS120 quando nenhum daqueles contratos tiver pesagem pendente.
+if [ "$NOME" = QAS120 ]; then
+  PARES+=("/api/guardian/set26/callback/recebimento-qas:$CANONICA_RECEB")
+fi
+
+# A ROTA QUE O GUARDIAN REALMENTE CHAMA, e ela nasce de como ELE monta a chamada.
+#
+# O cadastro da integracao tem dois campos: "URL" e "WebMetodo / API". O Guardian CONCATENA os
+# dois. No DEV110 isso casa por acaso feliz - base ".../set26/callback/" + metodo "recebimento"
+# da o caminho canonico, que existe. No QAS o metodo leva o sufixo do ambiente, e a concatenacao
+# da ".../set26/callback/recebimento-<suf>", que nao existia: as rotas do QAS foram postas na
+# RAIZ (/recebimento-<suf>).
+#
+# Quem estava fora do padrao era o nosso nginx, nao o cadastro do operador. Em 07/11/2026 a
+# pesagem do ticket 0030406 levou 404 por isso, e o diagnostico so fechou quando ele mostrou a
+# tela: a concatenacao nao aparece em lugar nenhum dos nossos logs.
+#
+# As duas formas passam a existir. A da raiz continua valendo para quem a use.
+PARES+=(
+  "/api/guardian/set26/callback/recebimento-$SUF_ROTA:$CANONICA_RECEB"
+  "/api/guardian/set26/callback/venda-$SUF_ROTA:$CANONICA_VENDA"
+)
 # As rotas do DEV, que NAO podem mudar de resposta.
 ROTAS_DEV=(
   /api/guardian/set26/callback/
@@ -157,15 +198,15 @@ origens_de() {
 # estava la.
 montar_rota() {   # $1 rota do QAS, $2 caminho canonico, $3 arquivo
   printf '\n'
-  printf '    # QAS120 - acrescentado em %s pelo instalar-rotas-qas.sh\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  printf '    # '"$NOME"' - acrescentado em %s pelo instalar-rotas-qas.sh\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf '    # Este bloco e o de %s COPIADO. Mudam tres coisas:\n' "$2"
-  printf '    #   o location (sufixo -qas120), o proxy_pass (porta %s + caminho canonico, porque a\n' "$PORTA_QAS"
+  printf '    #   o location (sufixo -'"$SUF_ROTA"'), o proxy_pass (porta %s + caminho canonico, porque a\n' "$PORTA_QAS"
   printf '    #   rota e constante no codigo) e o arquivo de log. O controle de acesso, o\n'
   printf '    #   limit_except e o tratamento de cabecalhos sao os mesmos do DEV, de proposito.\n'
   bloco_de "$2" "$3" \
     | sed -E "1s#location[[:space:]]*=[[:space:]]*[^ {]+#location = $1#" \
     | sed -E "s#proxy_pass[[:space:]]+http://127\.0\.0\.1:[0-9]+[^;]*;#proxy_pass http://127.0.0.1:$PORTA_QAS$2;#" \
-    | sed -E "s#(access_log[[:space:]]+[^ ]+)\.log#\1-qas120.log#"
+    | sed -E "s#(access_log[[:space:]]+[^ ]+)\.log#\1-$SUF_ROTA.log#"
 }
 
 # O bloco gerado perdeu alguma diretiva do original?
@@ -214,14 +255,14 @@ conferir)
     echo "   junto na copia, com o limit_except e o tratamento de cabecalhos."
   fi
   echo
-  echo "as rotas, agora (as -qas120 devem dar 404: ainda nao existem):"
+  echo "as rotas, agora (as -$SUF_ROTA devem dar 404: ainda nao existem):"
   retratar | sed 's/^/   /'
   echo
   echo "como as rotas do QAS ficariam:"
-  montar_rota /venda-qas120 "$CANONICA_VENDA" "$A" | sed "s/^/   /"
+  montar_rota /venda-$SUF_ROTA "$CANONICA_VENDA" "$A" | sed "s/^/   /"
   echo
   echo "o bloco do QAS perdeu alguma diretiva do original?"
-  if conferir_copia /venda-qas120 "$CANONICA_VENDA" "$A"; then
+  if conferir_copia /venda-$SUF_ROTA "$CANONICA_VENDA" "$A"; then
     echo "   nenhuma: contagem igual em allow, deny, limit_except, proxy_set_header e access_log"
   fi
   CONCLUIDO=1
@@ -278,7 +319,7 @@ aplicar)
   # A primeira versao fazia FIM = INICIO + (linhas do bloco) - 1, contando as linhas com
   # "grep -c ." - que conta so as NAO VAZIAS. O bloco /venda real tem linhas em branco dentro,
   # entao o FIM saia curto e as rotas do QAS eram inseridas DENTRO do location do DEV. O nginx
-  # recusou com "location /venda-qas120 cannot be inside the exact location .../venda", e o desfazer
+  # recusou com "location /venda-<suf> cannot be inside the exact location .../venda", e o desfazer
   # devolveu o arquivo - funcionou, mas e uma falha que nao deveria ter chegado na VM.
   #
   # O ENSAIO NAO TINHA COMO PEGAR: o meu "nginx -t" falso respondia sucesso para qualquer
@@ -362,11 +403,11 @@ aplicar)
 
   echo
   echo "Pronto. O Guardian do QAS pode apontar para:"
-  echo "   http://<este-host>/venda-qas120           (devolutiva de SD - Guardian)"
-  echo "   http://<este-host>/contratos-sap-qas120   (contrato - SAP)"
-  echo "   http://<este-host>/recebimento-qas120     (pesagem de recebimento - Guardian)"
+  echo "   http://<este-host>/venda-$SUF_ROTA           (devolutiva de SD - Guardian)"
+  echo "   http://<este-host>/contratos-sap-$SUF_ROTA   (contrato - SAP)"
+  echo "   http://<este-host>/recebimento-$SUF_ROTA     (pesagem de recebimento - Guardian)"
   echo
-  echo "  SOBRE O /recebimento-qas120: a rota existe e o nginx a entrega, mas a admissao do"
+  echo "  SOBRE O /recebimento-$SUF_ROTA: a rota existe e o nginx a entrega, mas a admissao do"
   echo "  /recebimento compara a porta local com 18086 ESCRITO NO CODIGO e exige Environment=DEV"
   echo "  (ToledoCallbackAdmission, linhas 36 e 60). Em $PORTA_QAS ela recusa com"
   echo "  TOLEDO_SOURCE_NOT_ALLOWED - nao e defeito desta rota nem do ambiente."
