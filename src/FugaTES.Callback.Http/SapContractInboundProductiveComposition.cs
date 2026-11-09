@@ -26,10 +26,12 @@ public static class SapContractInboundProductiveComposition
         if (bool.TryParse(configuration["SapContractInbound:OfflineEnabled"], out var offline) && offline)
             throw new InvalidOperationException("Productive and offline SAP inbound modes cannot coexist.");
         var securityMode = configuration["SapContractInbound:SecurityMode"];
-        if (securityMode is not ("LoopbackOnly" or "LoopbackBasicHttps"))
+        var privateIngress = SapCorporatePrivateIngress.Selected(configuration);
+        if (securityMode is not ("LoopbackOnly" or "LoopbackBasicHttps") && !privateIngress)
             throw new InvalidOperationException("SAP_INBOUND_SECURITY_MODE_REQUIRED");
-        if (string.IsNullOrWhiteSpace(configuration["SapInbound:BasicAuth:Username"]) ||
-            string.IsNullOrWhiteSpace(configuration["SapInbound:BasicAuth:Password"]))
+        if (privateIngress) SapCorporatePrivateIngress.ValidateConfiguration(configuration);
+        if (!privateIngress && (string.IsNullOrWhiteSpace(configuration["SapInbound:BasicAuth:Username"]) ||
+            string.IsNullOrWhiteSpace(configuration["SapInbound:BasicAuth:Password"])))
             throw new InvalidOperationException("SAP_INBOUND_BASIC_CONFIGURATION_REQUIRED");
 
         var connectionString = configuration.GetConnectionString(NpgsqlDataSourceFactory.ConnectionStringName);
@@ -71,7 +73,9 @@ public static class SapContractInboundProductiveComposition
         }
         else
         {
-            services.TryAddSingleton<NpgsqlDataSource>(_ => NpgsqlDataSourceFactory.Criar(connectionString));
+            services.TryAddSingleton<NpgsqlDataSource>(_ => privateIngress
+                ? NpgsqlDataSourceFactory.CriarAcm(connectionString, AmbientesBanco.Qas120)
+                : NpgsqlDataSourceFactory.Criar(connectionString));
             services.AddScoped<IContratoSapToledoVersaoStore, ContratoSapToledoVersaoStorePostgreSql>();
             services.AddScoped<IMotorIntegracaoRepository, RepositorioMotorIntegracaoPostgreSql>();
         }

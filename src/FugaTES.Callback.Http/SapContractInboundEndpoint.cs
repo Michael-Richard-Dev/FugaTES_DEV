@@ -37,12 +37,20 @@ public static class SapContractInboundEndpoint
             await WriteAsync(context, StatusCodes.Status403Forbidden, new { mensagem = "Acesso negado." });
             return;
         }
-        if (!IsAuthorized(context))
+        var configuration = context.RequestServices.GetRequiredService<IConfiguration>();
+        if (SapCorporatePrivateIngress.Selected(configuration))
+        {
+            if (SapCorporatePrivateIngress.DenialStatus(context) is { } denied)
+            {
+                await WriteAsync(context, denied, new { mensagem = "Acesso negado." });
+                return;
+            }
+        }
+        else if (!IsAuthorized(context))
         {
             await WriteAsync(context, StatusCodes.Status401Unauthorized, new { mensagem = "Acesso negado." });
             return;
         }
-        var configuration = context.RequestServices.GetRequiredService<IConfiguration>();
         if (configuration["SapContractInbound:SecurityMode"] == "LoopbackBasicHttps" &&
             (context.Request.Headers["X-Forwarded-Proto"].Count != 1 ||
              context.Request.Headers["X-Forwarded-Proto"][0] != "https"))
@@ -64,6 +72,11 @@ public static class SapContractInboundEndpoint
                 throw new ArgumentException("Contrato collection must contain exactly one item.");
 
             var snapshot = SapContractInboundMapper.MapearSnapshot(dto.Contrato.Single()!);
+            if (SapCorporatePrivateIngress.Selected(configuration) && !SapCorporatePrivateIngress.PlantAllowed(snapshot.Centro))
+            {
+                await WriteAsync(context, StatusCodes.Status422UnprocessableEntity, new { mensagem = "SAP_INBOUND_SCOPE_NOT_AUTHORIZED" });
+                return;
+            }
             var automaticText = configuration["SapContractInbound:AutomaticProcessingEnabled"];
             if (automaticText is not null && !bool.TryParse(automaticText, out _))
             {
