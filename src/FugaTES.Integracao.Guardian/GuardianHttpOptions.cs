@@ -55,4 +55,12 @@ public sealed class GuardianHttpException(string message, Exception? innerExcept
 {
     public int? BusinessErrorCode { get; init; }
     public int? HttpStatusCode { get; init; }
+
+    /// <summary>
+    /// A mensagem de recusa do Guardian, ja em forma segura (sem controle, espaco normalizado,
+    /// cortada), e os NOMES dos elementos que vieram na resposta. Os nomes sao esquema, nao dado:
+    /// servem para a proxima leitura ser dirigida ao campo certo em vez de adivinhada.
+    /// </summary>
+    public string? BusinessMessage { get; init; }
+    public string? ResponseElements { get; init; }
 }

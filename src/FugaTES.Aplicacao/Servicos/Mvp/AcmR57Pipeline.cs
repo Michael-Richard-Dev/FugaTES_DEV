@@ -75,8 +75,8 @@ public sealed partial class AcmR57Pipeline(IContratoSapToledoVersaoStore contrat
         if(callbackCorrelation is null)return await PreBlock("R104_CALLBACK_CORRELATION_UNAVAILABLE");
         var digest=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plan))));
         string Metadata(long? sequence)=>"R57:"+(sequence?.ToString(CultureInfo.InvariantCulture)??"")+":"+digest;
-        ResultadoFluxoMvp State(StatusFluxoMvp status,string step,long? sequence=null,string? code=null,ProtocoloAcmR57? protocol=null)
-            =>new(status,claim.CorrelationId,step,ResultadoFuncional:Metadata(sequence),Erro:code,
+        ResultadoFluxoMvp State(StatusFluxoMvp status,string step,long? sequence=null,string? code=null,ProtocoloAcmR57? protocol=null,string? categoria=null)
+            =>new(status,claim.CorrelationId,step,ResultadoFuncional:Metadata(sequence),Erro:code,ErroCategoria:categoria,
                 ProtocoloGuardian:protocol?.Id.ToString(CultureInfo.InvariantCulture),NumeroTicketGuardian:protocol?.NumeroTicket,
                 ErroReprocessavel:code is null?null:false);
         var soapWasConfirmed=initialStage=="R57_SOAP_CONFIRMED";
@@ -168,9 +168,14 @@ public sealed partial class AcmR57Pipeline(IContratoSapToledoVersaoStore contrat
                 antesEscrita?.Invoke();
                 ResultadoContratoGuardianComResposta created;
                 try{created=await soap.CadastrarComRespostaAsync(plan.Contrato,ct);}
-                catch(Exception ex) when(ex is IAcmGuardianBusinessFailure{BusinessErrorCode:not null and not 0})
+                // O CODIGO DO GUARDIAN VAI PARA O ESTADO. Ate 09/11/2026 este catch reconhecia a recusa
+                // pelo codigo de negocio e jogava o codigo fora: o banco guardava "recusado" e ninguem
+                // sabia por que. A categoria nao casa com o padrao de reprocessavel do manual retry
+                // (TIMEOUT|INDETERMIN|OUTCOME_UNKNOWN), entao ela nao muda o que ja era definitivo.
+                catch(Exception ex) when(ex is IAcmGuardianBusinessFailure{BusinessErrorCode:not null and not 0} negocio)
                 {
-                    var failed=State(StatusFluxoMvp.FalhaNaoReprocessavel,"R57_SOAP_FAILED",code:"R57_SOAP_BUSINESS_REJECTED").Normalizar();
+                    var failed=State(StatusFluxoMvp.FalhaNaoReprocessavel,"R57_SOAP_FAILED",code:"R57_SOAP_BUSINESS_REJECTED",
+                        categoria:"GUARDIAN_SOAP_"+negocio.BusinessErrorCode!.Value.ToString(CultureInfo.InvariantCulture)).Normalizar();
                     return await Save("R57_SOAP_ARMED",failed)?failed:armed;
                 }
                 catch{return armed;}

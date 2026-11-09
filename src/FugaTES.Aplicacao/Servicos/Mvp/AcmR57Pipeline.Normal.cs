@@ -70,8 +70,10 @@ public sealed partial class AcmR57Pipeline
         long? sequence = null;
         string protocolDigest = "";
         string Metadata() => "U:" + contractDigest + ":" + protocolDigest + ":" + sequence?.ToString(CultureInfo.InvariantCulture);
-        ResultadoFluxoMvp State(StatusFluxoMvp status, string step, string? error = null, ProtocoloAcmR57? protocol = null) =>
+        ResultadoFluxoMvp State(StatusFluxoMvp status, string step, string? error = null, ProtocoloAcmR57? protocol = null,
+            string? categoria = null) =>
             new ResultadoFluxoMvp(status, claim.CorrelationId, step, ResultadoFuncional: Metadata(), Erro: error,
+                ErroCategoria: categoria,
                 ProtocoloGuardian: protocol?.Id.ToString(CultureInfo.InvariantCulture), NumeroTicketGuardian: protocol?.NumeroTicket,
                 ErroReprocessavel: error is null ? null : false).Normalizar();
         var confirmedContract = stage is soapDone or protocolBlocked or done;
@@ -165,10 +167,17 @@ public sealed partial class AcmR57Pipeline
                 }
                 ResultadoContratoGuardianComResposta response;
                 try { response = await soap.CadastrarComRespostaAsync(contract.Contrato, ct); }
-                catch (Exception ex) when (ex is IAcmGuardianBusinessFailure { BusinessErrorCode: not null and not 0 })
+                // O CODIGO DO GUARDIAN VAI PARA O ESTADO. Ate 09/11/2026 este catch reconhecia a recusa
+                // pelo codigo de negocio e jogava o codigo FORA: os contratos 7 e 8 do QAS120 pararam
+                // aqui com "recusado" gravado e nada que dissesse por que - nem no banco nem no journal.
+                // A categoria nao casa com o padrao de reprocessavel do manual retry
+                // (TIMEOUT|INDETERMIN|OUTCOME_UNKNOWN), entao ela nao transforma em reprocessavel o que
+                // ja era definitivo.
+                catch (Exception ex) when (ex is IAcmGuardianBusinessFailure { BusinessErrorCode: not null and not 0 } negocio)
                 {
                     using var capture = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                    var failed = State(StatusFluxoMvp.FalhaNaoReprocessavel, "R165U_SOAP_FAILED", "R165U_SOAP_BUSINESS_REJECTED");
+                    var failed = State(StatusFluxoMvp.FalhaNaoReprocessavel, "R165U_SOAP_FAILED", "R165U_SOAP_BUSINESS_REJECTED",
+                        categoria: "GUARDIAN_SOAP_" + negocio.BusinessErrorCode!.Value.ToString(CultureInfo.InvariantCulture));
                     return await Save(soapArmed, failed, capture.Token) ? failed : armed;
                 }
                 catch { return armed; }
