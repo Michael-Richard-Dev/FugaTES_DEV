@@ -23,13 +23,34 @@
 
 set -euo pipefail
 
-ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
+# O AMBIENTE PODE VIR COMO ARGUMENTO, e nao so como variavel - ver ambiente-qas.sh.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
+
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente instalar, e adivinhar seria o erro" >&2
+  echo "mais caro possivel aqui." >&2
+  exit 1
+}
+. "$TABELA"
+
+ENV_QAS="${ENV_QAS:-$DIR_PADRAO}"
 UNIDADES="${UNIDADES:-/etc/systemd/system}"
 ENV_ACM="$ENV_QAS/acm-motor.env"
 PASSFILE="$ENV_QAS/pg.pass"
 
 DEV_ACM="${DEV_ACM:-fugates-acm-motor-dev}"
-UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
+UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
 
 # RELEASE PROPRIO DO QAS, quando o do DEV nao serve.
 #
@@ -44,13 +65,13 @@ UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # deliberadamente um caminho que VOCE informa: apontar para um diretorio errado faria o QAS rodar
 # um binario qualquer, e adivinhar isso nao e tarefa de script.
 REL_QAS="${REL_QAS:-}"
-QAS_MT="${QAS_MT:-fugates-sd-protocolo-qas}"
+QAS_MT="${QAS_MT:-$UNIDADE_SD}"
 
-SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
-SAP_QAS_CLI='120'
-BANCO_QAS='fugates_qas'
-PAPEL_ACM='fugates_qas_acm_app'
-MARCADOR='PREENCHA_COM_O_VALOR_DO_QAS120'
+SAP_QAS_URL="$SAP_URL"
+SAP_QAS_CLI="$SAP_CLI"
+BANCO_QAS="$BANCO"
+# PAPEL_ACM ja vem da tabela.
+MARCADOR="PREENCHA_COM_O_VALOR_DO_$NOME"
 
 # O RECORTE E O QUE DECIDE O QUE PODE SER DESPACHADO, E O CODIGO ACEITA UM SO.
 #
@@ -80,7 +101,7 @@ CENTROS_OK='3011 3008'   # CentrosAcm.Permitidos; o codigo recusa qualquer outro
 # e separado: com false, MvpOrchestrationComposition nao le AcmR57NormalOptions e os 28 campos
 # AcmR57__Normal__* nao existem para o motor.
 #
-# Padrao 0 porque o QAS120 nao tem os atestados dele: assinatura Guardian, autorizacao, rota de
+# Padrao 0 porque o $NOME nao tem os atestados dele: assinatura Guardian, autorizacao, rota de
 # callback e evidencias foram concedidas ao DEV. Com R57=1 as chaves voltam, como marcador.
 R57="${R57:-0}"
 case "$R57" in 0|1) ;; *) echo "R57 aceita 0 ou 1."; exit 1 ;; esac
@@ -89,11 +110,11 @@ case "$R57" in 0|1) ;; *) echo "R57 aceita 0 ou 1."; exit 1 ;; esac
 # conhece, nao uma suposicao minha.
 #
 # O Guardian e uma instancia so (guardian.cloudprix.com.br, HML). Email, senha e assinatura
-# identificam a CONTA da empresa; "DEV110 contra QAS120" e distincao do FugaTES e do SAP, e pode
+# identificam a CONTA da empresa; "DEV110 contra $NOME" e distincao do FugaTES e do SAP, e pode
 # nao existir do lado do Guardian. Se a conta e a mesma, reusa-la nao afirma nada de falso.
 #
 # O que NAO entra aqui em nenhuma hipotese e a AuthorizationReference: ela registra que alguem
-# autorizou aquele despacho, naquele ambiente. Essa continua sendo do QAS120, sempre.
+# autorizou aquele despacho, naquele ambiente. Essa continua sendo do $NOME, sempre.
 #
 # Com CONTA_GUARDIAN preenchido com uma referencia sua, as tres credenciais e o
 # ContratoSoapInternalHmlHttpApproved sao herdados do DEV de DISCO PARA DISCO, sem passar pela
@@ -182,10 +203,10 @@ proprias() {
 # AuthorizationReference, ExecutionAuthorized, CallbackUrl e uns vinte campos *Evidence,
 # *Approved e *Verified. Duas consequencias, nenhuma visivel no journal:
 #
-#  - a assinatura do DEV faz o QAS120 ASSINAR COMO O DEV no Guardian - o mesmo erro que a chave
+#  - a assinatura do DEV faz o $NOME ASSINAR COMO O DEV no Guardian - o mesmo erro que a chave
 #    MASTERDATA do motor MM existe para evitar, repetido por heranca em bloco;
 #  - um campo de atestado AFIRMA que uma aprovacao foi concedida e contra qual ambiente a prova
-#    foi feita. Copia-lo para o QAS120 afirma uma autorizacao que ninguem deu ao QAS120. Trocar
+#    foi feita. Copia-lo para o $NOME afirma uma autorizacao que ninguem deu ao $NOME. Trocar
 #    esse campo muda a EVIDENCIA, nao o fato.
 #
 # O casamento e por NOME, de proposito: chave nova que termine em Evidence, Approved, Verified,
@@ -256,7 +277,7 @@ conferir)
   fi
   echo "   ESCOPO ............................ $ESCOPO"
   if [ "$R57" = 1 ]; then
-    echo "   R57 ............................... 1  (pipeline AcmR57:Normal LIGADO - exige os atestados do QAS120)"
+    echo "   R57 ............................... 1  (pipeline AcmR57:Normal LIGADO - exige os atestados do $NOME)"
   else
     echo "   R57 ............................... 0  (AcmR57:Normal desligado; as 28 chaves dele nao sao lidas)"
   fi
@@ -282,7 +303,7 @@ preparar)
     # O cabecalho vai com ">" e TRUNCA: qualquer coisa escrita antes dele seria apagada. A
     # declaracao da conta Guardian vem depois, por isso, e nao antes.
     {
-      echo "# Ambiente do motor ACM do QAS120. Montado a partir das CHAVES do $DEV_ACM, com os"
+      echo "# Ambiente do motor ACM do $NOME. Montado a partir das CHAVES do $DEV_ACM, com os"
       echo "# valores EFETIVOS - nao a pilha de drop-ins do DEV."
       echo "#"
       echo "# As linhas marcadas com $MARCADOR sao suas."
@@ -292,7 +313,7 @@ preparar)
         echo "#"
         echo "# A conta do Guardian aqui e a MESMA do $DEV_ACM, por declaracao do operador em"
         echo "# $(date -u +%Y-%m-%dT%H:%M:%SZ), referencia $CONTA_GUARDIAN."
-        echo "# A AuthorizationReference do recorte NAO vem dessa declaracao: ela e do QAS120."
+        echo "# A AuthorizationReference do recorte NAO vem dessa declaracao: ela e do $NOME."
       } >> "$ENV_ACM"
     fi
     while read -r k; do
@@ -304,7 +325,7 @@ preparar)
       # false o codigo vai para AcmR57RuntimeDisabled e nao toca em nenhum destes campos.
       #
       # Em 07/11/2026 eu herdei Normal__Enabled=true do DEV, e isso obrigava o operador a
-      # preencher 28 atestados que o QAS120 ainda nao tem - inventar valor ali seria fabricar o
+      # preencher 28 atestados que o $NOME ainda nao tem - inventar valor ali seria fabricar o
       # atestado, e deixar em branco faria o motor recusar a partida. Com R57=0 as chaves nem
       # entram no arquivo: ausente e o que "nao usado" significa.
       case "$k" in
@@ -335,16 +356,16 @@ preparar)
 
     {
       echo ""
-      echo "# ---- as do QAS120, trocadas de proposito ----"
+      echo "# ---- as do $NOME, trocadas de proposito ----"
       if [ "$R57" = 1 ]; then
         echo "AcmR57__Normal__Enabled=true"
       else
         echo "# Normal desligado: sem ele os 28 campos AcmR57__Normal__* nao sao lidos"
-        echo "# (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o QAS120 tiver os"
+        echo "# (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o $NOME tiver os"
         echo "# atestados dele - assinatura Guardian, autorizacao, rota de callback, evidencias."
         echo "AcmR57__Normal__Enabled=false"
       fi
-      echo "ConnectionStrings__FugaTES=Host=127.0.0.1;Port=5433;Database=$BANCO_QAS;Username=$PAPEL_ACM;Search Path=fugates;Passfile=$PASSFILE;Enlist=false;Include Error Detail=false;Timeout=5;Command Timeout=15;Application Name=FugaTES.ACM.QAS120"
+      echo "ConnectionStrings__FugaTES=Host=127.0.0.1;Port=5433;Database=$BANCO_QAS;Username=$PAPEL_ACM;Search Path=fugates;Passfile=$PASSFILE;Enlist=false;Include Error Detail=false;Timeout=5;Command Timeout=15;Application Name=FugaTES.ACM.$NOME"
       echo "Sap__BaseUrl=$SAP_QAS_URL"
       echo "Sap__SapClient=$SAP_QAS_CLI"
       echo ""
@@ -383,15 +404,15 @@ preparar)
     fi
     if [ "$naousadas" != 0 ]; then
       echo "   $naousadas chaves AcmR57__Normal__* NAO entraram: com AcmR57__Normal__Enabled=false o"
-      echo "   motor nao as le (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o QAS120"
+      echo "   motor nao as le (MvpOrchestrationComposition.cs:57). Ligue com R57=1 quando o $NOME"
       echo "   tiver os atestados dele."
     fi
     [ -n "$vazias" ] && echo "   chaves que o DEV declara VAZIAS, nao copiadas:$vazias"
     if [ -n "$lista_at" ]; then
       echo
       echo "   NAO COPIEI ESTAS - elas afirmam uma aprovacao, ou sao credencial do Guardian do DEV."
-      echo "   Copiar a assinatura faria o QAS120 assinar COMO o DEV; copiar um campo de evidencia"
-      echo "   afirmaria uma autorizacao que ninguem deu ao QAS120:"
+      echo "   Copiar a assinatura faria o $NOME assinar COMO o DEV; copiar um campo de evidencia"
+      echo "   afirmaria uma autorizacao que ninguem deu ao $NOME:"
       for k in $lista_at; do echo "      $k"; done
     fi
     if [ -n "$lista_rev" ]; then
@@ -415,7 +436,7 @@ preparar)
   else
     echo "  Duas sao o contrato e o centro do recorte piloto;"
   fi
-  echo "  as outras sao atestado ou credencial, e cada uma precisa do valor DO QAS120 - nao o do"
+  echo "  as outras sao atestado ou credencial, e cada uma precisa do valor DO $NOME - nao o do"
   echo "  DEV. Para localiza-las:"
   echo "     sudo grep -n $MARCADOR $ENV_ACM"
   echo
@@ -454,11 +475,11 @@ aplicar)
       *) echo "A cadeia de conexao nao tem: $exigido"; echo "Nada foi alterado."; CONCLUIDO=1; exit 1 ;;
     esac
   done
-  echo "== o par (banco, papel), a porta e o passfile sao do QAS120"
+  echo "== o par (banco, papel), a porta e o passfile sao do $NOME"
 
-  grep -qx "Sap__BaseUrl=$SAP_QAS_URL" "$ENV_ACM" || { echo "Sap__BaseUrl nao e a do QAS120. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  grep -qx "Sap__BaseUrl=$SAP_QAS_URL" "$ENV_ACM" || { echo "Sap__BaseUrl nao e a do $NOME. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   grep -qx "Sap__SapClient=$SAP_QAS_CLI" "$ENV_ACM" || { echo "Sap__SapClient nao e $SAP_QAS_CLI. Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  echo "== o par SAP e (QAS120, client $SAP_QAS_CLI)"
+  echo "== o par SAP e ($NOME, client $SAP_QAS_CLI)"
 
 
   # EXATAMENTE UM RECORTE. Dois fazem EhValida() falso e o motor recusa a partida; zero faz o
@@ -486,13 +507,13 @@ aplicar)
       ""|PENDENTE|NOT_APPROVED|"NAO VALIDADO")
         echo "MotorIntegracao__AcmAutomatico__AuthorizationReference esta vazia ou e um texto de"
         echo "espera, e AcmAutomaticoOptions.EhValida() recusa exatamente esses valores. O recorte"
-        echo "automatico precisa de uma autorizacao REAL do QAS120."
+        echo "automatico precisa de uma autorizacao REAL do $NOME."
         echo "Nada foi alterado."; CONCLUIDO=1; exit 1
         ;;
     esac
     ref_dev="$(valor_efetivo "$DEV_ACM" MotorIntegracao__AcmAutomatico__AuthorizationReference)"
     if [ -n "$ref_dev" ] && [ "$ref" = "$ref_dev" ]; then
-      echo "A autorizacao do recorte e a MESMA do DEV110: isso afirma para o QAS120 uma aprovacao"
+      echo "A autorizacao do recorte e a MESMA do DEV110: isso afirma para o $NOME uma aprovacao"
       echo "que foi concedida ao DEV. Nada foi alterado."
       CONCLUIDO=1; exit 1
     fi
@@ -574,13 +595,13 @@ aplicar)
     [ -d "$REL" ] || { echo "REL_QAS=$REL nao existe. Nada foi alterado."; CONCLUIDO=1; exit 1; }
     DLL="$REL/FugaTES.HostIntegracao.dll"
     [ -f "$DLL" ] || { echo "Nao achei $DLL. O pacote foi extraido ai? Nada foi alterado."; CONCLUIDO=1; exit 1; }
-    # O binario TEM de conhecer o QAS120, senao a unidade sobe e morre com
+    # O binario TEM de conhecer o $NOME, senao a unidade sobe e morre com
     # R165R_ACM_CONNECTION_METADATA_REQUIRED - que fala de metadado e nao de versao. Literal do
     # .NET e UTF-16 no assembly, por isso o tr antes do grep.
     ALVO="$REL/FugaTES.Aplicacao.dll"
     [ -f "$ALVO" ] || { echo "Nao achei $ALVO. Nada foi alterado."; CONCLUIDO=1; exit 1; }
     if [ "$(tr -d '\0' < "$ALVO" | grep -c "$PAPEL_ACM" || true)" = 0 ]; then
-      echo "O release em $REL NAO conhece o $PAPEL_ACM - e anterior ao suporte ao QAS120."
+      echo "O release em $REL NAO conhece o $PAPEL_ACM - e anterior ao suporte ao $NOME."
       echo "Subir assim daria R165R_ACM_CONNECTION_METADATA_REQUIRED. Nada foi alterado."
       CONCLUIDO=1; exit 1
     fi
@@ -605,7 +626,7 @@ aplicar)
 
   {
     echo "[Unit]"
-    echo "Description=FugaTES ACM - motor de integracao, ambiente QAS120"
+    echo "Description=FugaTES ACM - motor de integracao, ambiente $NOME"
     echo "After=network-online.target postgresql.service"
     echo "Wants=network-online.target"
     echo ""
@@ -632,7 +653,7 @@ aplicar)
     echo "ProtectSystem=strict"
     echo "ProtectHome=true"
     echo "UMask=0077"
-    echo "SyslogIdentifier=fugates-acm-qas120"
+    echo "SyslogIdentifier=fugates-acm-$SUF_ROTA"
     echo ""
     echo "[Install]"
     echo "WantedBy=multi-user.target"
@@ -703,7 +724,7 @@ aplicar)
   fi
   echo "== o processo no ar (pid $PID_NO_AR) roda de $CWD_NO_AR"
   echo
-  echo "Pronto: o motor ACM do QAS120 esta ativo, no escopo de contrato do QAS120."
+  echo "Pronto: o motor ACM do $NOME esta ativo, no escopo de contrato do $NOME."
   CONCLUIDO=1
   ;;
 
@@ -719,10 +740,10 @@ reverter)
 *)
   echo "Uso: sudo $0 {conferir|preparar|aplicar|reverter}"
   echo "     ESCOPO=automatico (padrao, o mesmo do DEV) ou ESCOPO=piloto."
-  echo "     R57=1 liga o pipeline AcmR57:Normal, que exige os atestados do QAS120."
+  echo "     R57=1 liga o pipeline AcmR57:Normal, que exige os atestados do $NOME."
   echo "     CONTA_GUARDIAN=<sua referencia> declara que a conta Guardian e a mesma do DEV e"
   echo "     herda email, senha e assinatura - nunca a AuthorizationReference nem o"
-  echo "     ContratoSoapInternalHmlHttpApproved, que sao decisao do QAS120."
+  echo "     ContratoSoapInternalHmlHttpApproved, que sao decisao do $NOME."
   CONCLUIDO=1; exit 1
   ;;
 esac
