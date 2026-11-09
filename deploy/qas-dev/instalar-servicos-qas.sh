@@ -30,7 +30,7 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='64a5752f462a4b07034116b28d411b0f94a821b0196a47ad9c0a7e5f8448173e'
+SHA_CB='c73638c7ed24ed9b8287c8b0978933cc34b4883214467f806c87e5d8b4c290dc'
 SHA_MT='eb0ea8a0e9eb9aa3ec72acd18b02c25bb60f76580108f6d210bcff423ff9f83c'
 
 DEV_CB=fugates-toledo-callback
@@ -217,7 +217,7 @@ preparar)
   #
   # Esta guarda recusa ANTES de tocar em qualquer unidade. Enquanto aquele arquivo nao for
   # commitado, pacote de receptor construido de worktree limpo NAO serve para o QAS120.
-  MARCAS_CB="SapCorporatePrivateIngress"
+  MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode"
   for m in $MARCAS_CB; do
     achou=0
     for dll in "$REL_CB/$MARCA/FugaTES.Callback.Http.dll" "$REL_CB/$MARCA/FugaTES.Aplicacao.dll"; do
