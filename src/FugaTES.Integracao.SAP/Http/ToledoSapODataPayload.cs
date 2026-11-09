@@ -46,9 +46,13 @@ public static partial class ToledoSapODataPayload
   //
   // So na projecao ATUAL. As historicas reproduzem bytes ja auditados e continuam exigindo
   // digitos - corrigi-las seria reescrever o que foi enviado, nao corrigir o que vai sair.
+  // A varredura de 09/11/2026: os campos que carregam CODIGO DE CADASTRO DO GUARDIAN aceitam
+  // forma de codigo; Centro e IdPesagem continuam numeros, porque sao numero por natureza - o
+  // Centro e lista fechada e o IdPesagem vai ao SAP com PadLeft(10,'0'). O inventario completo,
+  // com o motivo de cada um, esta no receptor (ToledoPesagemCallbackDto).
   foreach(var name in new[]{"IdPesagem","Centro","IdPlanejamento","IdTransportadora","Material"})
-   if(root.ContainsKey(name))root[name]=name=="IdTransportadora"&&projection==Projection.Current
-    ? PartnerIdentifier(root[name],name,false)
+   if(root.ContainsKey(name))root[name]=(name is "IdTransportadora" or "Material" or "IdPlanejamento")&&projection==Projection.Current
+    ? GuardianIdentifier(root[name],name,false)
     : Identifier(root[name],name,name is "IdPesagem" or "Centro");
   // IdAgendamento VAI SEMPRE EM BRANCO ao SAP - decisao do operador em 08/11/2026.
   //
@@ -119,7 +123,7 @@ public static partial class ToledoSapODataPayload
    if(projection is Projection.Current or Projection.BeforeNameTruncation)foreach(var name in new[]{"PercentualDesdobro","PesoAntesDesconto","PesoAposDesconto"})NormalizeDecimalField(w,name);
    if(projection==Projection.Current){LimitSapName(w,"ParceiroNome",35);LimitSapName(w,"ParceiroEntregaNome",50);}
    foreach(var name in new[]{"ContratoACM","IdParceiro","IdParceiroEntrega"})if(w.ContainsKey(name))w[name]=projection==Projection.Current&&name!="ContratoACM"
-    ? PartnerIdentifier(w[name],name,name=="IdParceiro")
+    ? GuardianIdentifier(w[name],name,name=="IdParceiro")
     : Identifier(w[name],name,name is "ContratoACM" or "IdParceiro");
    foreach(var name in new[]{"Indice","NrIndiceTotal"}){if(!int.TryParse(Scalar(w[name]),NumberStyles.None,CultureInfo.InvariantCulture,out var n)||n<0)throw Bad("SAP_WEIGHING_INDEX_INVALID");w[name]=n;}
    if(!indexes.Add(w["Indice"]!.GetValue<int>())||w["NrIndiceTotal"]!.GetValue<int>()!=weights.Count)throw Bad("SAP_WEIGHING_INDEX_INVALID");
@@ -162,7 +166,7 @@ public static partial class ToledoSapODataPayload
  static string Identifier(JsonNode? node,string field,bool required)
  {var text=Scalar(node);if((required&&text.Length==0)||text.Length>30||!text.All(char.IsAsciiDigit))throw Bad("SAP_IDENTIFIER_INVALID_"+field.ToUpperInvariant());return text;}
  // Extend only the current BP projection. Keep numeric and historical wire bytes unchanged.
- static string PartnerIdentifier(JsonNode? node,string field,bool required)
+ static string GuardianIdentifier(JsonNode? node,string field,bool required)
  {
   var value=Scalar(node);
   if(value.All(char.IsAsciiDigit))return Identifier(node,field,required);

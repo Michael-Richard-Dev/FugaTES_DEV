@@ -53,9 +53,28 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         var type=Scalar(fields,"TipoPesagem",true)!;
         if(type is not ("E" or "S"))type=Identifier(fields,"TipoPesagem",true)!;
         var id=Identifier(fields,"IdPesagem",true)!;
-        var center=Identifier(fields,"Centro",true)!;var material=Identifier(fields,"Material",true)!;
+        var center=Identifier(fields,"Centro",true)!;
+        // A VARREDURA DE 09/11/2026, pedida pelo operador depois do terceiro campo da mesma
+        // familia derrubar uma pesagem. Todo campo que carrega CODIGO DE CADASTRO DO GUARDIAN
+        // passa a aceitar forma de codigo; os que sao numero por natureza continuam digitos, e o
+        // motivo de cada um esta escrito aqui - para o proximo nao ter de deduzir:
+        //
+        //   Material        -> CODIGO do Guardian. O proprio ACM ja suporta material alfanumerico
+        //                      ("000ABC", "MAT-TEST.01" nos testes de material dinamico), entao um
+        //                      contrato com material assim seria recusado na porta como o
+        //                      FU000002 foi.
+        //   IdPlanejamento  -> vem do Guardian, sempre vazio ate aqui; mesma familia.
+        //   IdParceiro, IdParceiroEntrega, IdTransportadora -> ja abertos (08 e 09/11).
+        //
+        //   Centro      -> lista fechada (3011/3008) em CentrosAcm. Alfanumerico nao existe.
+        //   IdPesagem   -> id da balanca, e vai ao SAP com PadLeft(10,'0') - "0030426". Padding e
+        //                  operacao de numero; abrir o campo quebraria o formato do SAP.
+        //   ContratoACM -> numero do contrato SAP. A correlacao compara tirando os zeros dos dois
+        //                  lados (MesmoIdentificador); e numero dos dois lados por construcao.
+        //   TipoPesagem -> "E"/"S" no caminho normal; o desvio numerico e legado.
+        var material=CodigoGuardian(fields,"Material")!;
         foreach(var key in new[]{"UsuarioPesagem","UsuarioClassificacao","NomeMotorista","CpfMotorista","Placa","Observacao"})_ = Text(fields,key,false);
-        _ = Identifier(fields,"IdPlanejamento",false);
+        _ = CodigoGuardian(fields,"IdPlanejamento",required:false);
         // IdTransportadora ACEITA CODIGO ALFANUMERICO - autorizado pelo operador em 09/11/2026:
         // "FU000002 e codigo valido do Guardian". Era a TERCEIRA vez da mesma familia: o
         // IdAgendamento ("ACM-6-D") e o IdParceiro ("FU000004") derrubaram pesagem na porta pelo
@@ -70,7 +89,7 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         // O IdPlanejamento ficou como estava, de proposito: ele nao foi autorizado, veio vazio
         // nesta pesagem, e se um dia vier alfanumerico vai cair aqui pelo mesmo caminho - com o
         // nome do campo no log, que e o que torna isso diagnosticavel em um ciclo.
-        _ = CodigoParceiro(fields,"IdTransportadora",required:false);
+        _ = CodigoGuardian(fields,"IdTransportadora",required:false);
         // IdAgendamento E ROTULO, NAO IDENTIFICADOR - decisao do operador em 08/11/2026: "e uma
         // forma de o pessoal do Guardian se localizar".
         //
@@ -92,7 +111,7 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         {
             var f=Fields(x);
             foreach(var key in new[]{"ParceiroNome","ParceiroCpfCnpj","ParceiroEntregaNome","ObservacaoPesagem","ChaveAcessoNFe"})_=Text(f,key,false);
-            _=CodigoParceiro(f,"IdParceiroEntrega",required:false);
+            _=CodigoGuardian(f,"IdParceiroEntrega",required:false);
             var indice=Index(f,"Indice");var total=Index(f,"NrIndiceTotal");
             var percentage=Weight(f,"PercentualDesdobro");if(percentage>100m)throw Invalid("PercentualDesdobro");
             // IdParceiro ACEITA CODIGO ALFANUMERICO - autorizado pelo operador em 08/11/2026:
@@ -102,7 +121,7 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
             // Nao vira texto livre: o campo liga a pesagem ao contrato e segue ao SAP como
             // identificador. Continua exigido, com forma - comeca por letra ou digito, e aceita
             // ponto, hifen e sublinhado. Espaco, acento e controle nao passam.
-            return new ToledoItemPesagemCallbackDto(indice,total,Identifier(f,"ContratoACM",true)!,CodigoParceiro(f,"IdParceiro")!,
+            return new ToledoItemPesagemCallbackDto(indice,total,Identifier(f,"ContratoACM",true)!,CodigoGuardian(f,"IdParceiro")!,
                 percentage,Weight(f,"PesoAntesDesconto"),Weight(f,"PesoAposDesconto")){DocumentoJson=x.GetRawText()};
         }).ToArray();
         // Support either explicit contiguous index convention. Preserve the original convention in JSON.
@@ -152,11 +171,23 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
     /// </summary>
     private static readonly Regex CodigoAlfanumerico=new(@"\A[A-Za-z0-9][A-Za-z0-9._-]*\z",RegexOptions.CultureInvariant);
 
-    private static string? CodigoParceiro(Dictionary<string,JsonElement> f,string key,bool required=true)
+    private static string? CodigoGuardian(Dictionary<string,JsonElement> f,string key,bool required=true)
     {
         var s=Scalar(f,key,required);
         if(!required&&string.IsNullOrWhiteSpace(s))return s;
         if(s is null||s.Length>128||!CodigoAlfanumerico.IsMatch(s))throw Invalid(key);
+        // CODIGO NAO PODE PARECER NUMERO EM OUTRA FORMA.
+        //
+        // A varredura de 09/11/2026 abriu o Material, e com isso "7e6" passou a casar com a forma
+        // de codigo - e havia um teste de 2026 barrando exatamente esse valor, para que o campo
+        // nao fosse lido como 7.000.000 em lugar nenhum. A guarda estava certa e eu quase a
+        // enfraqueci para a minha mudanca passar.
+        //
+        // Entao: ou o valor e SO digitos (numero honesto, "7000002"), ou nao pode ser
+        // interpretavel como numero. "7e6", "1.5" e "1e3" caem aqui; "FU000002", "000ABC" e
+        // "MAT-TEST.01" passam, porque nenhum deles e numero em forma nenhuma.
+        if(!s.All(char.IsAsciiDigit)&&
+           double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out _))throw Invalid(key);
         // Sem padding, sem corte, sem caixa trocada: o valor segue como o Guardian o mandou.
         return s;
     }

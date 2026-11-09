@@ -102,8 +102,15 @@ public sealed class IdAgendamentoRotuloTests
     /// nenhum - ele e lido com "_ =" e descartado. A unica coisa que a regra de digitos fazia
     /// nele era derrubar a pesagem inteira.
     /// </summary>
+    /// <remarks>
+    /// O IdPlanejamento SAIU desta lista em 09/11/2026, na varredura que o operador pediu depois
+    /// do terceiro campo da mesma familia derrubar pesagem. Nao sobrou vizinho: todos os campos de
+    /// CODIGO do Guardian aceitam forma de codigo, e os que continuam numero (Centro, IdPesagem,
+    /// ContratoACM) estao em VarreduraIdentificadoresGuardianTests, com o motivo de cada um.
+    /// Esta teoria fica sem caso, de proposito, como marca de onde a lista esteve.
+    /// </remarks>
     [Theory]
-    [InlineData("IdPlanejamento")]
+    [InlineData("Centro")]
     public void Os_vizinhos_continuam_exigindo_digitos(string campo)
     {
         var json = Pesagem("ACM-6-D").Replace($"\"{campo}\":\"", $"\"{campo}\":\"X-", StringComparison.Ordinal);
