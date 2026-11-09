@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# O motor de pedidos de compra MM do QAS120.
+# O motor de pedidos de compra MM de UM ambiente de qualidade.
 #
-# E ele que alimenta /var/lib/fugates-mm-qas, de onde a API privada de leitura serve a tela de
+# E ele que alimenta o diretorio de estado dele, de onde a API privada de leitura serve a tela de
 # Pedidos de Compra. Sem ele a tela conecta e diz "Snapshot MM indisponivel" - que e verdade.
 #
-# A CONFIGURACAO VAI EM /etc/fugates/qas120/mm-runtime.json, e nao no arquivo do DEV.
+# A CONFIGURACAO VAI EM /etc/fugates/<ambiente>/mm-runtime.json, e nao no arquivo do DEV.
 #
 # Ate 06/11/2026 o caminho estava fixo no Program.cs, e um segundo motor leria a configuracao do
 # DEV - banco, papel e diretorio de estado - por mais que a unidade dele declarasse outra coisa.
@@ -23,43 +23,99 @@
 # Uso:  sudo CALLBACK_QAS='https://...' ./instalar-mm-qas.sh {conferir|aplicar|reverter}
 set -euo pipefail
 
+# O AMBIENTE PODE VIR COMO ARGUMENTO, e nao so como variavel - ver ambiente-qas.sh.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
+
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente instalar, e adivinhar seria o erro" >&2
+  echo "mais caro possivel aqui." >&2
+  exit 1
+}
+. "$TABELA"
+
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
-ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
+ENV_QAS="${ENV_QAS:-$DIR_PADRAO}"
 UNIDADES="${UNIDADES:-/etc/systemd/system}"
-MM_DIR="${MM_DIR:-/var/lib/fugates-mm-qas}"
+MM_DIR="${MM_DIR:-$MM_DIR_PADRAO}"
 RUNTIME="$ENV_QAS/mm-runtime.json"
-CONFIG_MM="${CONFIG_MM:-/home/michael/.fugates-mm-qas/config}"   # MmRetryPolicyFile.PolicyPathFor(QAS120)
-# O NOME DA UNIDADE NAO E ESCOLHA MINHA. MmRetryPolicyFile.RuntimeDirectoryFor(QAS120) devolve
-# "/run/credentials/fugates-mm-qas-purchase-orders.service", e o systemd monta as credenciais em
+# A MARCA que prova que o binario conhece o arquivo DESTE ambiente. Ela vem do caminho, e nao
+# escrita: o Program.cs le MmRetryPolicyFile.ConfigPathFor, e um binario anterior a essa correcao
+# so conhece o do QAS120 - instalar o QAS130 com ele faria o motor ler a configuracao do outro.
+MARCA_RUNTIME="${DIR_PADRAO##*/}/mm-runtime.json"
+# MmRetryPolicyFile.PolicyPathFor deste ambiente - o diretorio segue o SUF_UNIDADE, como a unidade.
+CONFIG_MM="${CONFIG_MM:-/home/michael/.fugates-mm-$SUF_UNIDADE/config}"
+# O NOME DA UNIDADE NAO E ESCOLHA MINHA. MmRetryPolicyFile.RuntimeDirectoryFor devolve
+# "/run/credentials/<unidade>.service", e o systemd monta as credenciais em
 # /run/credentials/<nome da unidade>. Qualquer outro nome faz o motor recusar com
 # MM_RETRY_RUNTIME_SCOPE_REJECTED - o nome da unidade E parte do contrato.
 #
 # Eu havia inventado "fugates-mm-qas" sem olhar o que o codigo esperava.
-UNIDADE=fugates-mm-qas-purchase-orders
+UNIDADE="$UNIDADE_MM"
 DEV_MM="${DEV_MM:-fugates-mm-purchase-orders}"
-QAS_MT="${QAS_MT:-fugates-sd-protocolo-qas}"
+QAS_MT="${QAS_MT:-$UNIDADE_SD}"
 
-SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
-SAP_QAS_CLI='120'
-BANCO_QAS='fugates_qas'
-PAPEL_MM='fugates_qas_mm_app'
+SAP_QAS_URL="$SAP_URL"
+SAP_QAS_CLI="$SAP_CLI"
+BANCO_QAS="$BANCO"
 CORTE='2026-11-01'          # igual a MmCollectionPolicy.CreationCutoff; o codigo recusa outro
 INTERVALO=180               # idem
 
-# A VALIDACAO DE MASTERDATA EXIGE UMA ASSINATURA GUARDIAN, E O GUARDIAN E UM SO PARA OS DOIS
+# A VALIDACAO DE MASTERDATA EXIGE UMA ASSINATURA GUARDIAN, E O GUARDIAN E UM SO PARA OS
 # AMBIENTES (https://guardian.cloudprix.com.br, fixa em MmLinuxComposition). Com
 # MasterdataValidationEnabled=true o motor le retry-policy.json e recusa GuardianSignatureId<=0
-# (MM_RETRY_APPROVED_POLICY_REQUIRED). Copiar o arquivo do DEV faria o QAS120 assinar com a
+# (MM_RETRY_APPROVED_POLICY_REQUIRED). Copiar o arquivo do DEV faria este ambiente assinar com a
 # assinatura DO DEV - protocolo de teste entrando com a identidade do outro ambiente, e isso nao
 # aparece no journal: o protocolo SAI, com a identidade errada.
 #
 # Por isso o padrao e DESLIGADO. O ciclo continua criando protocolo no Guardian pelo caminho
 # direto, so sem o portao de masterdata e sem retry. Ligue com MASTERDATA=1 quando o Guardian
-# tiver uma assinatura PROPRIA do QAS120.
+# tiver uma assinatura PROPRIA deste ambiente.
 MASTERDATA="${MASTERDATA:-0}"
 case "$MASTERDATA" in 0|1) ;; *) echo "MASTERDATA aceita 0 ou 1."; exit 1 ;; esac
-ATIVACAO="${ATIVACAO:-OPERATOR_QAS120_MM_ATIVACAO_20261106}"
-CORTE_WINDOWS="${CORTE_WINDOWS:-QAS120_SEM_COLETOR_WINDOWS_20261106}"
+
+# AS DUAS REFERENCIAS DE AUTORIZACAO SAO DESTE AMBIENTE, e so o QAS120 tem padrao.
+#
+# Elas nao sao copia das do DEV: aquelas atestam um corte do coletor Windows que aconteceu no
+# DEV, e repeti-las aqui seria afirmar uma prova que nao foi feita para o QAS. Pela MESMA razao,
+# as do QAS120 nao servem ao QAS130 - o operador autorizou o MM naquele ambiente, em 06/11/2026,
+# e aquilo nao diz nada sobre este.
+#
+# Entao: ambiente sem padrao exige que o operador as informe. O "conferir" roda sem elas, porque
+# nao altera nada; o "aplicar" recusa.
+case "$NOME" in
+  QAS120)
+    ATIVACAO="${ATIVACAO:-OPERATOR_QAS120_MM_ATIVACAO_20261106}"
+    CORTE_WINDOWS="${CORTE_WINDOWS:-QAS120_SEM_COLETOR_WINDOWS_20261106}"
+    ;;
+  *)
+    ATIVACAO="${ATIVACAO:-}"
+    CORTE_WINDOWS="${CORTE_WINDOWS:-}"
+    ;;
+esac
+
+if [ "${1:-}" = aplicar ] && { [ -z "$ATIVACAO" ] || [ -z "$CORTE_WINDOWS" ]; }; then
+  echo "Faltam as referencias de autorizacao do $NOME." >&2
+  echo >&2
+  echo "Elas sao ATESTADOS SEUS, e deste ambiente. A do QAS120 diz que voce autorizou o MM" >&2
+  echo "naquele ambiente em 06/11/2026 - e isso nao afirma nada sobre o $NOME. Copiar a de la" >&2
+  echo "para ca seria escrever uma prova que ninguem fez." >&2
+  echo >&2
+  echo "  sudo ATIVACAO='OPERATOR_${NOME}_MM_ATIVACAO_<data>' \\" >&2
+  echo "       CORTE_WINDOWS='${NOME}_SEM_COLETOR_WINDOWS_<data>' \\" >&2
+  echo "       $0 aplicar AMB=$NOME" >&2
+  exit 1
+fi
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
@@ -112,7 +168,7 @@ conferir)
   echo "   MASTERDATA ........................ $MASTERDATA  ($([ "$MASTERDATA" = 1 ] && echo "validacao de masterdata LIGADA - exige assinatura Guardian do QAS120" || echo "desligada, o padrao"))"
   echo
   echo "o binario instalado ja deriva o caminho do runtime pelo ambiente?"
-  if [ -n "$r" ] && tem_literal "$r/FugaTES.HostIntegracao.dll" "qas120/mm-runtime.json"; then
+  if [ -n "$r" ] && tem_literal "$r/FugaTES.HostIntegracao.dll" "$MARCA_RUNTIME"; then
     echo "   sim"
   else
     echo "   NAO - este motor leria /etc/fugates/mm/runtime.json, a configuracao do DEV."
@@ -141,8 +197,8 @@ aplicar)
 
   # O BINARIO PRECISA DERIVAR O CAMINHO. Sem a correcao publicada, este motor leria o
   # runtime.json do DEV e gravaria em fugates_dev - com credencial valida e sem erro nenhum.
-  if ! tem_literal "$REL/FugaTES.HostIntegracao.dll" "qas120/mm-runtime.json"; then
-    echo "O binario em $REL nao conhece /etc/fugates/qas120/mm-runtime.json."
+  if ! tem_literal "$REL/FugaTES.HostIntegracao.dll" "$MARCA_RUNTIME"; then
+    echo "O binario em $REL nao conhece $RUNTIME."
     echo "Ele leria a configuracao do DEV e gravaria no banco do DEV. Publique o motor novo"
     echo "antes de aplicar. Nada foi alterado."
     CONCLUIDO=1; exit 1
@@ -231,7 +287,7 @@ EOF
       k="${campo%%:*}"; v="${campo##*:}"
       lido="$(grep -oE "\"$k\"[[:space:]]*:[[:space:]]*\"?[A-Za-z0-9_]+\"?" "$CONFIG_MM/database.credential.json" \
               | head -1 | sed 's/.*:[[:space:]]*//; s/"//g' || true)"
-      [ "$lido" = "$v" ] || { echo "   $CONFIG_MM/database.credential.json diz $k=\"$lido\"; o QAS120 e \"$v\""; faltou=1; }
+      [ "$lido" = "$v" ] || { echo "   $CONFIG_MM/database.credential.json diz $k=\"$lido\"; o $NOME e \"$v\""; faltou=1; }
     done
   fi
   # A ASSINATURA GUARDIAN E DO AMBIENTE, E O GUARDIAN E UM SO PARA OS DOIS.
@@ -244,8 +300,8 @@ EOF
     esac
     DEV_POL=/home/michael/.fugates-mm/config/retry-policy.json
     if [ -f "$DEV_POL" ] && cmp -s "$DEV_POL" "$CONFIG_MM/retry-policy.json"; then
-      echo "   $CONFIG_MM/retry-policy.json e identico ao do DEV: o QAS120 assinaria com a assinatura DO DEV."
-      echo "   Peca ao Guardian uma assinatura do QAS120, ou rode com MASTERDATA=0 (padrao)."
+      echo "   $CONFIG_MM/retry-policy.json e identico ao do DEV: o $NOME assinaria com a assinatura DO DEV."
+      echo "   Peca ao Guardian uma assinatura do $NOME, ou rode com MASTERDATA=0 (padrao)."
       faltou=1
     fi
   fi
@@ -260,9 +316,9 @@ EOF
     echo "     | sudo tee $CONFIG_MM/database.credential.json > /dev/null; unset S"
     echo
     if [ "$MASTERDATA" = 1 ]; then
-      echo "   # a politica de retry, com a assinatura Guardian DO QAS120 - nao a copia crua do DEV,"
+      echo "   # a politica de retry, com a assinatura Guardian DO $NOME - nao a copia crua do DEV,"
       echo "   # que faria o QAS assinar como o DEV:"
-      echo "   ID=<o id do QAS120>   # troque antes de colar a linha de baixo"
+      echo "   ID=<o id do $NOME>   # troque antes de colar a linha de baixo"
       echo "   printf '{\"enabled\":true,\"guardianSignatureId\":%d}\n' \"\$ID\" | sudo tee $CONFIG_MM/retry-policy.json > /dev/null"
       echo
     fi
@@ -271,7 +327,7 @@ EOF
     echo "Nada foi alterado."
     CONCLUIDO=1; exit 1
   fi
-  echo "== os dois arquivos de credencial do QAS existem e declaram a identidade do QAS120"
+  echo "== os dois arquivos de credencial do QAS existem e declaram a identidade do $NOME"
 
   # A UNIDADE E A DO DEV COPIADA, com o Mode e as credenciais que ela ja declara. O texto, e nao
   # o relatorio: foi assim que o LoadCredential apareceu nos outros servicos.
@@ -283,7 +339,7 @@ EOF
 
   {
     echo "[Unit]"
-    echo "Description=FugaTES - motor de pedidos de compra MM, ambiente QAS120"
+    echo "Description=FugaTES - motor de pedidos de compra MM, ambiente $NOME"
     echo "After=network-online.target postgresql.service"
     echo "Wants=network-online.target"
     echo
@@ -300,7 +356,7 @@ EOF
     # carrega caminho do ambiente de origem nao se copia. So que estas duas eu nao tinha visto -
     # de novo, a lista do que excluir era o que eu tinha lembrado.
     # As credenciais do QAS, nos caminhos que o PROPRIO CODIGO define:
-    # MmRetryPolicyFile.PolicyPathFor(QAS120) e DatabasePathFor(QAS120).
+    # MmRetryPolicyFile.PolicyPathFor e DatabasePathFor deste ambiente.
     echo "LoadCredential=carrier-hml-postgres-password:$CONFIG_MM/database.credential.json"
     # LoadCredential de arquivo inexistente faz o systemd RECUSAR a partida da unidade.
     if [ "$MASTERDATA" = 1 ]; then echo "LoadCredential=mm-retry-policy:$CONFIG_MM/retry-policy.json"; fi
@@ -315,7 +371,7 @@ EOF
     echo "WorkingDirectory=$REL"
     echo "ExecStartPre=/usr/bin/test -r $RUNTIME"
     echo "ExecStart=/usr/bin/dotnet $REL/FugaTES.HostIntegracao.dll"
-    echo "SyslogIdentifier=fugates-mm-qas120"
+    echo "SyslogIdentifier=fugates-mm-$SUF_ROTA"
     echo
     echo "[Install]"
     echo "WantedBy=multi-user.target"
@@ -376,7 +432,7 @@ EOF
   ;;
 
 reverter)
-  printf 'Isto para e remove o motor MM do QAS120. Escreva: REVERTER MM\n> '
+  printf 'Isto para e remove o motor MM do %s. Escreva: REVERTER MM\n> ' "$NOME"
   read -r r
   [ "$r" = "REVERTER MM" ] || { echo "Nada foi alterado."; CONCLUIDO=1; exit 1; }
   systemctl disable --now "$UNIDADE" >/dev/null 2>&1 || true
