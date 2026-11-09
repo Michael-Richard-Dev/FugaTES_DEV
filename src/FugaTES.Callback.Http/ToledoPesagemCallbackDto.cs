@@ -55,7 +55,22 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         var id=Identifier(fields,"IdPesagem",true)!;
         var center=Identifier(fields,"Centro",true)!;var material=Identifier(fields,"Material",true)!;
         foreach(var key in new[]{"UsuarioPesagem","UsuarioClassificacao","NomeMotorista","CpfMotorista","Placa","Observacao"})_ = Text(fields,key,false);
-        foreach(var key in new[]{"IdPlanejamento","IdTransportadora"})_ = Identifier(fields,key,false);
+        _ = Identifier(fields,"IdPlanejamento",false);
+        // IdTransportadora ACEITA CODIGO ALFANUMERICO - autorizado pelo operador em 09/11/2026:
+        // "FU000002 e codigo valido do Guardian". Era a TERCEIRA vez da mesma familia: o
+        // IdAgendamento ("ACM-6-D") e o IdParceiro ("FU000004") derrubaram pesagem na porta pelo
+        // mesmo motivo, porque o cadastro do Guardian usa codigo alfanumerico e a nossa regra
+        // exigia digitos.
+        //
+        // E o campo e LIDO E DESCARTADO: ele nao vai ao SAP, nao e gravado e nao liga nada. A
+        // unica coisa que a validacao de digitos fazia aqui era recusar a pesagem 0030425.
+        // Continua validado - a forma de codigo, nao texto livre - porque um rotulo digitado no
+        // lugar errado nao deve entrar em silencio.
+        //
+        // O IdPlanejamento ficou como estava, de proposito: ele nao foi autorizado, veio vazio
+        // nesta pesagem, e se um dia vier alfanumerico vai cair aqui pelo mesmo caminho - com o
+        // nome do campo no log, que e o que torna isso diagnosticavel em um ciclo.
+        _ = CodigoParceiro(fields,"IdTransportadora",required:false);
         // IdAgendamento E ROTULO, NAO IDENTIFICADOR - decisao do operador em 08/11/2026: "e uma
         // forma de o pessoal do Guardian se localizar".
         //
@@ -77,7 +92,7 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
         {
             var f=Fields(x);
             foreach(var key in new[]{"ParceiroNome","ParceiroCpfCnpj","ParceiroEntregaNome","ObservacaoPesagem","ChaveAcessoNFe"})_=Text(f,key,false);
-            _=Identifier(f,"IdParceiroEntrega",false);
+            _=CodigoParceiro(f,"IdParceiroEntrega",required:false);
             var indice=Index(f,"Indice");var total=Index(f,"NrIndiceTotal");
             var percentage=Weight(f,"PercentualDesdobro");if(percentage>100m)throw Invalid("PercentualDesdobro");
             // IdParceiro ACEITA CODIGO ALFANUMERICO - autorizado pelo operador em 08/11/2026:
@@ -135,11 +150,12 @@ public sealed record ToledoPesagemCallbackDto(string SistemaBalanca,string DataP
     /// nao passa, nem acento, nem caractere de controle - um "codigo" com espaco e rotulo, e
     /// rotulo ja temos no IdAgendamento.
     /// </summary>
-    private static readonly Regex CodigoAlfanumerico=new("^[A-Za-z0-9][A-Za-z0-9._-]*$",RegexOptions.CultureInvariant);
+    private static readonly Regex CodigoAlfanumerico=new(@"\A[A-Za-z0-9][A-Za-z0-9._-]*\z",RegexOptions.CultureInvariant);
 
-    private static string? CodigoParceiro(Dictionary<string,JsonElement> f,string key)
+    private static string? CodigoParceiro(Dictionary<string,JsonElement> f,string key,bool required=true)
     {
-        var s=Scalar(f,key,true);
+        var s=Scalar(f,key,required);
+        if(!required&&string.IsNullOrWhiteSpace(s))return s;
         if(s is null||s.Length>128||!CodigoAlfanumerico.IsMatch(s))throw Invalid(key);
         // Sem padding, sem corte, sem caixa trocada: o valor segue como o Guardian o mandou.
         return s;

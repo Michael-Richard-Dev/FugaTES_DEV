@@ -90,12 +90,20 @@ public sealed class IdAgendamentoRotuloTests
     }
 
     /// <summary>
-    /// Os VIZINHOS continuam identificadores. Afrouxar o IdAgendamento nao podia afrouxar
-    /// IdPlanejamento nem IdTransportadora, que seguem ao SAP como identificadores de verdade.
+    /// O VIZINHO QUE CONTINUA IDENTIFICADOR. Afrouxar o IdAgendamento nao podia afrouxar o
+    /// IdPlanejamento.
+    ///
+    /// O IdTransportadora SAIU desta lista em 09/11/2026: a pesagem 0030425 trouxe "FU000002", o
+    /// operador confirmou que e codigo valido do Guardian, e o campo passou a aceitar a forma de
+    /// codigo (ver CodigoTransportadoraGuardianTests).
+    ///
+    /// E A JUSTIFICATIVA QUE EU ESCREVI AQUI EM 08/11 ESTAVA ERRADA NUM FATO: dizia que os dois
+    /// "seguem ao SAP como identificadores de verdade". O IdTransportadora nao segue a lugar
+    /// nenhum - ele e lido com "_ =" e descartado. A unica coisa que a regra de digitos fazia
+    /// nele era derrubar a pesagem inteira.
     /// </summary>
     [Theory]
     [InlineData("IdPlanejamento")]
-    [InlineData("IdTransportadora")]
     public void Os_vizinhos_continuam_exigindo_digitos(string campo)
     {
         var json = Pesagem("ACM-6-D").Replace($"\"{campo}\":\"", $"\"{campo}\":\"X-", StringComparison.Ordinal);
