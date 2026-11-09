@@ -538,10 +538,29 @@ public sealed class SapBusinessPartnerReadOnlyTests
                 Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas, true, binding));
                 Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallback, true, bindingQas));
 
-                // SAO DUAS, e nem uma a mais. Uma terceira entrada aqui faz este Assert falhar, e
-                // e esse o controle: cada URL em HTTP puro e uma excecao que alguem precisa dizer
-                // sim, nao um ajuste de configuracao.
-                Assert.Equal(2, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas.Length);
+                // A TERCEIRA rota em HTTP puro, do QAS130, autorizada pelo operador em
+                // 09/11/2026. Mesmo host, mesma rede interna sem TLS e o mesmo Guardian: muda so
+                // o caminho, que o nginx passa a expor junto com /venda-qas130.
+                //
+                // As condicoes do binding valem IGUAL para ela, e os asserts abaixo provam: sem
+                // binding, com Environment errado ou com o binding de OUTRA url, continua recusada.
+                const string approvedCallbackQas130 = "http://192.168.17.40/recebimento-qas130";
+                Assert.Equal(approvedCallbackQas130, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.InternalHmlUrlQas130);
+                var bindingQas130 = binding with { Url = approvedCallbackQas130 };
+                Assert.True(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas130, true, bindingQas130));
+                Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas130, true, null));
+                Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas130, true, bindingQas130 with { Environment = "PRD" }));
+                // Cruzar os bindings dos DOIS QAS nao passa - e o par que separa os ambientes.
+                Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas130, true, bindingQas));
+                Assert.False(FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.Validar(approvedCallbackQas, true, bindingQas130));
+
+                // SAO TRES, e nem uma a mais. Uma quarta entrada faz este Assert falhar, e e esse
+                // o controle: cada URL em HTTP puro e uma excecao que alguem precisa dizer sim,
+                // nao um ajuste de configuracao.
+                //
+                // Ele REPROVOU quando a terceira entrou, em 09/11/2026 - que e exatamente o que se
+                // espera dele. A contagem so subiu depois do "sim" do operador.
+                Assert.Equal(3, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas.Length);
 
                 foreach (var aprovada in FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas)
                 {
@@ -558,11 +577,20 @@ public sealed class SapBusinessPartnerReadOnlyTests
             // Cada literal e fixado em UMA ocorrencia e neutralizado antes da varredura - o mesmo
             // tratamento do callback aprovado acima - para que o scanner continue valendo no resto
             // do arquivo. Uma URL nova aqui quebra o Assert.Single, e isso e o controle.
+            // POR ORIGEM, E NAO POR AMBIENTE - e isso mudou em 09/11/2026 com o QAS130.
+            //
+            // O QAS130 COMPARTILHA A ORIGEM DO QAS120: um servidor SAP servindo dois clients, e la
+            // SO O CLIENT separa os dois (ver AmbientesSap.Qas130). Entao aquele literal aparece
+            // legitimamente DUAS vezes, e o Assert.Single de antes reprovava o registro correto.
+            //
+            // A invariante continua sendo a mesma em espirito: cada origem aprovada aparece
+            // exatamente tantas vezes quantos ambientes a declaram - nem uma a mais. Uma ocorrencia
+            // extra continua quebrando, que e o controle.
             if (Path.GetFileName(arquivo) == "AmbientesSap.cs")
-                foreach (var ambiente in FugaTES.Aplicacao.Configuracao.AmbientesSap.Aprovados)
+                foreach (var porOrigem in FugaTES.Aplicacao.Configuracao.AmbientesSap.Aprovados.GroupBy(a => a.Origem))
                 {
-                    var literal = "\"" + ambiente.Origem + "\"";
-                    Assert.Single(Regex.Matches(source, Regex.Escape(literal)).Cast<Match>());
+                    var literal = "\"" + porOrigem.Key + "\"";
+                    Assert.Equal(porOrigem.Count(), Regex.Matches(source, Regex.Escape(literal)).Count);
                     source = source.Replace(literal, "\"https://example.invalid\"", StringComparison.Ordinal);
                 }
 

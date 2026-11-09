@@ -33,13 +33,30 @@ public static class AcmR104CallbackPolicy
     public const string InternalHmlUrlQas="http://192.168.17.40/recebimento-qas120";
 
     /// <summary>
-    /// As UNICAS URLs em HTTP puro que esta politica aceita. Duas, desde 06/11/2026; eram uma.
+    /// A rota de retorno do ACM no ambiente QAS130, autorizada pelo operador em 09/11/2026.
     ///
-    /// Acrescentar uma terceira e uma decisao do operador, nao um ajuste: cada entrada aqui e uma
+    /// Mesmo host, mesma rede interna sem TLS e o MESMO Guardian das outras duas: o que muda e so
+    /// o caminho, que o nginx passa a expor junto com /venda-qas130 e /contratos-sap-qas130.
+    ///
+    /// O NOME DA CONSTANTE E ASSIMETRICO de proposito. A do QAS120 se chama "InternalHmlUrlQas",
+    /// sem numero, de quando havia um ambiente de qualidade so; renomea-la mexeria em perfis e
+    /// testes que a citam, sem ganho. A assimetria fica dita aqui.
+    /// </summary>
+    public const string InternalHmlUrlQas130="http://192.168.17.40/recebimento-qas130";
+
+    /// <summary>
+    /// As UNICAS URLs em HTTP puro que esta politica aceita. Tres desde 09/11/2026; eram duas, e
+    /// antes disso uma.
+    ///
+    /// Acrescentar uma quarta e uma decisao do operador, nao um ajuste: cada entrada aqui e uma
     /// excecao a regra de que retorno so vai por HTTPS, e ela existe porque o Guardian nao alcanca
     /// esta maquina por TLS. As condicoes do binding valem igual para todas.
+    ///
+    /// O CONTROLE E UM TESTE QUE FIXA A QUANTIDADE, e ele reprovou quando esta terceira entrou -
+    /// que e exatamente o que se espera dele. Quem acrescentar a quarta vai ter de ir la dizer por
+    /// que, com o nome de quem autorizou.
     /// </summary>
-    public static readonly string[] UrlsHttpAprovadas=[InternalHmlUrl,InternalHmlUrlQas];
+    public static readonly string[] UrlsHttpAprovadas=[InternalHmlUrl,InternalHmlUrlQas,InternalHmlUrlQas130];
 
     public static bool Validar(string url,bool approved,AcmR104CallbackBinding? binding)
     {
