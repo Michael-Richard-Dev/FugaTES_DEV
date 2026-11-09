@@ -70,7 +70,18 @@ $marcadores = @(
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'ZVXB';                      Porque = 'o tipo ZVXB esta na lista do fluxo da balanca' },
     # A referencia do protocolo passava de 33 caracteres e o Guardian recusava. A tela cria
     # protocolo pelo mesmo mapeador, entao a correcao precisa estar aqui tambem.
-    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'SD_REFERENCIA_LONGA';       Porque = 'a referencia cabe em 33 caracteres' }
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'SD_REFERENCIA_LONGA';       Porque = 'a referencia cabe em 33 caracteres' },
+
+    # 09/11/2026, o dia do ACM. A tela de contratos monta a previa do protocolo pelos MESMOS
+    # mapeadores do motor, entao sem publicar o desktop ela mostraria a numeracao que o Guardian
+    # recusou hoje - e quem olha a previa concluiria que o motor esta errado.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'CamposAdicionaisAcm';       Porque = 'campos 1000 sentido, 1001 centro, 1003 zero, 1006 ambiente' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'ACM_REFERENCE_SENTIDO_INVALIDO'; Porque = 'a referencia e ACM-contrato-D/C, e o sentido nao se inventa' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'ACM-1106-D';                Porque = 'a homologacao do 1106 vale nas duas numeracoes' },
+    # Este vive no assembly do Guardian, e nao no da Aplicacao: marcador procurado no arquivo
+    # errado da AUSENTE num binario correto, e foi assim que uma guarda da VM quase recusou um
+    # pacote bom hoje.
+    @{ Arquivo = 'FugaTES.Integracao.Guardian.dll'; Marca = 'GuardianContractRejected'; Porque = 'a recusa do contrato no SOAP tem codigo e mensagem' }
 )
 
 # Procura nas DUAS codificacoes: nome de tipo e de membro ficam em UTF-8 no assembly, literal de
