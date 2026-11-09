@@ -30,14 +30,14 @@ set -euo pipefail
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='19f97f4bd807f3a4c2c6c6a5567f669b2270214efbb6ddfe3745ddc9d2cf24cf'
+SHA_MT='201115add11614615a5af2fd88a6bcf16b543c8f2c84ce72af5827332900495b'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
 # esperado; a marca prova que o conteudo e. Literal de .NET esta em UTF-16 no assembly, por isso
 # o "tr -d '\0'" antes do grep - grep ASCII direto no .dll nao acha e a guarda recusaria um
 # binario correto.
-MARCAS='ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado fugates_qas_acm_app'
+MARCAS='ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado GuardianContractRejected fugates_qas_acm_app'
 
 CONCLUIDO=0
 trap '[ "$CONCLUIDO" = 1 ] || echo "INTERROMPIDO: confira o que ficou pela metade antes de repetir."' EXIT
@@ -126,8 +126,19 @@ aplicar)
 
   # A GUARDA DEPOIS DE EXTRAIR. Sem ela, "aplicar" com o pacote velho imprimiria sucesso e o
   # motor subiria sem a mudanca - e o proximo protocolo sairia com a referencia antiga.
+  # A MARCA PODE ESTAR EM QUALQUER UM DOS DOIS ASSEMBLIES.
+  #
+  # A primeira versao procurava so no FugaTES.Aplicacao.dll, e em 09/11/2026 isso ia recusar um
+  # pacote CORRETO: GuardianContractRejected e o nome do evento de log do cliente SOAP, e vive no
+  # FugaTES.Integracao.Guardian.dll. Guarda que recusa binario bom custa o mesmo que guarda que
+  # aceita binario ruim - o operador perde o ciclo igual.
   for m in $MARCAS; do
-    [ "$(tr -d '\0' < "$DESTINO/FugaTES.Aplicacao.dll" | grep -c "$m" || true)" != 0 ] || {
+    achou=0
+    for dll in "$DESTINO/FugaTES.Aplicacao.dll" "$DESTINO/FugaTES.Integracao.Guardian.dll"; do
+      [ -f "$dll" ] || continue
+      if [ "$(tr -d '\0' < "$dll" | grep -c "$m" || true)" != 0 ]; then achou=1; break; fi
+    done
+    [ "$achou" = 1 ] || {
       echo "O release extraido NAO tem a marca $m. Apague $RAIZ_ACM/$MARCA e reconstrua o pacote."
       CONCLUIDO=1; exit 1; }
     echo "   marca ...... $m presente"

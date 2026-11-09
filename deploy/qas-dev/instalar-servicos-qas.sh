@@ -31,7 +31,7 @@ REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
 SHA_CB='b9c43ec11d8b07615ae46866c058ce6fbdd8e0a979880de634ed378d86996756'
-SHA_MT='19f97f4bd807f3a4c2c6c6a5567f669b2270214efbb6ddfe3745ddc9d2cf24cf'
+SHA_MT='201115add11614615a5af2fd88a6bcf16b543c8f2c84ce72af5827332900495b'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
@@ -195,7 +195,7 @@ preparar)
   #
   # Literal de .NET esta em UTF-16 no assembly, por isso o "tr -d '\0'" antes do grep: buscar
   # ASCII direto no .dll nao acha e a guarda recusaria um binario correto.
-  MARCAS_MT="ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado RequestExtraFieldNumbers"
+  MARCAS_MT="ACM_REFERENCE_SENTIDO_INVALIDO TipoContratoAprovado GuardianContractRejected RequestExtraFieldNumbers"
   for m in $MARCAS_MT; do
     achou=0
     for dll in "$REL_MT/$MARCA/FugaTES.Aplicacao.dll" "$REL_MT/$MARCA/FugaTES.Integracao.Guardian.dll"; do
