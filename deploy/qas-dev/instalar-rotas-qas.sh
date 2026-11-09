@@ -407,14 +407,17 @@ aplicar)
   echo "   http://<este-host>/contratos-sap-$SUF_ROTA   (contrato - SAP)"
   echo "   http://<este-host>/recebimento-$SUF_ROTA     (pesagem de recebimento - Guardian)"
   echo
-  echo "  SOBRE O /recebimento-$SUF_ROTA: a rota existe e o nginx a entrega, mas a admissao do"
-  echo "  /recebimento compara a porta local com 18086 ESCRITO NO CODIGO e exige Environment=DEV"
-  echo "  (ToledoCallbackAdmission, linhas 36 e 60). Em $PORTA_QAS ela recusa com"
-  echo "  TOLEDO_SOURCE_NOT_ALLOWED - nao e defeito desta rota nem do ambiente."
-  echo "  O SD NAO depende disso: a rota /venda nao passa por essa porteira; o controle dela e"
-  echo "  esta lista do nginx mais o listener em loopback."
-  echo "  Para o recebimento do QAS andar, o par (Environment, porta) precisa ser estendido no"
-  echo "  codigo - mesma forma do par (banco, papel) de hoje. Nao e trabalho de hoje."
+  echo "  SOBRE O /recebimento-$SUF_ROTA: a rota existe, o nginx a entrega, e a admissao do"
+  echo "  receptor reconhece o par (ambiente, porta) deste ambiente desde 09/11/2026."
+  echo ""
+  echo "  ATE AQUELE DIA NAO ERA ASSIM. A porta estava ESCRITA no codigo em tres lugares, e a"
+  echo "  admissao so aprovava (DEV,18086) e (QAS120,18087): em qualquer outra porta ela recusava"
+  echo "  com TOLEDO_SOURCE_NOT_ALLOWED - sem erro na subida e sem linha no journal, a requisicao"
+  echo "  simplesmente nao entrava. Agora o par vem de IngressosPrivadosReceptor, uma lista so."
+  echo ""
+  echo "  O QUE ISSO EXIGE: o pacote do receptor TEM de conhecer essa lista. O preparar recusa"
+  echo "  pacote sem a marca IngressosPrivadosReceptor, justamente para o recebimento nao subir"
+  echo "  parecendo pronto e recusando tudo em silencio."
   CONCLUIDO=1
   ;;
 

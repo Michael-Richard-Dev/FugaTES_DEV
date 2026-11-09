@@ -30,7 +30,7 @@ set -euo pipefail
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='559cf0670eea4973116023308c906e1a0d3cdb8d373f89fd2e696a2f039b0c84'
+SHA_MT='fec905e753e7ea5acc9d7c5cedd72974d8da204a152b7565795b44f21e335ec7'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
