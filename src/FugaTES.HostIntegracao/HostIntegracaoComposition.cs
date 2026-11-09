@@ -60,7 +60,7 @@ public static class HostIntegracaoComposition
 
         var connectionString = configuration.GetConnectionString(NpgsqlDataSourceFactory.ConnectionStringName);
         if (!string.IsNullOrWhiteSpace(connectionString) &&
-            new[]{AmbientesBanco.Dev110,AmbientesBanco.Qas120}.Any(a=>new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Username==a.PapelAcm) &&
+            new[]{AmbientesBanco.Dev110,AmbientesBanco.Qas120,AmbientesBanco.Qas130}.Any(a=>new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Username==a.PapelAcm) &&
             !(bool.TryParse(configuration["AcmR57:Enabled"], out var acmEnabled) && acmEnabled))
             throw new InvalidOperationException("R165R_ACM_ROLE_REQUIRES_R57_ENABLED");
 

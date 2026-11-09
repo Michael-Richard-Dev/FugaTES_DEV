@@ -32,12 +32,15 @@ public static class DevolutivaSdComposition
             throw new InvalidOperationException($"{Flag} must be explicit true/false.");
         if (!bool.TryParse(flag, out var habilitado) || !habilitado) return false;
 
-        // OS DOIS AMBIENTES, e este e o unico lugar do receptor onde isso vale hoje.
+        // OS TRES AMBIENTES. Ampliar e acrescentar um ambiente AQUI, deliberadamente, e nao
+        // afrouxar a guarda la dentro. O par banco+papel continua sendo conferido junto, entao o
+        // fugates_qas so e aceito com o papel do QAS120 e o fugates_qas130 com o do QAS130.
         //
-        // O receptor Toledo e o ACM continuam no DEV110: ampliar e acrescentar um ambiente AQUI,
-        // deliberadamente, e nao afrouxar a guarda la dentro. O par banco+papel continua sendo
-        // conferido junto, entao o fugates_qas so e aceito com o papel do QAS.
-        var ambientes = new[] { AmbientesBanco.Dev110, AmbientesBanco.Qas120 };
+        // O QAS130 entrou em 09/11/2026 e aqui o par vale mais do que valia: ele compartilha a
+        // origem do SAP com o QAS120, onde so o sap-client separa os dois. Se o client estiver
+        // trocado, e esta conferencia que recusa a partida - a cadeia de conexao continua sendo a
+        // do ambiente certo e o par (banco, papel) do outro nao fecha.
+        var ambientes = new[] { AmbientesBanco.Dev110, AmbientesBanco.Qas120, AmbientesBanco.Qas130 };
         var cs = ToledoCallbackComposition.ValidateDedicatedBinding(
             configuration.GetConnectionString("SdDevolutiva") ?? configuration.GetConnectionString("Toledo"),
             ambientes);

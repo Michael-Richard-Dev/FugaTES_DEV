@@ -73,8 +73,16 @@ public static class SapContractInboundProductiveComposition
         }
         else
         {
+            // O AMBIENTE E DERIVADO, E NAO FIXADO. Ate 09/11/2026 estava escrito Qas120 aqui, de
+            // quando o ingresso privado existia para um ambiente so. Com o QAS130, um processo
+            // daquele ambiente montaria a fonte de dados restrita ao QAS120 e recusaria a propria
+            // partida - falha que apareceria como erro de banco, longe da causa.
+            //
+            // Derivar e seguro neste ponto porque o ValidateConfiguration acima ja rodou: ele
+            // exige que o ambiente seja um dos QAS e que o par (banco, papel) da cadeia seja o
+            // DAQUELE ambiente. Fixar o nome aqui seria uma segunda verdade sobre a mesma coisa.
             services.TryAddSingleton<NpgsqlDataSource>(_ => privateIngress
-                ? NpgsqlDataSourceFactory.CriarAcm(connectionString, AmbientesBanco.Qas120)
+                ? NpgsqlDataSourceFactory.CriarAcm(connectionString, AcmEnvironmentBinding.Banco(configuration))
                 : NpgsqlDataSourceFactory.Criar(connectionString));
             services.AddScoped<IContratoSapToledoVersaoStore, ContratoSapToledoVersaoStorePostgreSql>();
             services.AddScoped<IMotorIntegracaoRepository, RepositorioMotorIntegracaoPostgreSql>();

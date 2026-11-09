@@ -33,7 +33,7 @@ public static class ToledoSapCommandComposition
  }
  public static NpgsqlConnectionStringBuilder BuildConnection(AmbienteBanco ambiente,string passfile)
  {
-  if(AmbientesBanco.Por(ambiente.Banco,ambiente.PapelAcm,AmbientesBanco.Dev110,AmbientesBanco.Qas120)!=ambiente)throw new InvalidOperationException("TOLEDO_SAP_COMMAND_DATABASE_REJECTED");
+  if(AmbientesBanco.Por(ambiente.Banco,ambiente.PapelAcm,AmbientesBanco.Dev110,AmbientesBanco.Qas120,AmbientesBanco.Qas130)!=ambiente)throw new InvalidOperationException("TOLEDO_SAP_COMMAND_DATABASE_REJECTED");
   return new(){Host="127.0.0.1",Port=5433,Database=ambiente.Banco,SearchPath="fugates",Username=ambiente.PapelAcm,Passfile=passfile,Enlist=false,IncludeErrorDetail=false,ApplicationName="FugaTES.ToledoSap.RetryCommand"};
  }
  sealed class Approvals(ToledoSapRetryApproval[] list):IToledoSapRetryApprovals

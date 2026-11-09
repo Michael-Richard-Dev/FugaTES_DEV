@@ -32,10 +32,20 @@ namespace FugaTES.Callback.Http;
 /// </summary>
 internal sealed record ToledoSapReturnAmbiente(string Declarado, string Sap)
 {
+    /// <remarks>
+    /// ESTA LISTA NAO FOI FUNDIDA com IngressosPrivadosReceptor, e a decisao e deliberada. As duas
+    /// carregam o mesmo par (rotulo declarado, ambiente) e a mesma assimetria do "DEV", mas
+    /// respondem a perguntas diferentes: lá e "este ambiente tem receptor e em que porta", aqui e
+    /// "este ambiente esta autorizado a ENVIAR Toledo-&gt;SAP". Delegar faria todo receptor novo
+    /// ganhar autorizacao de envio sem ninguem decidir isso - exatamente o que o comentario de
+    /// AmbientesBanco diz para nao fazer. O que um teste amarra e so o ROTULO, para as duas nao
+    /// discordarem sobre como o DEV se declara.
+    /// </remarks>
     private static readonly ToledoSapReturnAmbiente[] Aprovados =
     [
         new("DEV", "DEV110"),
         new("QAS120", "QAS120"),
+        new("QAS130", "QAS130"),
     ];
 
     /// <summary>O ambiente deste par, ou nulo quando o declarado nao corresponde ao SAP real.</summary>

@@ -11,8 +11,31 @@ public static class MmRetryPolicyFile
  public const string RuntimeDirectory="/run/credentials/fugates-mm-purchase-orders.service";
  public const string RuntimePolicyPath=RuntimeDirectory+"/mm-retry-policy";
  public const string DatabasePath="/home/michael/.fugates-mm/config/database.credential.json";
- public static string RuntimeDirectoryFor(AmbienteBanco ambiente)=>ambiente==AmbientesBanco.Dev110?RuntimeDirectory:ambiente==AmbientesBanco.Qas120?"/run/credentials/fugates-mm-qas-purchase-orders.service":throw new InvalidOperationException("MM_RETRY_ENVIRONMENT_REJECTED");
- public static string PolicyPathFor(AmbienteBanco ambiente)=>ambiente==AmbientesBanco.Dev110?PolicyPath:ambiente==AmbientesBanco.Qas120?"/home/michael/.fugates-mm-qas/config/retry-policy.json":throw new InvalidOperationException("MM_RETRY_ENVIRONMENT_REJECTED");
+ // OS CAMINHOS DO MM POR AMBIENTE. Os tres campos de uma linha valem JUNTOS, e a linha inteira
+ // e um CONTRATO COM O DEPLOY:
+ //
+ //   O diretorio de runtime tem de ser o nome da UNIDADE SYSTEMD mais ".service", porque quem
+ //   cria aquele diretorio e o systemd, a partir do nome da unidade. Um nome diferente aqui faz
+ //   o servico subir e recusar a propria politica com MM_RETRY_RUNTIME_SCOPE_REJECTED - erro que
+ //   aponta para permissao e nao para o nome.
+ //
+ //   O do QAS120 e "fugates-mm-qas-purchase-orders", SEM o numero: a unidade nasceu quando havia
+ //   um ambiente de qualidade so. A do QAS130 leva o numero. A assimetria e conhecida; renomear a
+ //   do QAS120 pararia um servico que esta no ar.
+ //
+ // Era um ternario encadeado com dois ambientes. Com tres, o par de caminhos de um ambiente
+ // precisava ficar LADO A LADO - eles tem de concordar entre si e com o instalador.
+ static readonly (AmbienteBanco Ambiente,string Runtime,string Politica)[] Caminhos=
+ [
+  (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath),
+  (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json"),
+  (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json"),
+ ];
+ static (AmbienteBanco Ambiente,string Runtime,string Politica) Caminho(AmbienteBanco ambiente)
+  =>Array.Find(Caminhos,c=>c.Ambiente==ambiente) is {Ambiente:not null} achado?achado
+    :throw new InvalidOperationException("MM_RETRY_ENVIRONMENT_REJECTED");
+ public static string RuntimeDirectoryFor(AmbienteBanco ambiente)=>Caminho(ambiente).Runtime;
+ public static string PolicyPathFor(AmbienteBanco ambiente)=>Caminho(ambiente).Politica;
  public static string DatabasePathFor(AmbienteBanco ambiente)=>Path.Combine(Path.GetDirectoryName(PolicyPathFor(ambiente))!,"database.credential.json");
  [DllImport("libc")]static extern uint geteuid();
  public static MmRetryOptions ReadPolicy(string path,AmbienteBanco? ambiente=null)
