@@ -20,10 +20,18 @@ if(builder.Configuration["HostIntegracao:Mode"]=="MmPurchaseOrders")
     // O ambiente vem do par SAP, como em todo o resto. Sem Sap:BaseUrl e Sap:SapClient no
     // ambiente, AcmEnvironmentBinding devolve DEV110: o motor que roda hoje continua lendo
     // exatamente o arquivo que sempre leu.
+    //
+    // ERA UM TERNARIO, E O TERNARIO VOLTOU A SER A ARMADILHA que este proprio comentario
+    // descreve. Ele dizia: DEV110 le o arquivo do DEV, "qualquer outro" le o do QAS120. Com dois
+    // ambientes estava certo; com o QAS130 o "qualquer outro" passou a inclui-lo, e o motor dele
+    // leria a configuracao do QAS120 - banco, papel e diretorio de estado do ambiente errado,
+    // sem erro nenhum, porque este AddJsonFile vence as variaveis de ambiente.
+    //
+    // Agora o caminho sai da MESMA tabela que ja da o diretorio de credenciais e a politica de
+    // retry do MM (MmRetryPolicyFile): um ambiente novo e uma linha la, e nao um "senao" aqui.
     builder.Configuration.AddJsonFile(
-        AcmEnvironmentBinding.Sap(builder.Configuration).Nome == "DEV110"
-            ? "/etc/fugates/mm/runtime.json"
-            : "/etc/fugates/qas120/mm-runtime.json",
+        FugaTES.HostIntegracao.Mm.MmRetryPolicyFile.ConfigPathFor(
+            AcmEnvironmentBinding.Banco(builder.Configuration)),
         optional:true,reloadOnChange:false);
     builder.Services.Configure<HostOptions>(x=>x.ShutdownTimeout=TimeSpan.FromSeconds(90));
 }

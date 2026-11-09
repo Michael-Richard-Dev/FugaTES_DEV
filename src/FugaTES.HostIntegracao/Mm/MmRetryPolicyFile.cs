@@ -25,17 +25,29 @@ public static class MmRetryPolicyFile
  //
  // Era um ternario encadeado com dois ambientes. Com tres, o par de caminhos de um ambiente
  // precisava ficar LADO A LADO - eles tem de concordar entre si e com o instalador.
- static readonly (AmbienteBanco Ambiente,string Runtime,string Politica)[] Caminhos=
+ // A quarta coluna e o JSON DE RUNTIME que o Program.cs carrega na configuracao.
+ //
+ // Ate 09/11/2026 ela era um TERNARIO no Program.cs: DEV110 lia /etc/fugates/mm/runtime.json e
+ // "qualquer outro" lia /etc/fugates/qas120/mm-runtime.json. Com dois ambientes isso funcionava;
+ // com o QAS130 o "qualquer outro" passou a incluir ELE, e o motor do QAS130 leria a
+ // configuracao do QAS120 - banco, papel e diretorio de estado do ambiente errado.
+ //
+ // E seria SILENCIOSO pelo mesmo motivo que o proprio comentario de la ja explicava: esse
+ // AddJsonFile entra DEPOIS das variaveis de ambiente, e a ultima fonte vence. A unidade do
+ // QAS130 declararia o banco certo em Environment= e gravaria no do QAS120, com credencial
+ // valida e sem erro nenhum.
+ static readonly (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson)[] Caminhos=
  [
-  (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath),
-  (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json"),
-  (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json"),
+  (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath,"/etc/fugates/mm/runtime.json"),
+  (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json","/etc/fugates/qas120/mm-runtime.json"),
+  (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json","/etc/fugates/qas130/mm-runtime.json"),
  ];
- static (AmbienteBanco Ambiente,string Runtime,string Politica) Caminho(AmbienteBanco ambiente)
+ static (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson) Caminho(AmbienteBanco ambiente)
   =>Array.Find(Caminhos,c=>c.Ambiente==ambiente) is {Ambiente:not null} achado?achado
     :throw new InvalidOperationException("MM_RETRY_ENVIRONMENT_REJECTED");
  public static string RuntimeDirectoryFor(AmbienteBanco ambiente)=>Caminho(ambiente).Runtime;
  public static string PolicyPathFor(AmbienteBanco ambiente)=>Caminho(ambiente).Politica;
+ public static string ConfigPathFor(AmbienteBanco ambiente)=>Caminho(ambiente).ConfigJson;
  public static string DatabasePathFor(AmbienteBanco ambiente)=>Path.Combine(Path.GetDirectoryName(PolicyPathFor(ambiente))!,"database.credential.json");
  [DllImport("libc")]static extern uint geteuid();
  public static MmRetryOptions ReadPolicy(string path,AmbienteBanco? ambiente=null)
