@@ -48,7 +48,11 @@ foreach ($par in $pacotes.GetEnumerator()) {
 
 Write-Host ''
 Write-Host 'enviando pacotes e scripts'
+# O ambiente-qas.sh VAI PRIMEIRO na lista de proposito: ele e a tabela que os instaladores leem
+# com "source", e sem ele cada um recusa a partida dizendo o que falta. Esquecer de envia-lo nao
+# causa estrago, mas custa um ciclo - por isso ele esta no mesmo scp, e nao num passo a parte.
 scp publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
+    ambiente-qas.sh `
     instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
@@ -85,6 +89,40 @@ Write-Host ''
 Write-Host '  # 5) as rotas. O conferir mostra de onde as origens serao copiadas.'
 Write-Host '  sudo ~/instalar-rotas-qas.sh conferir'
 Write-Host '  sudo ~/instalar-rotas-qas.sh aplicar'
+Write-Host ''
+Write-Host '  ------------------------------------------------------------------'
+Write-Host '  ANTES DE QUALQUER COISA, A PROVA DE QUE O QAS120 NAO MUDOU.'
+Write-Host ''
+Write-Host '  Os instaladores passaram a ser parametrizados por AMB em 09/11/2026. Invocados'
+Write-Host '  sem AMB eles valem QAS120, e a saida do conferir TEM de ser identica a de antes.'
+Write-Host '  O retrato de referencia esta em ~/base-qas120 (duas corridas iguais, byte a byte):'
+Write-Host ''
+Write-Host '    for f in instalar-servicos-qas.sh instalar-leitura-qas.sh; do \'
+Write-Host '      sudo ~/$f conferir > /tmp/$f.novo.txt 2>&1 || true; \'
+Write-Host '      echo "--- $f"; diff ~/base-qas120/$f.a.txt /tmp/$f.novo.txt && echo "   identico"; \'
+Write-Host '    done'
+Write-Host ''
+Write-Host '  Qualquer linha que diferir e mudanca de verdade: aquele conferir e deterministico,'
+Write-Host '  conferido rodando duas vezes. Se diferir, PARE e me mande o diff.'
+Write-Host ''
+Write-Host '  ------------------------------------------------------------------'
+Write-Host '  E PARA O QAS130, o ambiente vai como ARGUMENTO:'
+Write-Host ''
+Write-Host '    sudo ~/instalar-servicos-qas.sh conferir AMB=QAS130'
+Write-Host '    sudo ~/instalar-servicos-qas.sh preparar AMB=QAS130'
+Write-Host '    sudo nano /etc/fugates/qas130/callback.env'
+Write-Host '    sudo nano /etc/fugates/qas130/motor.env'
+Write-Host '    #    o preparar imprime o comando de aplicar JA COM A MARCA; copie aquele'
+Write-Host '    sudo ~/instalar-leitura-qas.sh conferir AMB=QAS130'
+Write-Host '    sudo ~/instalar-leitura-qas.sh aplicar  AMB=QAS130'
+Write-Host ''
+Write-Host '  ARGUMENTO, E NAO VARIAVEL, de proposito. "sudo AMB=QAS130 ~/script" depende da'
+Write-Host '  politica de ambiente do sudo, que com env_reset descarta o que nao estiver'
+Write-Host '  permitido - e se a variavel nao atravessar, o script instala o QAS120 em SILENCIO.'
+Write-Host '  Como argumento ele nao depende de nada: vale em qualquer posicao, e e retirado da'
+Write-Host '  lista antes de o script ler a acao. A variavel tambem funciona, se voce preferir.'
+Write-Host ''
+Write-Host '  Sem AMB nenhum, vale QAS120 - que e o que preserva o comportamento de antes.'
 Write-Host ''
 Write-Host 'Para desfazer, em qualquer ponto:'
 Write-Host '  sudo ~/instalar-rotas-qas.sh reverter      # devolve o nginx'

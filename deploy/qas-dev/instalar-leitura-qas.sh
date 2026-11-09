@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A API privada de leitura do QAS120: porta 18764, como SERVICO.
+# A API privada de leitura de UM ambiente de qualidade, como SERVICO.
 #
 # E ela que as telas de Inicio e de Pedidos de Compra MM do desktop leem. Sem ela, as duas dizem
 # "API privada indisponivel" por mais correto que esteja o resto.
@@ -10,30 +10,67 @@
 # num reboot, e a tela de Inicio do DEV depende dela. Este script NAO toca nela; o operador
 # decidiu tratar o DEV separadamente. O QAS nasce certo.
 #
-# A PORTA 18764 FOI ESCOLHIDA OLHANDO. A primeira escolha foi 18763, que ja e do servico
-# fugates-acm-manual-retry - so o inventario mostrou. Este script confere a porta antes de criar.
+# A PORTA E ESCOLHIDA OLHANDO, E VEM DA TABELA. Para o QAS120 a primeira escolha foi 18763, que ja
+# e do servico fugates-acm-manual-retry - so o inventario mostrou, e a porta virou 18764. A do
+# QAS130 e a seguinte livre. Os numeros estao em ambiente-qas.sh, que tem de concordar com
+# LeituraPrivadaIngressos no codigo: a porta e a IDENTIDADE do canal, e e por ela que o tunel do
+# desktop chega. Este script confere a porta antes de criar, de qualquer forma.
 #
 # A CHAVE E GERADA AQUI E NUNCA IMPRESSA. 64 bytes aleatorios, modo 0400, dono do servico. O
 # desktop precisa da MESMA chave: o script diz como copia-la, e a copia e sua.
 #
+# A FRASE DE APROVACAO TAMBEM VEM DA TABELA. Ela e o que o perfil do desktop declara, e o par
+# (ambiente, frase) e conferido no codigo: a frase de um ambiente num canal do outro nao abre
+# nada. Por isso ela nao e digitada aqui.
+#
 # Uso:  sudo ./instalar-leitura-qas.sh {conferir|aplicar|reverter}
+#       sudo AMB=QAS130 ./instalar-leitura-qas.sh conferir
 set -euo pipefail
 
-PORTA_QAS="${PORTA_LEITURA_QAS:-18764}"
-PORTA_DEV=18762
-APROVACAO='FUGATES-UNIFIED-POSTGRESQL-QAS120'
-REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
-ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
-UNIDADES="${UNIDADES:-/etc/systemd/system}"
-UNIDADE=fugates-leitura-qas
-DEV_CB="${DEV_CB:-fugates-toledo-callback}"
-QAS_CB="${QAS_CB:-fugates-callback-qas}"
+# O AMBIENTE PODE VIR COMO ARGUMENTO, e nao so como variavel.
+#
+# "sudo AMB=QAS130 ./script" depende da politica de ambiente do sudo, que com env_reset - o
+# padrao - descarta o que nao estiver permitido. Nao vou apostar nisso: se a variavel nao
+# atravessar, o script instala o QAS120 em SILENCIO, que e o pior desfecho possivel aqui.
+#
+# Entao "AMB=QAS130" tambem vale como argumento, em qualquer posicao, e ele e retirado da lista
+# antes de o script ler $1 e $2. E a mesma decisao que o tratamento da MARCA tomou: discutir com
+# o operador sobre sintaxe de shell nao e o trabalho.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
 
-SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
-SAP_QAS_CLI='120'
-PASSFILE="${PASSFILE:-/etc/fugates/qas120/pg.pass}"
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente instalar, e adivinhar seria o erro" >&2
+  echo "mais caro possivel aqui." >&2
+  exit 1
+}
+. "$TABELA"
+
+PORTA_QAS="${PORTA_LEITURA_QAS:-$PORTA_LEITURA}"
+PORTA_DEV=18762
+APROVACAO="$APROVACAO_LEITURA"
+REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
+ENV_QAS="${ENV_QAS:-$DIR_PADRAO}"
+UNIDADES="${UNIDADES:-/etc/systemd/system}"
+UNIDADE="$UNIDADE_LEITURA"
+DEV_CB="${DEV_CB:-fugates-toledo-callback}"
+QAS_CB="${QAS_CB:-$UNIDADE_CB}"
+
+SAP_QAS_URL="$SAP_URL"
+SAP_QAS_CLI="$SAP_CLI"
+PASSFILE="${PASSFILE:-$ENV_QAS/pg.pass}"
 CHAVE="$ENV_QAS/leitura.key"
-MM_DIR="${MM_DIR:-/var/lib/fugates-mm-qas}"   # sobreponivel para o ensaio, como ENV_QAS e UNIDADES
+MM_DIR="${MM_DIR:-$MM_DIR_PADRAO}"   # sobreponivel para o ensaio, como ENV_QAS e UNIDADES
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 
@@ -116,10 +153,10 @@ aplicar)
   # O PAPEL DE LEITURA precisa estar no passfile. A API usa a identidade GET-only quando
   # declarada; sem a linha dela no passfile, a conexao falha com "autenticacao" e manda procurar
   # senha errada em vez de linha faltando.
-  if ! grep -qE "^127\.0\.0\.1:5433:fugates_qas:fugates_qas_read_app:" "$PASSFILE"; then
-    echo "O $PASSFILE nao tem linha para fugates_qas_read_app."
+  if ! grep -qE "^127\.0\.0\.1:5433:${BANCO}:${PAPEL_LEITURA}:" "$PASSFILE"; then
+    echo "O $PASSFILE nao tem linha para $PAPEL_LEITURA."
     echo "Acrescente, com a senha que voce definiu com \\password:"
-    echo "   127.0.0.1:5433:fugates_qas:fugates_qas_read_app:<a senha>"
+    echo "   127.0.0.1:5433:$BANCO:$PAPEL_LEITURA:<a senha>"
     echo "Nada foi alterado."
     CONCLUIDO=1; exit 1
   fi
@@ -150,7 +187,7 @@ aplicar)
 
   cat > "$UNIDADES/$UNIDADE.service" <<EOF
 [Unit]
-Description=FugaTES - API privada de leitura, ambiente QAS120 (porta $PORTA_QAS)
+Description=FugaTES - API privada de leitura, ambiente $NOME (porta $PORTA_QAS)
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -171,7 +208,7 @@ Environment=Sap__SapClient=$SAP_QAS_CLI
 Environment=FUGATES_DEV_READ_APPROVAL=$APROVACAO
 Environment=FUGATES_DEV_READ_KEY_FILE=$CHAVE
 Environment=R165AL_APPROVED_PASSFILE=$PASSFILE
-Environment=FUGATES_DEV_READ_ROLE=fugates_qas_read_app
+Environment=FUGATES_DEV_READ_ROLE=$PAPEL_LEITURA
 Environment=FUGATES_DEV_MM_SNAPSHOT_DIRECTORY=$MM_DIR
 WorkingDirectory=$REL
 ExecStart=/usr/bin/dotnet $REL/FugaTES.Callback.Http.dll --dev-unified-read-only
@@ -216,7 +253,7 @@ EOF
   echo "     sudo install -m 0400 -o \$SUDO_USER -g \$SUDO_USER $CHAVE ~/leitura.key"
   echo ""
   echo "     # no Windows:"
-  echo "     scp \$SUDO_USER@192.168.17.40:~/leitura.key 'C:\\Users\\TI\\AppData\\Local\\FugaTES\\QAS120\\READ_API_KEY'"
+  echo "     scp \$SUDO_USER@192.168.17.40:~/leitura.key 'C:\\Users\\TI\\AppData\\Local\\FugaTES\\$NOME\\READ_API_KEY'"
   echo ""
   echo "     # de volta aqui, para nao deixar copia:"
   echo "     shred -u ~/leitura.key"
@@ -224,7 +261,7 @@ EOF
   echo "  O arquivo tem 64 bytes SEM quebra de linha - a API confere o tamanho, e um \\n faria 65."
   echo "  O scp preserva isso; copiar e colar nao necessariamente."
   echo ""
-  echo "  Depois, no FugaTES.unified.json de C:\\FugaTES_QAS120:"
+  echo "  Depois, no FugaTES.unified.json de C:\\FugaTES_$NOME:"
   echo "     \"ReadKeyFile\": o arquivo que voce acabou de criar"
   echo "     \"ApprovalReference\": \"$APROVACAO\""
   echo "     \"Tunnel\": { \"RemoteReadPort\": $PORTA_QAS }"
@@ -232,7 +269,7 @@ EOF
   ;;
 
 reverter)
-  printf 'Isto para e remove a API de leitura do QAS120. Escreva: REVERTER LEITURA\n> '
+  printf 'Isto para e remove a API de leitura do %s. Escreva: REVERTER LEITURA\n> ' "$NOME"
   read -r r
   [ "$r" = "REVERTER LEITURA" ] || { echo "Nada foi alterado."; CONCLUIDO=1; exit 1; }
   systemctl disable --now "$UNIDADE" >/dev/null 2>&1 || true

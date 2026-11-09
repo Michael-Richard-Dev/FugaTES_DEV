@@ -25,56 +25,48 @@
 #
 # Uso:  sudo ./instalar-servicos-qas.sh {conferir|preparar|aplicar|reverter}
 set -euo pipefail
+# O AMBIENTE vem da tabela compartilhada, e nao de uma copia aqui.
+#
+# PARAMETRIZADO E NAO CLONADO (09/11/2026), por decisao tomada depois de contar: sao 155 literais
+# de ambiente nos cinco instaladores. Clonar seria 155 substituicoes a mao em arquivo novo, e UMA
+# que escape aponta um servico do QAS130 para o banco ou a unidade do QAS120 - o cruzamento contra
+# o qual o par (banco, papel) e a ultima defesa. Invocado sem AMB, o comportamento do QAS120 e o
+# mesmo.
+#
+# A TABELA SAIU PARA ambiente-qas.sh antes da SEGUNDA copia existir: cinco instaladores
+# parametrizados, cada um com a propria tabela, seria o mesmo defeito que a parametrizacao estava
+# evitando. Ler de la tambem faz a porta deste receptor e a do canal de leitura virem do MESMO
+# lugar - elas tem de concordar com IngressosPrivadosReceptor e LeituraPrivadaIngressos.
+# O AMBIENTE PODE VIR COMO ARGUMENTO, e nao so como variavel.
+#
+# "sudo AMB=QAS130 ./script" depende da politica de ambiente do sudo, que com env_reset - o
+# padrao - descarta o que nao estiver permitido. Nao vou apostar nisso: se a variavel nao
+# atravessar, o script instala o QAS120 em SILENCIO, que e o pior desfecho possivel aqui.
+#
+# Entao "AMB=QAS130" tambem vale como argumento, em qualquer posicao, e ele e retirado da lista
+# antes de o script ler $1 e $2. E a mesma decisao que o tratamento da MARCA tomou: discutir com
+# o operador sobre sintaxe de shell nao e o trabalho.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
 
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente instalar, e adivinhar seria o erro" >&2
+  echo "mais caro possivel aqui." >&2
+  exit 1
+}
+. "$TABELA"
 
-# ==============================================================================================
-# O AMBIENTE. Tudo o que distingue um QAS do outro esta nesta tabela, e nada fora dela.
-#
-# PARAMETRIZADO E NAO CLONADO (09/11/2026), por decisao tomada depois de contar: sao 155
-# literais de ambiente nos cinco instaladores. Clonar seria 155 substituicoes a mao em arquivo
-# novo, e UMA que escape aponta um servico do QAS130 para o banco ou a unidade do QAS120 - o
-# cruzamento contra o qual o par (banco, papel) e a ultima defesa. Invocado sem AMB, o
-# comportamento do QAS120 e o mesmo.
-#
-# DUAS CONVENCOES DIFERENTES, E E POR ISSO QUE SAO DUAS VARIAVEIS:
-#
-#   a UNIDADE do QAS120 e "fugates-callback-qas", SEM numero, de quando havia um ambiente de
-#   qualidade so; a do QAS130 leva o numero. Renomear a do QAS120 pararia servico que esta no ar.
-#
-#   o DIRETORIO do QAS120 e "/etc/fugates/qas120", COM numero.
-#
-# Derivar as duas de um sufixo so daria "/etc/fugates/qas" ou "fugates-callback-qas120" - nos dois
-# casos um nome que nao existe, e o erro apareceria como arquivo ausente ou unidade ausente, longe
-# da causa. Nome de unidade, de diretorio e de credencial e CONTRATO: nao se deriva por elegancia.
-# ==============================================================================================
-AMB="${AMB:-QAS120}"
-case "$AMB" in
-  QAS120)
-    NOME=QAS120
-    PORTA_PADRAO=18087          # IngressosPrivadosReceptor.Qas120
-    SAP_CLI=120
-    SUF_UNIDADE=qas             # fugates-callback-qas / fugates-sd-protocolo-qas
-    SUF_ROTA=qas120             # /venda-qas120, /recebimento-qas120 e os diretorios -qas120
-    DIR_PADRAO=/etc/fugates/qas120
-    BANCO=fugates_qas
-    PREFIXO_PAPEL=fugates_qas_
-    ;;
-  QAS130)
-    NOME=QAS130
-    PORTA_PADRAO=18088          # IngressosPrivadosReceptor.Qas130
-    SAP_CLI=130
-    SUF_UNIDADE=qas130
-    SUF_ROTA=qas130
-    DIR_PADRAO=/etc/fugates/qas130
-    BANCO=fugates_qas130
-    PREFIXO_PAPEL=fugates_qas130_
-    ;;
-  *)
-    echo "AMB desconhecido: \"$AMB\". Use QAS120 ou QAS130."
-    exit 1 ;;
-esac
-
-PORTA_QAS="${PORTA_QAS:-$PORTA_PADRAO}"
+PORTA_QAS="${PORTA_QAS:-$PORTA_RECEPTOR}"
 REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
@@ -84,8 +76,8 @@ SHA_MT='eb0ea8a0e9eb9aa3ec72acd18b02c25bb60f76580108f6d210bcff423ff9f83c'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
-QAS_CB="fugates-callback-$SUF_UNIDADE"
-QAS_MT="fugates-sd-protocolo-$SUF_UNIDADE"
+QAS_CB="$UNIDADE_CB"
+QAS_MT="$UNIDADE_SD"
 
 # Sobrepor estes dois e o que torna o script ENSAIAVEL fora da VM, contra systemd falso. Tres
 # scripts meus falharam hoje por nao ter sido ensaiados; ensaio deixou de ser opcional.
@@ -95,11 +87,10 @@ UNIDADES="${UNIDADES:-/etc/systemd/system}"
 # A ORIGEM DO SAP E A MESMA PARA OS DOIS QAS - um servidor servindo dois clients. Entre eles SO O
 # CLIENT SEPARA, e e por isso que $SAP_QAS_CLI e o valor mais importante deste arquivo: errado,
 # ele nao da recusa, da o OUTRO ambiente aprovado. Ver AmbientesSap.Qas130.
-SAP_QAS_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
+SAP_QAS_URL="$SAP_URL"
 SAP_QAS_CLI="$SAP_CLI"
 BANCO_QAS="$BANCO"
-PAPEL_SD="${PREFIXO_PAPEL}sd_app"
-PAPEL_ACM="${PREFIXO_PAPEL}acm_app"
+# PAPEL_SD e PAPEL_ACM vem da tabela compartilhada.
 # Derivado do ENV_QAS, e nao escrito de novo: os dois TEM de concordar.
 PASSFILE="${PASSFILE:-$ENV_QAS/pg.pass}"
 
