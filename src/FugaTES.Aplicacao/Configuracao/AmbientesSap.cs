@@ -38,7 +38,25 @@ public static class AmbientesSap
     public static readonly AmbienteSap Qas120 =
         new("QAS120", "https://vhfufqs4ci.sap.fugacouros.com.br:44300", "120");
 
-    public static readonly AmbienteSap[] Aprovados = [Dev110, Qas120];
+    /// <summary>
+    /// Qualidade 130. MESMA ORIGEM DO QAS120 - um servidor SAP servindo dois clients, confirmado
+    /// pelo operador em 09/11/2026.
+    ///
+    /// ISSO MUDA O RISCO, e por isso esta escrito aqui. Entre DEV110 e QAS120 havia duas defesas:
+    /// a origem diferia por uma letra E o client diferia. Entre QAS120 e QAS130 so o CLIENT
+    /// separa - a origem e byte a byte a mesma. Um processo com o client trocado deixa de ser
+    /// "par nao aprovado" (recusa) e passa a ser OUTRO AMBIENTE APROVADO, que grava no SAP errado
+    /// sem nada recusar.
+    ///
+    /// Por isso o par continua sendo conferido inteiro em cada chamada, e por isso o banco e os
+    /// papeis do QAS130 sao proprios (ver AmbientesBanco): se o client estiver trocado mas a
+    /// cadeia de conexao for a do ambiente certo, o PAR (banco, papel) nao fecha e o processo
+    /// recusa a partida. As duas listas se cobrem.
+    /// </summary>
+    public static readonly AmbienteSap Qas130 =
+        new("QAS130", "https://vhfufqs4ci.sap.fugacouros.com.br:44300", "130");
+
+    public static readonly AmbienteSap[] Aprovados = [Dev110, Qas120, Qas130];
 
     /// <summary>
     /// O ambiente deste par, ou nulo quando o par nao e de nenhum ambiente aprovado - inclusive

@@ -68,7 +68,32 @@ public static class AmbientesBanco
         PapelMm: "fugates_qas_mm_app",
         PapelDesktop: "fugates_qas_app");
 
-    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120];
+    /// <summary>
+    /// Qualidade 130. Banco e papeis PROPRIOS, e aqui isso deixou de ser so higiene.
+    ///
+    /// O QAS130 compartilha a ORIGEM do SAP com o QAS120 (ver AmbientesSap.Qas130): la so o
+    /// client separa os dois. Se o client de um processo estiver trocado, o par SAP fecha como se
+    /// fosse o outro ambiente - e o que impede o estrago e esta lista, porque a cadeia de conexao
+    /// continua sendo a do banco/papel do ambiente certo e o par (banco, papel) NAO fecha. O
+    /// processo recusa a partida em vez de gravar no SAP errado.
+    ///
+    /// Reusar "fugates_qas" aqui destruiria essa segunda defesa.
+    ///
+    /// O nome do banco nao segue o do QAS120 ("fugates_qas", sem numero) de proposito: o QAS120
+    /// nasceu quando havia um so ambiente de qualidade, e renomea-lo hoje pararia servicos que
+    /// estao no ar. A assimetria e conhecida, nao esquecimento.
+    /// </summary>
+    public static readonly AmbienteBanco Qas130 = new(
+        Nome: "QAS130",
+        Banco: "fugates_qas130",
+        PapelAcm: "fugates_qas130_acm_app",
+        PapelSd: "fugates_qas130_sd_app",
+        PapelLeitura: "fugates_qas130_read_app",
+        PapelSapInbound: "fugates_qas130_sap_inbound_app",
+        PapelMm: "fugates_qas130_mm_app",
+        PapelDesktop: "fugates_qas130_app");
+
+    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130];
 
     /// <summary>
     /// O ambiente deste par, entre os que o chamador ACEITA - e nulo quando o par nao e de nenhum

@@ -20,16 +20,24 @@ namespace R158.SapInboundReadiness.Tests;
 /// </summary>
 public sealed class AmbientesBancoTests
 {
+    /// <summary>
+    /// A CONTA E PROPOSITAL: acrescentar ambiente tem de ser ato consciente, nao descuido. Passou
+    /// de dois para tres em 09/11/2026, com o QAS130.
+    /// </summary>
     [Fact]
-    public void Sao_dois_ambientes_e_nem_um_a_mais()
-        => Assert.Equal(2, AmbientesBanco.Aprovados.Length);
+    public void Sao_tres_ambientes_e_nem_um_a_mais()
+        => Assert.Equal(3, AmbientesBanco.Aprovados.Length);
 
     [Fact]
-    public void Os_dois_bancos_e_os_papeis_nao_se_repetem()
+    public void Os_bancos_e_os_papeis_nao_se_repetem()
     {
-        Assert.NotEqual(AmbientesBanco.Dev110.Banco, AmbientesBanco.Qas120.Banco);
-        // Nenhum papel aparece nos dois: credencial do QAS nao abre o banco do DEV, e vice-versa.
-        Assert.Empty(AmbientesBanco.Dev110.Papeis.Intersect(AmbientesBanco.Qas120.Papeis));
+        var bancos = AmbientesBanco.Aprovados.Select(a => a.Banco).ToArray();
+        Assert.Equal(bancos.Length, bancos.Distinct(StringComparer.Ordinal).Count());
+        // NENHUM papel aparece em dois ambientes: credencial de um nao abre o banco do outro.
+        // Isso virou a SEGUNDA DEFESA em 09/11/2026: o QAS130 compartilha a origem do SAP com o
+        // QAS120, entao la so o client separa - aqui, o par (banco, papel) tem de separar sozinho.
+        var papeis = AmbientesBanco.Aprovados.SelectMany(a => a.Papeis).ToArray();
+        Assert.Equal(papeis.Length, papeis.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]
