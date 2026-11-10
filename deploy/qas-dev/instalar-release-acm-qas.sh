@@ -24,15 +24,45 @@
 #
 # NADA DO DEV110 E TOCADO: este script so escreve sob FugaTES.ACM/<marca nova>.
 #
-# Uso:  sudo ./instalar-release-acm-qas.sh {conferir|aplicar}
+# O AMBIENTE VEM DA TABELA, e nao mais cravado no QAS120. Ate 09/11/2026 este script tinha a
+# unidade e o prefixo da marca escritos como literal: rodado para o QAS130 ele olhava a unidade do
+# QAS120, extraia uma marca com o nome errado e - se a unidade do QAS130 ainda nao existisse -
+# saia dizendo que nao achou o WorkingDirectory, sem falar de ambiente nenhum.
+#
+# Uso:  sudo ./instalar-release-acm-qas.sh {conferir|aplicar} [AMB=QAS130]
 
 set -euo pipefail
+
+# AMB como ARGUMENTO tambem, pela mesma razao dos outros instaladores: com env_reset o sudo
+# descarta variavel nao permitida, e se ela nao atravessar o script trabalha no QAS120 em
+# SILENCIO. Como argumento nao depende de nada.
+AMB="${AMB:-}"
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
+
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei de qual ambiente e o release." >&2
+  exit 1
+}
+. "$TABELA"
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
 SHA_MT='e775f60db319f68c24f883371419df31ac24b1db77f316e6213ff3d96d27e51a'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
-UNIDADE="${UNIDADE:-fugates-acm-motor-qas}"
+UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
+# A unidade do motor SD DESTE ambiente. Serve so para saber o DONO quando ainda nao existe motor
+# de ACM aqui - ver o comentario do "aplicar".
+UNIDADE_SD_AMB="${UNIDADE_SD_AMB:-$UNIDADE_SD}"
 # As marcas que PROVAM que o pacote tem a mudanca de 08/11/2026. O SHA prova que o arquivo e o
 # esperado; a marca prova que o conteudo e. Literal de .NET esta em UTF-16 no assembly, por isso
 # o "tr -d '\0'" antes do grep - grep ASCII direto no .dll nao acha e a guarda recusaria um
@@ -92,21 +122,41 @@ conferir)
     echo "   (nao achei o FugaTES.Aplicacao.dll do release no ar)"
   fi
   echo
-  echo "Nada foi alterado. Para extrair o release novo: sudo $0 aplicar"
+  echo "Nada foi alterado. Para extrair o release novo: sudo $0 aplicar AMB=$NOME"
   CONCLUIDO=1
   ;;
 
 aplicar)
   conferir_pacote
 
+  # O DONO SAI DO QUE EXISTE, NUNCA DE UM PALPITE - mas num ambiente NOVO nao existe motor de ACM
+  # ainda, e exigir um era um impasse: o instalar-acm-qas.sh precisa deste release para criar a
+  # unidade, e este script pedia a unidade para criar o release. Foi o estado do QAS130 em
+  # 09/11/2026.
+  #
+  # Sem motor de ACM, o dono vem do MOTOR SD DO MESMO AMBIENTE - que esta no ar, e cujo User= e o
+  # mesmo que o instalar-acm-qas.sh vai escrever na unidade de ACM. Continua sendo um fato LIDO da
+  # maquina, e nao "fugates-http" chutado: chutar daria um release ilegivel para o servico, e o
+  # sintoma seria 203/EXEC ou UnauthorizedAccessException - nenhum dos dois fala de dono.
   ATUAL="$(dir_atual)"
-  [ -n "$ATUAL" ] || { echo "Nao achei o WorkingDirectory de $UNIDADE. A unidade existe? Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  [ -d "$ATUAL" ] || { echo "O WorkingDirectory de $UNIDADE ($ATUAL) nao existe. Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  # O dono sai do release no ar; o chown abaixo repete exatamente o que o servico ja consegue ler.
-  DONO="$(stat -c '%U:%G' "$ATUAL")"
-  echo "== release no ar: $ATUAL  (dono $DONO)"
+  if [ -n "$ATUAL" ] && [ -d "$ATUAL" ]; then
+    DONO="$(stat -c '%U:%G' "$ATUAL")"
+    echo "== release no ar: $ATUAL  (dono $DONO)"
+  else
+    U_SD="$(systemctl show "$UNIDADE_SD_AMB" -p User --value 2>/dev/null || true)"
+    G_SD="$(systemctl show "$UNIDADE_SD_AMB" -p Group --value 2>/dev/null || true)"
+    [ -n "$U_SD" ] || {
+      echo "Nao existe motor de ACM no $NOME ($UNIDADE) e nem o motor SD ($UNIDADE_SD_AMB) esta"
+      echo "instalado, entao nao ha de onde LER o dono do release. Suba os servicos do $NOME"
+      echo "primeiro:  sudo $(dirname "$0")/instalar-servicos-qas.sh conferir AMB=$NOME"
+      echo "Nada foi alterado."
+      CONCLUIDO=1; exit 1; }
+    DONO="$U_SD:${G_SD:-$U_SD}"
+    ATUAL=""
+    echo "== ainda nao ha motor de ACM no $NOME; o dono vem do $UNIDADE_SD_AMB  (dono $DONO)"
+  fi
 
-  MARCA="QAS120_$(date -u +%Y%m%d_%H%M%SZ)"
+  MARCA="${NOME}_$(date -u +%Y%m%d_%H%M%SZ)"
   DESTINO="$RAIZ_ACM/$MARCA/runtime/host"
   [ -e "$DESTINO" ] && { echo "$DESTINO ja existe. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   install -d -m 0755 "$DESTINO"
@@ -150,21 +200,33 @@ aplicar)
 
   echo
   echo "=============================================================="
-  echo " O RELEASE ESTA NO DISCO. A UNIDADE AINDA RODA O ANTIGO."
+  if [ -n "$ATUAL" ]; then
+    echo " O RELEASE ESTA NO DISCO. A UNIDADE AINDA RODA O ANTIGO."
+  else
+    echo " O RELEASE ESTA NO DISCO. A UNIDADE DE ACM DO $NOME AINDA NAO EXISTE."
+  fi
   echo "=============================================================="
   echo "release novo ... $DESTINO"
-  echo "no ar ainda .... $ATUAL"
+  if [ -n "$ATUAL" ]; then echo "no ar ainda .... $ATUAL"; fi
   echo
-  echo "Para repor a unidade neste release, rode a linha abaixo (ela reinicia o motor de ACM):"
+  if [ -n "$ATUAL" ]; then
+    echo "Para repor a unidade neste release, rode a linha abaixo (ela reinicia o motor de ACM):"
+  else
+    echo "Para CRIAR a unidade de ACM do $NOME neste release, rode a linha abaixo:"
+  fi
   echo
-  echo "  sudo REL_QAS=$DESTINO ~/instalar-acm-qas.sh aplicar"
+  echo "  sudo REL_QAS=$DESTINO ~/instalar-acm-qas.sh aplicar AMB=$NOME"
   echo
-  echo "O release antigo fica no disco: para voltar, repita a linha com REL_QAS=$ATUAL"
+  if [ -n "$ATUAL" ]; then
+    echo "O release antigo fica no disco: para voltar, repita a linha com REL_QAS=$ATUAL"
+  else
+    echo "O instalar-acm-qas.sh ainda pede os atestados do $NOME, e diz quais faltam."
+  fi
   CONCLUIDO=1
   ;;
 
 *)
-  echo "Uso: sudo $0 {conferir|aplicar}"
+  echo "Uso: sudo $0 {conferir|aplicar} [AMB=QAS130]"
   CONCLUIDO=1; exit 1
   ;;
 esac

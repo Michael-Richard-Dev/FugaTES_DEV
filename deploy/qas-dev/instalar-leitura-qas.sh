@@ -90,6 +90,32 @@ release_do_qas() {
     | sed -n "s#.*\($REL_CB/[^/ ]*\)/FugaTES.Callback.Http.dll.*#\1#p" | head -1
 }
 
+# AVISO QUANDO JA EXISTE RELEASE MAIS NOVO NO DISCO.
+#
+# Em 09/11/2026 este script usou o release ANTERIOR sem dizer nada. O "preparar" dos servicos
+# tinha acabado de extrair um release novo - com a correcao que a propria API de leitura
+# precisava - mas o "aplicar" dos servicos nao tinha rodado ainda, e e dele que o ExecStart do
+# receptor muda. O script acertou em seguir o receptor: os dois tem de rodar o MESMO binario, e
+# escolher o mais novo por conta propria poria a leitura num binario diferente do receptor. O que
+# faltou foi DIZER que havia um mais novo. Custou um ciclo inteiro.
+#
+# Avisa, nao recusa: voltar para um release anterior de proposito e legitimo, e uma guarda que
+# recusasse isso atrapalharia o rollback - que e exatamente quando ninguem quer discutir com o
+# script.
+avisa_release_mais_novo() {
+  local atual="$1" novo
+  [ -d "$REL_CB" ] || return 0
+  novo="$(ls -1 "$REL_CB" 2>/dev/null | grep "^${NOME}_" | sort | tail -1 || true)"
+  [ -n "$novo" ] || return 0
+  [ "$REL_CB/$novo" != "$atual" ] || return 0
+  echo "AVISO: ha release mais novo extraido para o $NOME, e NAO e o que este script vai usar."
+  echo "   vai usar ..... $atual"
+  echo "                  (vem do ExecStart do $QAS_CB - a leitura segue o receptor)"
+  echo "   mais novo .... $REL_CB/$novo"
+  echo "   Se voce acabou de publicar, o receptor e que ainda nao trocou. Rode primeiro:"
+  echo "     sudo $(dirname "$0")/instalar-servicos-qas.sh aplicar MARCA=$novo AMB=$NOME"
+}
+
 case "${1:-}" in
 
 conferir)
@@ -106,7 +132,7 @@ conferir)
   echo
   echo "o release do receptor do QAS (a API de leitura usa o MESMO binario):"
   r="$(release_do_qas)"
-  if [ -n "$r" ]; then echo "   $r"; else echo "   NAO ACHEI - o $QAS_CB esta no ar?"; fi
+  if [ -n "$r" ]; then echo "   $r"; avisa_release_mais_novo "$r"; else echo "   NAO ACHEI - o $QAS_CB esta no ar?"; fi
   echo
   echo "o que falta:"
   [ -f "$PASSFILE" ] && echo "   passfile do QAS ... presente" || echo "   passfile do QAS ... AUSENTE ($PASSFILE)"
@@ -120,6 +146,7 @@ aplicar)
   [ -n "$REL" ] || { echo "Nao achei o release do $QAS_CB. Ele esta no ar?"; CONCLUIDO=1; exit 1; }
   [ -f "$REL/FugaTES.Callback.Http.dll" ] || { echo "Binario ausente: $REL/FugaTES.Callback.Http.dll"; CONCLUIDO=1; exit 1; }
   echo "== binario: $REL/FugaTES.Callback.Http.dll"
+  avisa_release_mais_novo "$REL"
 
   # A PORTA, CONFERIDA ANTES. 18763 parecia livre e e do fugates-acm-manual-retry; sem esta
   # conferencia a unidade subiria e morreria em "address already in use", que ninguem le como
