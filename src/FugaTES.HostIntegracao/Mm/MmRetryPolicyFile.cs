@@ -36,18 +36,34 @@ public static class MmRetryPolicyFile
  // AddJsonFile entra DEPOIS das variaveis de ambiente, e a ultima fonte vence. A unidade do
  // QAS130 declararia o banco certo em Environment= e gravaria no do QAS120, com credencial
  // valida e sem erro nenhum.
- static readonly (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson)[] Caminhos=
+ // A QUINTA COLUNA e o DIRETORIO DE OBSERVACAO do MM: onde o motor deixa o retrato que a API
+ // privada de leitura serve. Ela entrou em 09/11/2026 pelo mesmo motivo da quarta.
+ //
+ // No DevUnifiedReadApi isso era um TERNARIO: DEV110 aceitava /var/lib/fugates-mm e "qualquer
+ // outro" aceitava /var/lib/fugates-mm-qas. A API de leitura do QAS130 recebeu o diretorio dela
+ // (-qas130), o ternario esperava o do QAS120, e o servico entrou em laco de core-dump com
+ // MM_VM_OBSERVATION_DIRECTORY_REJECTED - erro que fala de diretorio recusado sem dizer que o
+ // esperado era o de OUTRO ambiente.
+ //
+ // Aqui o "senao" nao existe: ambiente fora da tabela recusa pelo nome, com
+ // MM_RETRY_ENVIRONMENT_REJECTED.
+ //
+ // O do QAS120 e "-qas", SEM numero, porque segue o SUF_UNIDADE da unidade dele - a mesma
+ // assimetria das outras colunas, e pela mesma razao.
+ static readonly (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson,string Observacao)[] Caminhos=
  [
-  (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath,"/etc/fugates/mm/runtime.json"),
-  (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json","/etc/fugates/qas120/mm-runtime.json"),
-  (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json","/etc/fugates/qas130/mm-runtime.json"),
+  (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath,"/etc/fugates/mm/runtime.json","/var/lib/fugates-mm"),
+  (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json","/etc/fugates/qas120/mm-runtime.json","/var/lib/fugates-mm-qas"),
+  (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json","/etc/fugates/qas130/mm-runtime.json","/var/lib/fugates-mm-qas130"),
  ];
- static (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson) Caminho(AmbienteBanco ambiente)
+ static (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson,string Observacao) Caminho(AmbienteBanco ambiente)
   =>Array.Find(Caminhos,c=>c.Ambiente==ambiente) is {Ambiente:not null} achado?achado
     :throw new InvalidOperationException("MM_RETRY_ENVIRONMENT_REJECTED");
  public static string RuntimeDirectoryFor(AmbienteBanco ambiente)=>Caminho(ambiente).Runtime;
  public static string PolicyPathFor(AmbienteBanco ambiente)=>Caminho(ambiente).Politica;
  public static string ConfigPathFor(AmbienteBanco ambiente)=>Caminho(ambiente).ConfigJson;
+ /// <summary>O diretorio de observacao do MM deste ambiente - o unico que a leitura dele aceita.</summary>
+ public static string ObservationDirectoryFor(AmbienteBanco ambiente)=>Caminho(ambiente).Observacao;
  public static string DatabasePathFor(AmbienteBanco ambiente)=>Path.Combine(Path.GetDirectoryName(PolicyPathFor(ambiente))!,"database.credential.json");
  [DllImport("libc")]static extern uint geteuid();
  public static MmRetryOptions ReadPolicy(string path,AmbienteBanco? ambiente=null)

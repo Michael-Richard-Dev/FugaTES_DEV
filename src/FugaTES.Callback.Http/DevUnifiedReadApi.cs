@@ -42,7 +42,14 @@ public static class DevUnifiedReadApi
         var builder=CreateReadOnlyHostBuilder(ingresso.PortaRemota);
         await using var app=builder.Build();
         var mmDirectory=Environment.GetEnvironmentVariable("FUGATES_DEV_MM_SNAPSHOT_DIRECTORY");
-        if(mmDirectory is not null&&mmDirectory!=(ambiente==AmbientesBanco.Dev110?"/var/lib/fugates-mm":"/var/lib/fugates-mm-qas"))throw new InvalidOperationException("MM_VM_OBSERVATION_DIRECTORY_REJECTED");
+        // O DIRETORIO DE OBSERVACAO E DO AMBIENTE, e vem da tabela do MM.
+        //
+        // Era um ternario: DEV110 aceitava /var/lib/fugates-mm e "qualquer outro" aceitava o do
+        // QAS120. Com o QAS130 o "senao" passou a incluir ELE: a API de leitura recebeu o
+        // diretorio dela e entrou em laco de core-dump aqui, com uma mensagem que fala de
+        // diretorio recusado sem dizer que o esperado era o de outro ambiente. Agora o unico
+        // diretorio aceito e o do ambiente do PROCESSO, e ambiente fora da tabela recusa pelo nome.
+        if(mmDirectory is not null&&mmDirectory!=FugaTES.HostIntegracao.Mm.MmRetryPolicyFile.ObservationDirectoryFor(ambiente))throw new InvalidOperationException("MM_VM_OBSERVATION_DIRECTORY_REJECTED");
         Map(app,store,key,mmDirectory is null?null:new MmSnapshotReadSource(mmDirectory,AmbientesSap.Aprovados.Single(a=>a.Nome==ambiente.Nome)),ambiente);await app.RunAsync();
     }
     public static NpgsqlConnectionStringBuilder BuildConnection(IConfiguration config,string passfile,string? role=null)

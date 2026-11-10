@@ -71,7 +71,8 @@ public sealed class CaminhosMmPorAmbienteTests
             {
                 MmRetryPolicyFile.RuntimeDirectoryFor(a),
                 MmRetryPolicyFile.PolicyPathFor(a),
-                MmRetryPolicyFile.ConfigPathFor(a)
+                MmRetryPolicyFile.ConfigPathFor(a),
+                MmRetryPolicyFile.ObservationDirectoryFor(a)
             })
             .ToArray();
 
@@ -116,6 +117,51 @@ public sealed class CaminhosMmPorAmbienteTests
 
         Assert.Contains("MmRetryPolicyFile.ConfigPathFor", fonte, StringComparison.Ordinal);
         Assert.DoesNotContain("qas120/mm-runtime.json", fonte, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// O DIRETORIO DE OBSERVACAO DO MM, um por ambiente.
+    ///
+    /// E onde o motor do MM deixa o retrato que a API privada de leitura serve. Ate 09/11/2026 o
+    /// DevUnifiedReadApi conferia isso com um TERNARIO - DEV110 ou "qualquer outro", que era o do
+    /// QAS120 -, e a API de leitura do QAS130 entrou em laco de core-dump com
+    /// MM_VM_OBSERVATION_DIRECTORY_REJECTED recebendo o diretorio CERTO: o dela.
+    /// </summary>
+    [Theory]
+    [InlineData("DEV110", "/var/lib/fugates-mm")]
+    // "-qas", sem numero: segue o SUF_UNIDADE da unidade do QAS120, que nasceu quando havia um
+    // ambiente de qualidade so.
+    [InlineData("QAS120", "/var/lib/fugates-mm-qas")]
+    [InlineData("QAS130", "/var/lib/fugates-mm-qas130")]
+    public void Cada_ambiente_tem_o_seu_diretorio_de_observacao(string ambiente, string diretorio)
+        => Assert.Equal(diretorio,
+            MmRetryPolicyFile.ObservationDirectoryFor(AmbientesBanco.PorNome(ambiente)!));
+
+    [Fact]
+    public void Ambiente_desconhecido_nao_tem_diretorio_de_observacao()
+    {
+        var estranho = new AmbienteBanco("QAS999", "fugates_qas999", "a", "b", "c", "d", "e", "f");
+
+        Assert.Equal("MM_RETRY_ENVIRONMENT_REJECTED",
+            Assert.Throws<InvalidOperationException>(
+                () => MmRetryPolicyFile.ObservationDirectoryFor(estranho)).Message);
+    }
+
+    /// <summary>
+    /// E A API DE LEITURA NAO ESCOLHE MAIS SOZINHA. Conferido no fonte: se voltar a haver um
+    /// caminho de /var/lib escrito ali, o "senao" volta a incluir todo ambiente novo.
+    /// </summary>
+    [Fact]
+    public void A_api_de_leitura_le_a_tabela_e_nao_decide_por_conta_propria()
+    {
+        var fonte = File.ReadAllText(Path.Combine(
+            RaizDoRepositorio(), "src", "FugaTES.Callback.Http", "DevUnifiedReadApi.cs"));
+
+        Assert.Contains("MmRetryPolicyFile.ObservationDirectoryFor", fonte, StringComparison.Ordinal);
+        // O literal aparece so no comentario que conta a historia; o que nao pode voltar e ele
+        // DENTRO de uma comparacao. Por isso a busca e pela forma do ternario, e nao pelo caminho.
+        Assert.DoesNotContain("?\"/var/lib/fugates-mm\"", fonte, StringComparison.Ordinal);
+        Assert.DoesNotContain("? \"/var/lib/fugates-mm\"", fonte, StringComparison.Ordinal);
     }
 
     private static string RaizDoRepositorio()

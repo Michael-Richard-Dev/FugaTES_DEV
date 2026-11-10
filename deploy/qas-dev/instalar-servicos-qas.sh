@@ -71,8 +71,8 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='2989891fa37d7df9bcf99744710d40448c989f95e3a44926376b727e2466400c'
-SHA_MT='3a60ed6f71380d83565aaaff9fadbfb2ca2ddcb20d5404011c36066387b0940b'
+SHA_CB='d5f1aa0cf641faf389a2c6a40b3d4c89afab0a0eeb54462e9fe97a96cb4c12ab'
+SHA_MT='e775f60db319f68c24f883371419df31ac24b1db77f316e6213ff3d96d27e51a'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
@@ -268,7 +268,7 @@ preparar)
   # A GUARDA FICA, e o motivo dela mudou. Ela nao prova mais "o arquivo existe na arvore": prova
   # que as classes estao DENTRO do pacote que vai ser instalado, qualquer que tenha sido a origem
   # dele. E recusa ANTES de tocar em qualquer unidade.
-  MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode IngressosPrivadosReceptor fugates-callback-qas130.service"
+  MARCAS_CB="SapCorporatePrivateIngress ToledoBusinessPartnerCode IngressosPrivadosReceptor fugates-callback-qas130.service ObservationDirectoryFor"
   for m in $MARCAS_CB; do
     achou=0
     for dll in "$REL_CB/$MARCA/FugaTES.Callback.Http.dll" "$REL_CB/$MARCA/FugaTES.Aplicacao.dll"; do
