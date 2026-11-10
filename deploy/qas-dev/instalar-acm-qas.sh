@@ -449,7 +449,19 @@ preparar)
     echo "     read -rs -p 'senha: ' S && printf '127.0.0.1:5433:$BANCO_QAS:$PAPEL_ACM:%s\\n' \"\$S\" | sudo tee -a $PASSFILE > /dev/null; unset S"
     echo
   fi
-  echo "  Depois:  sudo $0 aplicar"
+  # A LINHA IMPRESSA LEVA O AMB, e nao e detalhe: sem ele o script vale QAS120, e "aplicar" sem
+  # AMB depois de um "preparar AMB=QAS130" reescreveria a unidade do ambiente ERRADO. Foi o mesmo
+  # defeito que o instalar-servicos-qas.sh tinha na linha da marca, corrigido em 09/11/2026.
+  #
+  # E leva o REL_QAS quando ele esta em uso, porque o "aplicar" sem ele vai ler o release do
+  # DEV110 - que nao e o que este ambiente usa.
+  if [ -n "$REL_QAS" ]; then
+    echo "  Depois:  sudo REL_QAS=$REL_QAS $0 aplicar AMB=$NOME"
+  else
+    echo "  Depois:  sudo $0 aplicar AMB=$NOME"
+    echo "           (com release proprio, ponha REL_QAS=<caminho> antes do $0 - o"
+    echo "            instalar-release-acm-qas.sh imprime a linha inteira)"
+  fi
   CONCLUIDO=1
   ;;
 
