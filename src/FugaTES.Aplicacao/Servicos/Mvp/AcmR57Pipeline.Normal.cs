@@ -297,6 +297,27 @@ public sealed partial class AcmR57Pipeline
             // O codigo gravado diz o motivo em vez de "HTTP 400", porque quem le a projecao amanha
             // nao tem o journal em maos.
             var aguardandoContrato = !failure.ResultadoIndeterminado && failure.ContratoNaoEncontrado;
+            // O DIGEST DO PROTOCOLO TEM DE SAIR DO METADADO, e isso nao e detalhe: e a correcao do
+            // defeito que a propria correcao acima introduziu.
+            //
+            // A etapa protocolBlocked AFIRMA que nao existe protocolo, e a passada seguinte
+            // confere isso: para qualquer etapa que nao seja "done", ela exige que o terceiro
+            // campo do metadado esteja VAZIO, e devolve R165U_MAPPING_OR_STAGE_CONFLICT quando nao
+            // esta. Eu gravei a etapa nova mantendo o digest preenchido na linha de cima, e o
+            // resultado foi pior do que o defeito original: em 10/11/2026 o contrato 14 do QAS120
+            // recebeu o 400 as 13:40, foi gravado como AGUARDANDO_DEPENDENCIA_EXTERNA, e as
+            // 13:45 o ciclo seguinte leu a contradicao e o declarou RESULTADO_INDETERMINADO -
+            // estado TERMINAL, sem proxima tentativa. Troquei "morre como falha definitiva" por
+            // "morre como indeterminado", e o operador criou o protocolo a mao de novo.
+            //
+            // Limpar e VERDADE, nao conveniencia: o Guardian recusou a requisicao com um 400
+            // comprovado, nenhum protocolo foi criado, e a proxima passada deve preparar e mandar
+            // de novo. As outras duas saidas deste catch mantem o digest, porque nelas o efeito
+            // externo e desconhecido ou a falha e definitiva.
+            //
+            // E O QUE FALTOU NO TESTE: eu exercitei a PRIMEIRA transicao e nunca a segunda. A
+            // invariante que me pegou e verificada na retomada, nao na gravacao.
+            if (aguardandoContrato) protocolDigest = "";
             var failed = State(
                 failure.ResultadoIndeterminado ? StatusFluxoMvp.ResultadoIndeterminado
                     : aguardandoContrato ? StatusFluxoMvp.AguardandoDependenciaExterna

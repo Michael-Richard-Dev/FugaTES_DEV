@@ -57,7 +57,7 @@ TABELA="$(dirname "$0")/ambiente-qas.sh"
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='fc22090529a6a5b393545f57981821ccc9b4fcfc670e8d5ab2bd58b0e7892fb3'
+SHA_MT='cdb1746a1c2bcf14a68e54c334fa09b52327da27427232e8e0198ad2dde3edba'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
 # A unidade do motor SD DESTE ambiente. Serve so para saber o DONO quando ainda nao existe motor
