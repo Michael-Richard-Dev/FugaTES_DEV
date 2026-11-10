@@ -90,6 +90,46 @@ public sealed class DiretorioDeEstadoMmTests
         Assert.DoesNotContain(": \"/var/lib/fugates-mm-qas\"", fonte, StringComparison.Ordinal);
     }
 
+
+    /// <summary>
+    /// NENHUM CAMINHO DE AMBIENTE ESCOLHIDO POR TERNARIO, EM LUGAR NENHUM DO FONTE.
+    ///
+    /// Em 10/11/2026 o mesmo ternario DEV110-ou-senao apareceu QUATRO vezes: Program.cs
+    /// (runtime.json), DevUnifiedReadApi (diretorio de observacao), MmLinuxOptions.Validate
+    /// (diretorio de estado) e MmRetryCommandComposition (snapshot que o botao Reenviar mostra).
+    /// Com dois ambientes todos estavam certos; o terceiro ambiente transformou cada um num
+    /// defeito SILENCIOSO, porque o valor entregue e valido - e o do QAS120.
+    ///
+    /// Esta varredura e o que impede a quinta: ela olha o fonte inteiro, e nao o arquivo que eu
+    /// me lembrei de conferir.
+    /// </summary>
+    [Fact]
+    public void Nenhum_arquivo_do_fonte_escolhe_caminho_de_ambiente_por_ternario()
+    {
+        var raiz = Path.Combine(RaizDoRepositorio(), "src");
+        var suspeitos = new List<string>();
+
+        foreach (var arquivo in Directory.EnumerateFiles(raiz, "*.cs", SearchOption.AllDirectories))
+        {
+            var texto = File.ReadAllText(arquivo);
+            // Sem espacos para nao depender do estilo: a forma e "Dev110?" ou "Dev110)?" seguida,
+            // na mesma expressao, de um caminho de diretorio de ambiente.
+            var compacto = texto.Replace(" ", "").Replace("\r", "").Replace("\n", "");
+            var i = 0;
+            while ((i = compacto.IndexOf("Dev110?", i, StringComparison.Ordinal)) >= 0)
+            {
+                var trecho = compacto.Substring(i, Math.Min(200, compacto.Length - i));
+                if (trecho.Contains("\"/var/lib/", StringComparison.Ordinal) ||
+                    trecho.Contains("\"/etc/fugates/", StringComparison.Ordinal) ||
+                    trecho.Contains("\"/run/credentials/", StringComparison.Ordinal) ||
+                    trecho.Contains("\"/home/michael/", StringComparison.Ordinal))
+                    suspeitos.Add(Path.GetRelativePath(raiz, arquivo));
+                i += 7;
+            }
+        }
+
+        Assert.Empty(suspeitos);
+    }
     private static string RaizDoRepositorio()
     {
         var diretorio = new DirectoryInfo(AppContext.BaseDirectory);

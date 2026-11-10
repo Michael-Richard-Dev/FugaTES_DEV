@@ -18,7 +18,12 @@ public static class MmRetryCommandComposition
   if(options.OperatorSid!=commandProfile.OperatorSid)throw new InvalidOperationException("MM_RETRY_OPERATOR_BINDING_REJECTED");
   services.AddSingleton<MmRetryCommandRuntime>(_=>new(commandProfile,options,ambiente));
   services.AddSingleton<IMmRetryStore>(sp=>new MmRetryPostgreSqlStore(sp.GetRequiredService<MmRetryCommandRuntime>().Database,ambiente));
-  services.AddScoped(sp=>new MmRetryService(sp.GetRequiredService<IMmRetryStore>(),async ct=>(await new MmSnapshotReadSource(ambiente==AmbientesBanco.Dev110?"/var/lib/fugates-mm":"/var/lib/fugates-mm-qas",AmbientesSap.Aprovados.Single(a=>a.Nome==ambiente.Nome)).ReadAsync(ct)).Snapshot,sp.GetRequiredService<MmRetryCommandRuntime>().Gate,options,TimeProvider.System));
+  // O DIRETORIO DO SNAPSHOT VEM DA TABELA. Era a QUARTA copia do mesmo ternario
+  // DEV110-ou-senao, encontrada em 10/11/2026 varrendo o fonte depois de a terceira custar tres
+  // ciclos do operador. No QAS130 o "senao" entregaria o snapshot DO QAS120, e o estrago aqui e
+  // particular: este e o caminho do botao Reenviar, que mostra ao operador o retrato do MM antes
+  // de ele decidir. Ele decidiria sobre o retrato do ambiente errado, com dado valido na tela.
+  services.AddScoped(sp=>new MmRetryService(sp.GetRequiredService<IMmRetryStore>(),async ct=>(await new MmSnapshotReadSource(MmRetryPolicyFile.ObservationDirectoryFor(ambiente),AmbientesSap.Aprovados.Single(a=>a.Nome==ambiente.Nome)).ReadAsync(ct)).Snapshot,sp.GetRequiredService<MmRetryCommandRuntime>().Gate,options,TimeProvider.System));
   return true;
  }
 }
