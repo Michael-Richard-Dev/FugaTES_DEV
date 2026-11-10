@@ -98,6 +98,35 @@ public sealed record AcmR57NormalOptions
     public string? GuardianIdentityEvidence { get; init; }
     public string? PostgreSqlIdentityEvidence { get; init; }
     public string? JournalEvidence { get; init; }
+    /// <summary>
+    /// ADOCAO DE CONTRATO QUE JA EXISTE NO GUARDIAN, autorizada pelo operador.
+    ///
+    /// O pipeline SEMPRE soube adotar: ele consulta o Guardian, compara o contrato encontrado com
+    /// o que iria criar (<c>SincronizarContratoGuardian.Identicos</c>), exige sequencial valido e
+    /// so entao registra o codigo confirmado. O que impedia era o portao ExigeContratoNovo, que
+    /// nos recortes janela/automatico/manual recusa com
+    /// R165AG_EXISTING_CONTRACT_RECONCILIATION_REQUIRED.
+    ///
+    /// POR QUE ISTO EXISTE. Em 10/11/2026 tres contratos do QAS120 (11, 12 e 13) estavam presos
+    /// nesse bloqueio, retentando a cada cinco minutos indefinidamente, porque o operador havia
+    /// criado o contrato no Guardian a mao para destravar a operacao. Era um circulo: o contrato
+    /// nao ia, ele criava a mao, e criar a mao e o que impedia o motor de concluir. Ele autorizou
+    /// a adocao explicitamente naquela data.
+    ///
+    /// NAO E "APAGAR A GUARDA". Sao DUAS chaves, e as duas tem de valer: o booleano e uma
+    /// referencia de evidencia provada. Sem a referencia, o portao continua fechado - do mesmo
+    /// jeito que ExecutionAuthorized sem AuthorizationReference nao liga nada. E a adocao em si
+    /// continua conferindo que o contrato do Guardian e IDENTICO ao nosso: adocao de um contrato
+    /// diferente segue recusada, agora por R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED.
+    ///
+    /// OS NOMES CASAM COM O DETECTOR DE ATESTADO do instalar-acm-qas.sh ("*Approved" por terminar,
+    /// "*Evidence*" por conter), e isso e proposital: assim um ambiente NOVO nao herda esta
+    /// autorizacao do DEV em silencio. Nomea-las em portugues faria exatamente isso.
+    /// </summary>
+    public bool ExistingContractAdoptionApproved { get; init; }
+    /// <inheritdoc cref="ExistingContractAdoptionApproved"/>
+    public string? ExistingContractAdoptionEvidence { get; init; }
+
     public bool SapIdentifiersCopiedVerbatimApproved { get; init; }
     public bool SapContractAndMaterialCopiedVerbatimApproved { get; init; }
     public bool SapContractCopiedVerbatimApproved { get; init; }
@@ -139,9 +168,20 @@ public sealed class AcmR57NormalRuntimeGate(AcmR57NormalOptions options, TimePro
     public AcmR57NormalRuntimeGate(AcmR57NormalOptions options,TimeProvider? timeProvider=null):this(options,timeProvider,null,null){}
     private bool Janela => options.AcmInboundWindow?.Enabled == true;
     private bool Automatico => options.AcmAutomatico?.Enabled == true;
-    // Os dois recortes exigem contrato NOVO no Guardian: um cadastro preexistente obriga
-    // reconciliacao explicita no pipeline, nunca adocao silenciosa.
-    public bool ExigeContratoNovo => Janela || Automatico || options.ManualRecoveryScope is not null;
+    // Os recortes exigem contrato NOVO no Guardian: um cadastro preexistente obriga reconciliacao
+    // explicita no pipeline, nunca adocao silenciosa.
+    //
+    // "NUNCA" PASSOU A TER UMA EXCECAO, E ELA E DITA EM DOIS LUGARES. O operador pode autorizar a
+    // adocao, e ai o portao abre - mas a adocao NAO fica silenciosa: o pipeline continua exigindo
+    // que o contrato do Guardian seja identico ao nosso e que o sequencial seja valido. O que a
+    // autorizacao muda e "existir ja e motivo para parar", nao "qualquer contrato serve".
+    //
+    // DUAS CHAVES, e as duas tem de valer - o booleano e a evidencia provada. Uma autorizacao de
+    // uma palavra so e uma autorizacao que alguem liga sem registrar quem foi.
+    private bool AdocaoAutorizada => options.ExistingContractAdoptionApproved &&
+        AcmR57NormalPreparation.Proven(options.ExistingContractAdoptionEvidence);
+    public bool ExigeContratoNovo =>
+        (Janela || Automatico || options.ManualRecoveryScope is not null) && !AdocaoAutorizada;
     // O prefixo de correlacao e carimbado pelo receptor e so existe no modo janela. No recorte
     // continuo o contrato chega pelo receptor comum, com correlacao sem prefixo.
     public bool CorrelationPermitida(string correlationId) => !Janela || options.AcmInboundWindow.CorrelationConfere(correlationId);
