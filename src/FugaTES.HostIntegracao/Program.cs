@@ -54,6 +54,35 @@ try
 catch(Exception ex) when(OperatingSystem.IsLinux() && builder.Configuration["HostIntegracao:Mode"] is "CarrierSync" or "MmPurchaseOrders")
 {
     // No exception payload, profile path, connection string or secret reaches journald.
-    Console.Error.WriteLine(ex is CarrierServiceStartupException failure ? failure.Code : "CARRIER_LINUX_STARTUP_FAILED");
+    //
+    // MAS O TIPO DA EXCECAO ATRAVESSA, e isso nao afrouxa nada: nome de tipo nao carrega caminho,
+    // cadeia de conexao nem segredo - ele e um identificador da classe, nao um dado do erro.
+    //
+    // POR QUE MUDOU. Em 10/11/2026 o motor MM do QAS130 recusou a partida quatro vezes imprimindo
+    // exatamente "CARRIER_LINUX_STARTUP_FAILED", sem mais nada. Com um codigo so para toda falha
+    // que nao seja uma guarda nossa, nao havia como saber se era banco, arquivo, JSON malformado ou
+    // permissao - e o journal e tudo que o operador tem as 19h. Falhar fechado protege o segredo;
+    // nao dizer a CLASSE do erro nao protege nada.
+    //
+    // A mensagem tambem atravessa QUANDO ELA E UM CODIGO NOSSO: as guardas deste repositorio lancam
+    // InvalidOperationException com codigos como MM_RETRY_PRIVATE_MODE_REJECTED, que nomeiam a
+    // condicao sem revelar o valor. Mensagem de excecao alheia nunca passa - ela poderia trazer o
+    // caminho do arquivo ou o conteudo dele.
+    Console.Error.WriteLine(CodigoDePartida(ex));
     Environment.ExitCode=1;
+}
+
+/// <summary>
+/// O que pode ser dito ao journal sobre uma falha de partida: o codigo da guarda, ou o codigo
+/// proprio que ela lancou, ou o NOME DO TIPO da excecao - nunca a mensagem de excecao alheia.
+/// </summary>
+static string CodigoDePartida(Exception ex)
+{
+    if (ex is CarrierServiceStartupException falha) return falha.Code;
+    // Codigo nosso: so letras maiusculas, digitos e sublinhado, com tamanho limitado. Qualquer
+    // outra mensagem fica de fora, porque poderia trazer caminho ou conteudo de arquivo.
+    if (ex is InvalidOperationException && ex.Message is { Length: > 0 and <= 64 } codigo &&
+        codigo.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '_'))
+        return codigo;
+    return "CARRIER_LINUX_STARTUP_FAILED:" + ex.GetType().Name;
 }
