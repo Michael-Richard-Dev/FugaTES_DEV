@@ -766,10 +766,29 @@ aplicar)
         # ToledoSapReturnComposition, que roda no receptor. Se ela existir herdada no motor.env, o
         # motor nao a le - e recusar por causa dela impediria reaplicar o QAS120, que esta no ar.
         ToledoSapReturn__Environment=*)
+          # AS ASPAS SAO DO FORMATO, NAO DO VALOR.
+          #
+          # O callback.env do QAS120 tem ToledoSapReturn__Environment="QAS120", com aspas, porque
+          # o valor foi herdado assim do DEV. O systemd TIRA as aspas ao ler o EnvironmentFile,
+          # entao o receptor sempre viu QAS120 - e a guarda, que le a linha crua, comparava
+          # "QAS120" com QAS120 e recusava o ambiente que esta no ar. Em 10/11/2026 isso bloqueou
+          # a publicacao do QAS120, com a mensagem absurda de que QAS120 nao declara QAS120.
+          #
+          # Guarda que recusa valor correto custa o mesmo que guarda que aceita valor errado: o
+          # operador perde o ciclo igual. Uma camada de aspas casadas sai antes de comparar.
+          valor_cru="$valor"
+          case "$valor" in
+            \"*\") valor="${valor#\"}"; valor="${valor%\"}" ;;
+            \'*\') valor="${valor#\'}"; valor="${valor%\'}" ;;
+          esac
           # if, e nao "[ ] && { }": com set -e, um teste falso como ultimo comando do ramo
           # abortaria o script inteiro em vez de seguir para a proxima linha.
           if [ "$(basename "$a")" = callback.env ] && [ "$valor" != "$NOME" ]; then
-            echo "$(basename "$a"): ToledoSapReturn__Environment=\"$valor\"; o $NOME declara $NOME."
+            # A MENSAGEM MOSTRA O VALOR CRU, nao o ja sem aspas: era ele que estava no arquivo, e
+            # e nele que o operador vai mexer. Imprimir o normalizado faria a mensagem dizer
+            # QAS120 no lugar em que o arquivo tem "QAS120", e a recusa pareceria sem sentido -
+            # que e exatamente o que aconteceu com as aspas duplicadas antes desta correcao.
+            echo "$(basename "$a"): ToledoSapReturn__Environment=$valor_cru; o $NOME declara $NOME."
             echo "   O receptor confere este nome contra o SAP que ele realmente fala; sem casar,"
             echo "   ele recusa a partida com TOLEDO_SAP_EXPLICIT_ACTIVATION_REQUIRED."
             FALTA=1
