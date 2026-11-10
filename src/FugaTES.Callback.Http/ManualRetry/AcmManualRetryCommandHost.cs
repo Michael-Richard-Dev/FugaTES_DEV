@@ -35,7 +35,10 @@ public static class AcmManualRetryCommandHost
         var credential = new AcmCommandCredential(token, profile.OperatorSid);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
         builder.Configuration.Sources.Clear(); builder.Logging.ClearProviders(); builder.Logging.AddConsole();
-        builder.WebHost.ConfigureKestrel(o => o.Listen(System.Net.IPAddress.Loopback, 18763));
+        // A PORTA VEM DO AMBIENTE DO PERFIL, e nao do literal 18763 que ficou aqui por haver um
+        // servico so. Perfil sem ambiente vale DEV110 e escuta 18763, exatamente como antes.
+        builder.WebHost.ConfigureKestrel(o => o.Listen(System.Net.IPAddress.Loopback,
+            ComandoRetryIngressos.PortaDe(profile.Ambiente)));
         builder.Services.AddSingleton(profile);
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         AcmCommandAuthenticationHandler.Configure(builder.Services, credential);
@@ -55,6 +58,13 @@ public static class AcmManualRetryCommandHost
             // so behaviour is unchanged until the operator provisions it.
             foreach (var (name, value) in LerCredenciaisGuardian(profile))
                 runtime["Guardian:" + name] = value;
+            // O PAR (ambiente declarado, banco de verdade) TEM DE FECHAR, e aqui e o unico ponto
+            // em que os dois existem juntos. Um perfil dizendo "QAS120" com a configuracao de
+            // runtime do DEV110 abriria a porta do QAS e gravaria no banco do DEV - credencial
+            // legitima, nenhum erro, e o cruzamento mais caro que este sistema admite. A porta
+            // sozinha nao protege: quem decide o banco e esta configuracao.
+            if (!ComandoRetryIngressos.ParConfere(profile.Ambiente, AcmEnvironmentBinding.Banco(runtime)))
+                throw new InvalidOperationException("ACM_COMMAND_ENVIRONMENT_DATABASE_MISMATCH");
             builder.Services.AddSingleton<IConfiguration>(runtime);
             ConfigureApprovedRuntime(builder.Services,runtime,normal);
             builder.Services.RemoveAll<IIdentidadeWorkerProvider>();

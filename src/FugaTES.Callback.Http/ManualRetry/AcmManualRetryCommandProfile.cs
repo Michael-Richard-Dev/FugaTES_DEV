@@ -34,6 +34,23 @@ public sealed record AcmManualRetryCommandProfile
     public string? Contract { get; init; }
     public string? Item { get; init; }
 
+    /// <summary>
+    /// O AMBIENTE DESTE SERVICO DE COMANDOS, que decide a PORTA em que ele escuta.
+    ///
+    /// Ate 10/11/2026 a porta era o literal 18763, em sete lugares, e havia um servico so - o do
+    /// DEV110. O botao "Reenviar" do desktop do QAS120 apontava, por construcao, para o servico do
+    /// DEV: passando pelas guardas de perfil, reprocessaria contra o banco do DEV110.
+    ///
+    /// NULO VALE DEV110, e isso preserva o que esta no ar: o perfil instalado hoje foi escrito
+    /// antes deste campo e nao o declara. Recusar perfil sem ele pararia producao na proxima
+    /// publicacao para ganhar rigor.
+    ///
+    /// O nome nao basta: <see cref="ComandoRetryIngressos.ParConfere"/> confere o declarado contra
+    /// o banco que a configuracao de runtime realmente aponta, pela mesma razao do par
+    /// (banco, papel).
+    /// </summary>
+    public string? Ambiente { get; init; }
+
     public void Validate(IReadOnlyList<AcmRetryApproval> approvals)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(OperatorSid, @"\AS-1-5-21-[0-9]+-[0-9]+-[0-9]+-[0-9]+\z") ||
@@ -42,6 +59,9 @@ public sealed record AcmManualRetryCommandProfile
                 string.IsNullOrWhiteSpace(p) || !Path.IsPathFullyQualified(p) || p.Any(char.IsControl)) ||
             new[] { BaseConfigurationFile, CredentialFile, ApprovalsFile, Passfile }.Distinct(StringComparer.Ordinal).Count() != 4)
             throw new InvalidOperationException("ACM_COMMAND_PROFILE_INVALID");
+        // O ambiente declarado tem de estar na tabela. Nulo vale DEV110 - ver o campo.
+        if (FugaTES.Aplicacao.Configuracao.ComandoRetryIngressos.Por(Ambiente) is null)
+            throw new InvalidOperationException("ACM_COMMAND_ENVIRONMENT_REJECTED");
         if ((Contract is null && Item is not null) || (Contract is not null &&
             (Contract.Length == 0 || !Contract.All(char.IsAsciiDigit) || Item is not null&&!AcmManualRetryPolicy.Evidence(Item))))
             throw new InvalidOperationException("ACM_COMMAND_SCOPE_INVALID");

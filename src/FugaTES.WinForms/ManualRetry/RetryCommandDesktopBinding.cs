@@ -26,7 +26,13 @@ public sealed record RetryCommandDesktopProfile
             throw new InvalidOperationException("RETRY_COMMAND_PROFILE_REJECTED");
         LocalRetryCommandTunnel.BuildArguments(Tunnel);
         RetryCommandCredential.ValidatePath(CommandCredentialFile,applicationDirectory,readKeyFile,Tunnel.IdentityFile,Tunnel.KnownHostsFile);
-        return new(new Uri("http://127.0.0.1:18763"),true,ApprovalReference,currentSid,UntilUtc);
+        // O DESTINO E A PONTA LOCAL DO TUNEL DESTE AMBIENTE. Era o literal 18763: num desktop de
+        // QAS o cliente falaria com a ponta local do DEV110 se ela estivesse aberta na mesma
+        // maquina - e funcionaria, reprocessando contra o banco do DEV. O BuildArguments acima ja
+        // recusou porta fora da tabela, entao aqui ela e confiavel.
+        return new(new Uri("http://127.0.0.1:"
+            +Tunnel.LocalCommandPort.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            true,ApprovalReference,currentSid,UntilUtc);
     }
 }
 

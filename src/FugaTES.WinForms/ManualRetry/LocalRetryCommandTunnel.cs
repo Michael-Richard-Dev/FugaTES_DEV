@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using FugaTES.Aplicacao.Configuracao;
 
 namespace FugaTES.WinForms.ManualRetry;
 
@@ -12,7 +13,24 @@ public sealed record LocalRetryCommandTunnelOptions
     public string User{get;init;}="";
     public string IdentityFile{get;init;}="";
     public string KnownHostsFile{get;init;}="";
-    public int RemoteCommandPort{get;init;}=18763;
+    /// <summary>
+    /// A PORTA REMOTA DO SERVICO DE COMANDOS. O padrao e a do DEV110, que e o unico perfil escrito
+    /// antes de existirem tres ambientes.
+    ///
+    /// Ela tem de ser uma porta de <see cref="ComandoRetryIngressos"/>: antes de 10/11/2026 a
+    /// guarda exigia literalmente 18763, o que tornava QUALQUER outro ambiente impossivel de
+    /// atender - e e por isso que o botao "Reenviar" do QAS120 nunca teve para onde falar.
+    /// </summary>
+    public int RemoteCommandPort{get;init;}=ComandoRetryIngressos.Dev110.Porta;
+
+    /// <summary>
+    /// A PONTA LOCAL DO "-L" E A MESMA PORTA, e isso nao e simetria gratuita.
+    ///
+    /// O local era 127.0.0.1:18763 FIXO. Dois desktops na mesma maquina Windows - o do DEV110 e o
+    /// do QAS120 - disputariam essa porta: o segundo tunel falharia, ou o cliente de um ambiente
+    /// falaria pelo tunel do outro, que e pior porque funciona.
+    /// </summary>
+    public int LocalCommandPort => RemoteCommandPort;
 }
 
 public sealed record LocalRetryCommandTunnelListener(int ProcessId,string ExecutablePath,string CommandLine);
@@ -29,7 +47,11 @@ public sealed class LocalRetryCommandTunnel(LocalRetryCommandTunnelOptions optio
     public static string SshExecutable=>Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe");
     public static string[] BuildArguments(LocalRetryCommandTunnelOptions o)
     {
-        if(!o.Enabled || o.Host!="192.168.17.40" || o.User!="michael" || o.RemoteCommandPort!=18763 ||
+        // A PORTA PASSOU A SER CONFERIDA CONTRA A TABELA, e nao contra o literal 18763. A guarda
+        // nao afrouxou: porta fora da tabela continua recusada, e e a tabela que diz quais sao -
+        // o que mudou e deixar de existir UM ambiente possivel.
+        if(!o.Enabled || o.Host!="192.168.17.40" || o.User!="michael" ||
+            !Array.Exists(ComandoRetryIngressos.Aprovados,i=>i.Porta==o.RemoteCommandPort) ||
             !Path.IsPathFullyQualified(o.IdentityFile) || !Path.IsPathFullyQualified(o.KnownHostsFile) ||
             o.IdentityFile.Any(char.IsControl) || o.KnownHostsFile.Any(char.IsControl))
             throw new InvalidOperationException("SSH_BINDING_REQUIRED");
@@ -40,7 +62,7 @@ public sealed class LocalRetryCommandTunnel(LocalRetryCommandTunnelOptions optio
             "-o","GlobalKnownHostsFile=NUL","-o","ConnectTimeout=10","-o","ControlMaster=no","-o","ControlPath=none",
             "-o","ProxyCommand=none","-o","ProxyJump=none","-o","ExitOnForwardFailure=yes",
             "-o","ServerAliveInterval=30","-o","ServerAliveCountMax=3",
-            "-L","127.0.0.1:18763:127.0.0.1:"+o.RemoteCommandPort,o.User+"@"+o.Host];
+            "-L","127.0.0.1:"+o.LocalCommandPort.ToString(System.Globalization.CultureInfo.InvariantCulture)+":127.0.0.1:"+o.RemoteCommandPort.ToString(System.Globalization.CultureInfo.InvariantCulture),o.User+"@"+o.Host];
     }
     public static bool IsApprovedCommand(string executable,IReadOnlyList<string> arguments,LocalRetryCommandTunnelOptions o)
         =>string.Equals(executable,SshExecutable,StringComparison.OrdinalIgnoreCase) &&
@@ -92,7 +114,7 @@ public sealed class LocalRetryCommandTunnel(LocalRetryCommandTunnelOptions optio
                 using var tcp=new TcpClient();
                 try
                 {
-                    await tcp.ConnectAsync("127.0.0.1",18763,ct).ConfigureAwait(false);
+                    await tcp.ConnectAsync("127.0.0.1",options.LocalCommandPort,ct).ConfigureAwait(false);
                     var listener=await ProbeListenerAsync(ct).ConfigureAwait(false);
                     if(listener?.ProcessId!=verified.Id || !IsApprovedCommand(listener.ExecutablePath,SplitCommand(listener.CommandLine).Skip(1).ToArray(),options))
                         throw new InvalidOperationException("LOCAL_PORT_UNTRUSTED");
@@ -109,11 +131,21 @@ public sealed class LocalRetryCommandTunnel(LocalRetryCommandTunnelOptions optio
         finally{gate.Release();}
     }
 
-    Task<LocalRetryCommandTunnelListener?> ProbeListenerAsync(CancellationToken ct)=>(listenerProbe??InspectListenerAsync)(ct);
-    static async Task<LocalRetryCommandTunnelListener?> InspectListenerAsync(CancellationToken ct)
+    Task<LocalRetryCommandTunnelListener?> ProbeListenerAsync(CancellationToken ct)
+        =>(listenerProbe??(c=>InspectListenerAsync(options.LocalCommandPort,c)))(ct);
+
+    /// <remarks>
+    /// A PORTA E PARAMETRO porque este metodo era estatico com o 18763 dentro do script: a prova
+    /// de "quem escuta a ponta local" olhava SEMPRE a porta do DEV110, entao num desktop de QAS
+    /// ela provaria o listener do ambiente errado - ou nenhum. Vem da tabela, e por ser um inteiro
+    /// nao ha o que escapar no script.
+    /// </remarks>
+    static async Task<LocalRetryCommandTunnelListener?> InspectListenerAsync(int portaLocal,CancellationToken ct)
     {
         // Local metadata only, filtered to the dedicated loopback listener. No credential APIs or files.
-        const string script="$ErrorActionPreference='Stop'; $c=@(Get-NetTCPConnection -State Listen -LocalPort 18763 -ErrorAction SilentlyContinue); if($c.Count -eq 0){'null';exit}; if($c.Count -ne 1 -or $c[0].LocalAddress -ne '127.0.0.1'){throw 'UntrustedListener'}; $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$c[0].OwningProcess); if($null -eq $p){throw 'UnknownListener'}; @{ProcessId=$p.ProcessId;ExecutablePath=$p.ExecutablePath;CommandLine=$p.CommandLine}|ConvertTo-Json -Compress";
+        var script="$ErrorActionPreference='Stop'; $c=@(Get-NetTCPConnection -State Listen -LocalPort "
+            +portaLocal.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            +" -ErrorAction SilentlyContinue); if($c.Count -eq 0){'null';exit}; if($c.Count -ne 1 -or $c[0].LocalAddress -ne '127.0.0.1'){throw 'UntrustedListener'}; $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$c[0].OwningProcess); if($null -eq $p){throw 'UnknownListener'}; @{ProcessId=$p.ProcessId;ExecutablePath=$p.ExecutablePath;CommandLine=$p.CommandLine}|ConvertTo-Json -Compress";
         var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"))
             {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(var arg in new[]{"-NoProfile","-NonInteractive","-Command",script})start.ArgumentList.Add(arg);
