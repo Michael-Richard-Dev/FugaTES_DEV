@@ -105,7 +105,15 @@ porta_de_terceiro() {
 avisa_release_mais_novo() {
   local atual="$1" novo
   [ -d "$REL_CB" ] || return 0
-  novo="$(ls -1 "$REL_CB" 2>/dev/null | grep "^${NOME}_" | sort | tail -1 || true)"
+  # SO AS MARCAS COM DATA E HORA ENTRAM NA COMPARACAO.
+  #
+  # O padrao era "^${NOME}_", e isso estava ERRADO: sob FugaTES.Callback.Http existem marcas
+  # feitas a mao, como QAS120_TOLEDO_ALPHA_20261108T..., e elas ordenam DEPOIS das datadas porque
+  # "T" vem depois de "2". Em 10/11/2026 este aviso chamou de "mais novo" um release de 08/11 -
+  # aviso que afirma o contrario do que e e pior do que aviso nenhum.
+  #
+  # A forma que o preparar escreve e NOME_AAAAMMDD_HHMMSSZ, e so ela e comparavel por ordem.
+  novo="$(ls -1 "$REL_CB" 2>/dev/null | grep -E "^${NOME}_[0-9]{8}_[0-9]{6}Z$" | sort | tail -1 || true)"
   [ -n "$novo" ] || return 0
   [ "$REL_CB/$novo" != "$atual" ] || return 0
   echo "AVISO: ha release mais novo extraido para o $NOME, e NAO e o que este servico vai usar."
