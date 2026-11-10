@@ -116,11 +116,18 @@ case "$R57" in 0|1) ;; *) echo "R57 aceita 0 ou 1."; exit 1 ;; esac
 # O que NAO entra aqui em nenhuma hipotese e a AuthorizationReference: ela registra que alguem
 # autorizou aquele despacho, naquele ambiente. Essa continua sendo do $NOME, sempre.
 #
-# Com CONTA_GUARDIAN preenchido com uma referencia sua, as tres credenciais e o
-# ContratoSoapInternalHmlHttpApproved sao herdados do DEV de DISCO PARA DISCO, sem passar pela
-# tela, e o arquivo registra em comentario que a declaracao foi sua e qual foi a referencia.
+# Com CONTA_GUARDIAN preenchido com uma referencia sua, as TRES CREDENCIAIS - e so elas - sao
+# herdadas do DEV de DISCO PARA DISCO, sem passar pela tela, e o arquivo registra em comentario
+# que a declaracao foi sua e qual foi a referencia.
 #
-# Vazio, o padrao, deixa as quatro como marcador para voce digitar.
+# ESTE PARAGRAFO DIZIA "as tres credenciais E o ContratoSoapInternalHmlHttpApproved", e isso era
+# FALSO: a funcao conta_guardian_cobre abaixo cobre tres chaves, e o comentario dela explica por
+# que aquele atestado ficou fora - ele nao e credencial de conta, e aprovacao de usar HTTP interno
+# no endpoint SOAP. Os dois comentarios do mesmo arquivo se contradiziam, e este era o errado.
+# Corrigido em 10/11/2026, depois de o operador ver a saida dizer "3 herdadas" com o atestado
+# ainda como marcador. Comentario velho afirma o que nao e, com a autoridade de quem explica.
+#
+# Vazio, o padrao, deixa as tres como marcador para voce digitar.
 CONTA_GUARDIAN="${CONTA_GUARDIAN:-}"
 case "$CONTA_GUARDIAN" in
   *[!A-Za-z0-9_.-]*) echo "CONTA_GUARDIAN aceita letras, numeros, ponto, hifen e sublinhado."; exit 1 ;;
