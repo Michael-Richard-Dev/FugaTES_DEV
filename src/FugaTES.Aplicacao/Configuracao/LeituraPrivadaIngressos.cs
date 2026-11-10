@@ -60,6 +60,25 @@ public static class LeituraPrivadaIngressos
         => Array.Find(Aprovados, i => i.Ambiente == ambiente);
 
     /// <summary>
+    /// O AMBIENTE DE UMA INSTALAÇÃO DO DESKTOP, pela frase de aprovação que o perfil dela declara.
+    ///
+    /// POR QUE ISTO EXISTE. O perfil de comandos do desktop (FugaTES.retry-command.json) declara
+    /// uma porta remota, e nada nele diz a qual ambiente aquela instalação pertence. Em
+    /// 10/11/2026 o perfil do QAS120 foi encontrado como CÓPIA BYTE A BYTE do do DEV110 — mesma
+    /// porta 18763, mesmo arquivo de credencial do DEV110 —, então o botão "Reenviar" do QAS120
+    /// abria túnel para o serviço do DEV110 e perguntava a ele sobre uma integração do QAS120.
+    /// O que impediu o estrago foi aquela integração não estar na lista de aprovações do DEV: com
+    /// ela lá, o reenvio teria executado contra o BANCO DO DEV110.
+    ///
+    /// A frase de aprovação é o que a instalação declara sobre si mesma e já é conferida contra o
+    /// canal de leitura. Então ela — e não o que o perfil de comandos disser — é a resposta à
+    /// pergunta "de que ambiente é este desktop".
+    /// </summary>
+    public static LeituraPrivadaIngresso? PorAprovacao(string? aprovacao)
+        => string.IsNullOrWhiteSpace(aprovacao) ? null
+            : Array.Find(Aprovados, i => i.Aprovacao == aprovacao.Trim());
+
+    /// <summary>
     /// Esta porta remota é de algum canal aprovado? Pergunta mais fraca do que <see cref="Por"/>,
     /// e serve a quem vê a porta sem saber o ambiente — o construtor de argumentos do túnel.
     /// </summary>

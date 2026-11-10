@@ -23,6 +23,7 @@
     <Compile Include="RetryCommandBindingRedTests.cs" />
     <Compile Include="RetryCommandDesktopTests.cs" />
     <Compile Include="ReenvioMotivoVisivelTests.cs" />
+    <Compile Include="PerfilComandoDoAmbienteTests.cs" />
     <Compile Include="ConsolidatedProtocolTests.cs" />
     <Compile Include="UnifiedDesktopTests.cs" />
     <Compile Include="../../tools/R165AJ.LocalDemo/LocalObservationFile.cs" Link="LocalObservationFile.cs" />

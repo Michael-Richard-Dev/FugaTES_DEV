@@ -157,7 +157,13 @@ public sealed class UnifiedDesktopSession:IDisposable
         lock(readerLock)
         {
             ObjectDisposedException.ThrowIf(disposed,this);
-            retryBinding??=ManualRetry.RetryCommandDesktopBinding.Load(directory,profile.ReadKeyFile,GetReader().DetalharAcmAsync);
+            // O AMBIENTE DESTA INSTALACAO VAI JUNTO, e ele sai da frase de aprovacao do perfil
+            // unificado - nao do perfil de comandos. Em 10/11/2026 o perfil de comandos do QAS120
+            // era copia byte a byte do do DEV110 (porta 18763, credencial do DEV110): um perfil
+            // que mente sobre si mesmo nao pode ser a fonte da verdade sobre si mesmo.
+            retryBinding??=ManualRetry.RetryCommandDesktopBinding.Load(directory,profile.ReadKeyFile,
+                GetReader().DetalharAcmAsync,
+                FugaTES.Aplicacao.Configuracao.LeituraPrivadaIngressos.PorAprovacao(profile.ApprovalReference)?.Ambiente);
             return retryBinding.Client;
         }
     }

@@ -12,7 +12,7 @@ public sealed class RetryCommandDesktopTests
     const string Sid="S-1-5-21-1-2-3-1001";
     static readonly DateTimeOffset Now=new(2026,10,28,12,0,0,TimeSpan.Zero);
     static ContratoAcmLeitura Row()=>new("3011","OFFLINE-CONTRACT",1,Now.UtcDateTime,"T","FALHA_DEFINITIVA",Guid.Parse("e36890c7-1302-489a-990e-1c92c3803d93"),"OFFLINE",true){Item="10"};
-    static RetryCommandDesktopProfile Profile()=>new(){Enabled=true,Homologated=true,ApprovalReference="OFFLINE_ONLY",OperatorSid=Sid,UntilUtc=Now.AddMinutes(1),CommandCredentialFile=@"C:\Private\retry-command.key",Tunnel=new(){Enabled=true,Host="192.168.17.40",User="michael",IdentityFile=@"C:\Private\ssh.key",KnownHostsFile=@"C:\Private\known_hosts"}};
+    static RetryCommandDesktopProfile Profile()=>new(){Enabled=true,Homologated=true,ApprovalReference="OFFLINE_ONLY",OperatorSid=Sid,UntilUtc=Now.AddMinutes(1),CommandCredentialFile=@"C:\Private\DEV110\retry-command.key",Tunnel=new(){Enabled=true,Host="192.168.17.40",User="michael",IdentityFile=@"C:\Private\ssh.key",KnownHostsFile=@"C:\Private\known_hosts"}};
     static AcmRetryCommandBinding Binding()=>new(new("http://127.0.0.1:18763"),true,"OFFLINE_ONLY",Sid,Now.AddMinutes(1));
     sealed class FixedTime:TimeProvider{public override DateTimeOffset GetUtcNow()=>Now;}
     sealed class MemoryTransport(Func<HttpRequestMessage,HttpResponseMessage> respond):HttpMessageHandler
@@ -69,9 +69,13 @@ public sealed class RetryCommandDesktopTests
     }
     [Fact]public void Profile_requires_current_sid_expiry_approval_and_dedicated_credential_path()
     {
-        var valid=Profile();Assert.Equal(18763,valid.Validate(Sid,Now,@"C:\App",@"C:\Private\read.key").Endpoint.Port);
+        // O AMBIENTE DA INSTALACAO PASSOU A SER OBRIGATORIO em 10/11/2026, e a credencial deste
+        // perfil de teste mudou para debaixo de uma pasta \DEV110\ pela mesma razao: porta e
+        // credencial sao do ambiente, e este perfil representa o do DEV110. A intencao do teste -
+        // SID, validade, aprovacao e separacao do caminho da credencial - nao mudou.
+        var valid=Profile();Assert.Equal(18763,valid.Validate(Sid,Now,@"C:\App",@"C:\Private\read.key","DEV110").Endpoint.Port);
         foreach(var bad in new[]{valid with{Enabled=false},valid with{Homologated=false},valid with{OperatorSid="S-1-5-21-7-8-9-1001"},valid with{UntilUtc=Now},valid with{ApprovalReference=""},valid with{CommandCredentialFile=@"C:\App\retry.key"},valid with{CommandCredentialFile=@"C:\Private\read.key"},valid with{CommandCredentialFile=@"C:\Private\ssh.key"},valid with{CommandCredentialFile=@"\\server\share\retry.key"},valid with{CommandCredentialFile=@"C:\Private\read.key:retry"},valid with{UntilUtc=Now.ToOffset(TimeSpan.FromHours(-3)).AddMinutes(1)}})
-            Assert.Throws<InvalidOperationException>(()=>bad.Validate(Sid,Now,@"C:\App",@"C:\Private\read.key"));
+            Assert.Throws<InvalidOperationException>(()=>bad.Validate(Sid,Now,@"C:\App",@"C:\Private\read.key","DEV110"));
     }
     [Theory][InlineData(18761)][InlineData(18762)][InlineData(5433)]
     public void Dedicated_tunnel_rejects_all_other_ports(int port)
