@@ -98,6 +98,7 @@ $Ambientes = @{
         FraseLeitura = 'FUGATES-UNIFIED-POSTGRESQL-QAS120'                # LeituraPrivadaIngressos.Qas120
         PortaLeitura = 18764
         ChaveLeitura = 'C:\Users\TI\AppData\Local\FugaTES\QAS120\READ_API_KEY'
+        PortaComando = 18766                                              # ComandoRetryIngressos.Qas120
     }
     'QAS130' = @{
         OrigemPadrao = 'C:\FugaTES_QAS120'
@@ -117,10 +118,15 @@ $Ambientes = @{
         FraseLeitura = 'FUGATES-UNIFIED-POSTGRESQL-QAS130'                # LeituraPrivadaIngressos.Qas130
         PortaLeitura = 18765
         ChaveLeitura = 'C:\Users\TI\AppData\Local\FugaTES\QAS130\READ_API_KEY'
+        PortaComando = 18767                                              # ComandoRetryIngressos.Qas130
     }
 }
 
 $A = $Ambientes[$Ambiente]
+# O NOME DO AMBIENTE DENTRO DO REGISTRO, para quem recebe $A nao precisar do $Ambiente ao lado.
+# A pasta da credencial de comando e nomeada por ele, e e por isso que a conferencia do perfil
+# precisa dele junto.
+$A.Nome = $Ambiente
 if (-not $Origem)  { $Origem  = $A.OrigemPadrao }
 if (-not $Destino) { $Destino = "C:\FugaTES_$Ambiente" }
 
@@ -402,11 +408,42 @@ switch ($Acao) {
         Write-Host '== FugaTES.unified.json nao existe na origem; nada a converter'
     }
 
-    # RETRY-COMMAND: removido. Ver o cabecalho - ele aponta para o servico de comando do DEV110.
+    # RETRY-COMMAND: PRESERVADO QUANDO JA E DESTE AMBIENTE, removido quando aponta para outro.
+    #
+    # Ate 10/11/2026 esta parte REMOVIA o arquivo sempre, e isso estava certo enquanto havia um
+    # servico de comando so - o do DEV110 - e todo perfil apontava para ele. No mesmo dia passou a
+    # haver servico por ambiente (QAS120 na 18766, QAS130 na 18767), e o operador instalou os
+    # perfis certos: a remocao cega passou a APAGAR o que acabara de ser configurado.
+    #
+    # A CONFERENCIA E A MESMA DO BINARIO: a porta tem de ser a deste ambiente e a credencial tem de
+    # morar na pasta dele. Perfil que nao satisfaz isso alcancaria o servico do vizinho, e e esse
+    # que sai.
     $rcPath = Join-Path $Destino 'FugaTES.retry-command.json'
     if (Test-Path -LiteralPath $rcPath) {
-        Remove-Item -LiteralPath $rcPath
-        Write-Host '== FugaTES.retry-command.json REMOVIDO (apontava para o comando de outro ambiente)'
+        $manter = $false
+        $motivo = 'ilegivel'
+        try {
+            $rc = Get-Content -LiteralPath $rcPath -Raw | ConvertFrom-Json
+            $portaDoPerfil = [int]$rc.Tunnel.RemoteCommandPort
+            $credencial = [string]$rc.CommandCredentialFile
+            $pastaDoAmbiente = '\' + $A.Nome + '\'
+            if ($portaDoPerfil -ne $A.PortaComando) {
+                $motivo = ("porta {0}, e a deste ambiente e {1}" -f $portaDoPerfil, $A.PortaComando)
+            } elseif ($credencial -notlike ('*' + $pastaDoAmbiente + '*')) {
+                $motivo = ("a credencial nao esta sob {0}" -f $pastaDoAmbiente)
+            } else {
+                $manter = $true
+            }
+        } catch { $motivo = 'nao e JSON valido' }
+
+        if ($manter) {
+            Write-Host ("== FugaTES.retry-command.json PRESERVADO (porta {0} e credencial deste ambiente)" -f $A.PortaComando)
+        } else {
+            Remove-Item -LiteralPath $rcPath
+            Write-Host ("== FugaTES.retry-command.json REMOVIDO - {0}." -f $motivo)
+            Write-Host '   Ele alcancaria o servico de comando de OUTRO ambiente. Instale o perfil deste'
+            Write-Host '   ambiente depois, com a porta e a credencial dele.'
+        }
     }
 
     # BACKUPS da origem nao entram numa instalacao nova.
