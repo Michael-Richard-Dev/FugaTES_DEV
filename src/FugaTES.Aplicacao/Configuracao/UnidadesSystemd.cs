@@ -2,7 +2,7 @@ namespace FugaTES.Aplicacao.Configuracao;
 
 /// <summary>As unidades systemd de um ambiente, e os diretorios de credencial que elas implicam.</summary>
 /// <param name="Ambiente">O mesmo nome de <see cref="AmbientesBanco"/> e <see cref="AmbientesSap"/>.</param>
-public sealed record UnidadesDoAmbiente(string Ambiente, string Receptor, string MotorSd)
+public sealed record UnidadesDoAmbiente(string Ambiente, string Receptor, string MotorSd, string ComandoRetry)
 {
     public string DiretorioReceptor => "/run/credentials/" + Receptor;
     public string DiretorioMotorSd => "/run/credentials/" + MotorSd;
@@ -44,7 +44,8 @@ public sealed record UnidadesDoAmbiente(string Ambiente, string Receptor, string
 public static class UnidadesSystemd
 {
     public static readonly UnidadesDoAmbiente Dev110 = new(
-        "DEV110", "fugates-toledo-callback.service", "fugates-sd-protocolo.service");
+        "DEV110", "fugates-toledo-callback.service", "fugates-sd-protocolo.service",
+        "fugates-acm-manual-retry.service");
 
     /// <remarks>
     /// SEM numero no nome, e nao e estilo: o QAS120 nasceu quando havia um ambiente de qualidade
@@ -52,10 +53,12 @@ public static class UnidadesSystemd
     /// QAS130 e conhecida, e fica dita aqui.
     /// </remarks>
     public static readonly UnidadesDoAmbiente Qas120 = new(
-        "QAS120", "fugates-callback-qas.service", "fugates-sd-protocolo-qas.service");
+        "QAS120", "fugates-callback-qas.service", "fugates-sd-protocolo-qas.service",
+        "fugates-acm-manual-retry-qas.service");
 
     public static readonly UnidadesDoAmbiente Qas130 = new(
-        "QAS130", "fugates-callback-qas130.service", "fugates-sd-protocolo-qas130.service");
+        "QAS130", "fugates-callback-qas130.service", "fugates-sd-protocolo-qas130.service",
+        "fugates-acm-manual-retry-qas130.service");
 
     public static readonly UnidadesDoAmbiente[] Aprovadas = [Dev110, Qas120, Qas130];
 
@@ -64,6 +67,15 @@ public static class UnidadesSystemd
 
     public static readonly IReadOnlyList<string> MotoresSd =
         [.. Aprovadas.Select(u => u.MotorSd)];
+
+    /// <remarks>
+    /// O servico de comandos de reenvio NAO usa LoadCredential - ele le os arquivos por caminho -,
+    /// entao nao ha diretorio de credencial correspondente. O nome esta aqui de qualquer forma
+    /// porque esta lista e "as unidades de cada ambiente", e manter o nome em outro lugar era
+    /// justamente a copia que custou o dia 10/11/2026.
+    /// </remarks>
+    public static readonly IReadOnlyList<string> ComandosRetry =
+        [.. Aprovadas.Select(u => u.ComandoRetry)];
 
     public static readonly IReadOnlyList<string> DiretoriosReceptor =
         [.. Aprovadas.Select(u => u.DiretorioReceptor)];

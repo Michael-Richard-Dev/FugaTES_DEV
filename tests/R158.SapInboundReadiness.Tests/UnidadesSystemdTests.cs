@@ -30,7 +30,7 @@ public sealed class UnidadesSystemdTests
     public void Nenhuma_unidade_se_repete_entre_ambientes()
     {
         var todas = UnidadesSystemd.Aprovadas
-            .SelectMany(u => new[] { u.Receptor, u.MotorSd })
+            .SelectMany(u => new[] { u.Receptor, u.MotorSd, u.ComandoRetry })
             .ToArray();
 
         Assert.Equal(todas.Length, todas.Distinct(StringComparer.Ordinal).Count());
@@ -48,16 +48,17 @@ public sealed class UnidadesSystemdTests
     }
 
     [Theory]
-    [InlineData("DEV110", "fugates-toledo-callback.service", "fugates-sd-protocolo.service")]
+    [InlineData("DEV110", "fugates-toledo-callback.service", "fugates-sd-protocolo.service", "fugates-acm-manual-retry.service")]
     // SEM numero: o QAS120 nasceu quando havia um ambiente de qualidade so. Renomear hoje pararia
     // servico no ar, e o nome da unidade e contrato com o systemd.
-    [InlineData("QAS120", "fugates-callback-qas.service", "fugates-sd-protocolo-qas.service")]
-    [InlineData("QAS130", "fugates-callback-qas130.service", "fugates-sd-protocolo-qas130.service")]
-    public void Os_nomes_sao_os_que_os_instaladores_escrevem(string ambiente, string receptor, string motor)
+    [InlineData("QAS120", "fugates-callback-qas.service", "fugates-sd-protocolo-qas.service", "fugates-acm-manual-retry-qas.service")]
+    [InlineData("QAS130", "fugates-callback-qas130.service", "fugates-sd-protocolo-qas130.service", "fugates-acm-manual-retry-qas130.service")]
+    public void Os_nomes_sao_os_que_os_instaladores_escrevem(string ambiente, string receptor, string motor, string comando)
     {
         var u = UnidadesSystemd.PorAmbiente(ambiente)!;
         Assert.Equal(receptor, u.Receptor);
         Assert.Equal(motor, u.MotorSd);
+        Assert.Equal(comando, u.ComandoRetry);
         Assert.Equal("/run/credentials/" + receptor, u.DiretorioReceptor);
         Assert.Equal("/run/credentials/" + motor, u.DiretorioMotorSd);
     }

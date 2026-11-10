@@ -41,6 +41,7 @@ case "$AMB" in
     NOME=QAS120
     PORTA_RECEPTOR=18087                                    # IngressosPrivadosReceptor.Qas120
     PORTA_LEITURA=18764                                     # LeituraPrivadaIngressos.Qas120
+    PORTA_COMANDO=18766                                     # ComandoRetryIngressos.Qas120
     SAP_CLI=120
     SUF_UNIDADE=qas
     SUF_ROTA=qas120
@@ -54,6 +55,7 @@ case "$AMB" in
     NOME=QAS130
     PORTA_RECEPTOR=18088                                    # IngressosPrivadosReceptor.Qas130
     PORTA_LEITURA=18765                                     # LeituraPrivadaIngressos.Qas130
+    PORTA_COMANDO=18767                                     # ComandoRetryIngressos.Qas130
     SAP_CLI=130
     SUF_UNIDADE=qas130
     SUF_ROTA=qas130
@@ -88,6 +90,8 @@ UNIDADE_SD="fugates-sd-protocolo-$SUF_UNIDADE"
 UNIDADE_LEITURA="fugates-leitura-$SUF_UNIDADE"
 UNIDADE_MM="fugates-mm-$SUF_UNIDADE-purchase-orders"
 UNIDADE_ACM="fugates-acm-motor-$SUF_UNIDADE"
+# O servico de comandos de reenvio. O do DEV110 se chama fugates-acm-manual-retry, sem sufixo.
+UNIDADE_COMANDO="fugates-acm-manual-retry-$SUF_UNIDADE"
 
 # Diretorio de estado do MM. Segue o SUF_UNIDADE porque e irmao do nome da unidade.
 MM_DIR_PADRAO="/var/lib/fugates-mm-$SUF_UNIDADE"
