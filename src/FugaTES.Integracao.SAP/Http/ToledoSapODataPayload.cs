@@ -21,17 +21,22 @@ public static partial class ToledoSapODataPayload
  public static ToledoSapPreparedPayload Prepare( FugaTES.Aplicacao.Servicos.Recebimento.DocumentoToledoSap document,ToledoSapPayloadOptions options)
  {
   var projected=ToledoDeliveryPartners.Apply(document.DocumentoJson,document.DeliveryPartners);
-  return PrepareWithContractPartners(projected,options,document.RecebidoEm,document.ContratosSap) with{DeliveryPartners=document.DeliveryPartners};
+  return PrepareWithContractPartners(projected,options,document.RecebidoEm,document.ContratosSap,document.DeliveryPartners) with{DeliveryPartners=document.DeliveryPartners};
  }
- public static ToledoSapPreparedPayload PrepareWithContractPartners(string original,ToledoSapPayloadOptions options,DateTimeOffset received,IReadOnlyList<FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContratoFonte> sources)
+ /// <param name="delivery">
+ /// A PROVA DO PARCEIRO DE ENTREGA, para a projecao do dono respeitar a regra do PJ. Nula preserva
+ /// o comportamento de antes de 10/11/2026 - o dono do contrato vence sempre -, que e o que vale
+ /// para quem chama sem prova.
+ /// </param>
+ public static ToledoSapPreparedPayload PrepareWithContractPartners(string original,ToledoSapPayloadOptions options,DateTimeOffset received,IReadOnlyList<FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContratoFonte> sources,FugaTES.Aplicacao.Servicos.Recebimento.ToledoDeliveryPartnerProof? delivery=null)
  {
   var partners=FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContractPartners.Resolve(original,received,sources);
-  return PrepareCore(original,options,Projection.Current,true,partners) with{ParceirosContrato=partners};
+  return PrepareCore(original,options,Projection.Current,true,partners,delivery) with{ParceirosContrato=partners};
  }
  public static ToledoSapPreparedPayload Prepare(string original,ToledoSapPayloadOptions options)
   =>PrepareCore(original,options,Projection.Current,true);
  private enum Projection {Current,BeforeNameTruncation,BeforeDecimalAndUserNormalization,DirectionOnly,LegacyNumeric}
- private static ToledoSapPreparedPayload PrepareCore(string original,ToledoSapPayloadOptions options,Projection projection,bool validateEntry,IReadOnlyList<FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapParceiroAuditado>? partners=null)
+ private static ToledoSapPreparedPayload PrepareCore(string original,ToledoSapPayloadOptions options,Projection projection,bool validateEntry,IReadOnlyList<FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapParceiroAuditado>? partners=null,FugaTES.Aplicacao.Servicos.Recebimento.ToledoDeliveryPartnerProof? delivery=null)
  {
   if(Encoding.UTF8.GetByteCount(original)>1048576)throw Bad("SAP_PAYLOAD_TOO_LARGE");
   var root=JsonNode.Parse(original,new(){PropertyNameCaseInsensitive=false},new(){MaxDepth=32}) as JsonObject??throw Bad("SAP_PAYLOAD_OBJECT_REQUIRED");
@@ -116,8 +121,21 @@ public static partial class ToledoSapODataPayload
     var partner=partners.SingleOrDefault(x=>x.Indice==index);
     if(partner is null||partner.ContratoACM!=Scalar(w["ContratoACM"])||partner.Centro!=center||
      FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContractPartners.NumericKey(partner.Material)!=FugaTES.Aplicacao.Servicos.Recebimento.ToledoSapContractPartners.NumericKey(Scalar(root["Material"])))throw Bad("SAP_CONTRACT_BINDING_INVALID");
-    var delivery=Scalar(w["IdParceiroEntrega"]);if(!ToledoBusinessPartnerCode.HasIdentity(delivery))throw Bad("SAP_DELIVERY_PARTNER_REQUIRED");
-    w["IdParceiro"]=partner.IdParceiroSap; // Only the owner is projected; Guardian delivery partner stays original.
+    var entrega=Scalar(w["IdParceiroEntrega"]);if(!ToledoBusinessPartnerCode.HasIdentity(entrega))throw Bad("SAP_DELIVERY_PARTNER_REQUIRED");
+    // O DONO DO CONTRATO E PROJETADO, SALVO QUANDO O PARCEIRO DE ENTREGA VENCEU.
+    //
+    // Esta linha sobrescrevia o IdParceiro em TODO item, com o parceiro do contrato - e era
+    // deliberada ("Only the owner is projected"). Em 10/11/2026 o operador pediu o contrario para
+    // PJ: quando o IdParceiroEntrega vem preenchido, validado no SAP, categoria pessoa juridica e
+    // DIFERENTE do dono, ele vence e os dois campos ficam com ele.
+    //
+    // Sem esta condicao a regra morreria no caminho: o Apply reescreve o IdParceiro e esta linha
+    // reescrevia de volta, em silencio, com o documento ja no formato final.
+    //
+    // A resposta vem da PROVA do parceiro de entrega, nao do documento ja alterado - depois do
+    // Apply o campo e o de entrega e olhar o documento nao diria mais se houve troca.
+    if(!FugaTES.Aplicacao.Servicos.Recebimento.ToledoDeliveryPartners.EntregaVenceuNoIndice(delivery,index))
+     w["IdParceiro"]=partner.IdParceiroSap;
    }
    if(validateEntry)ValidateEntryNfe(w,direction);
    if(projection is Projection.Current or Projection.BeforeNameTruncation)foreach(var name in new[]{"PercentualDesdobro","PesoAntesDesconto","PesoAposDesconto"})NormalizeDecimalField(w,name);

@@ -30,7 +30,13 @@ public sealed class ToledoSupplierSapLookup(SapODataHttpExecutor sap):IToledoSup
    bool Blocked(JsonElement node,string field)
    {if(!node.TryGetProperty(field,out var p))return false;if(p.ValueKind is not(JsonValueKind.True or JsonValueKind.False))throw new JsonException();return p.GetBoolean();}
    var identity=Text(bp,"BusinessPartner");
-   if(ToledoBusinessPartnerCode.Key(identity)!=normalized||string.IsNullOrWhiteSpace(Text(bp,"BusinessPartnerFullName"))||Text(bp,"BusinessPartnerCategory") is not("1" or "2"))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
+   // A CATEGORIA JA ERA EXIGIDA AQUI, e desde 10/11/2026 ela tambem e DEVOLVIDA: "1" pessoa
+   // fisica, "2" pessoa juridica, conforme as constantes declaradas em
+   // EnviarClienteSapParaEmissorToledoCasoDeUso. A regra do parceiro de entrega no PJ depende
+   // dela, e o operador pediu que o PF/PJ viesse do SAP - vem, desta mesma resposta, sem ida a
+   // rede nova no caminho da pesagem.
+   var category=Text(bp,"BusinessPartnerCategory");
+   if(ToledoBusinessPartnerCode.Key(identity)!=normalized||string.IsNullOrWhiteSpace(Text(bp,"BusinessPartnerFullName"))||category is not("1" or "2"))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(Blocked(bp,"BusinessPartnerIsBlocked"))return new(ToledoSupplierStatus.Blocked,HttpStatus:200);
    if(!bp.TryGetProperty("to_Supplier",out var supplier))return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(supplier.ValueKind==JsonValueKind.Null)return new(ToledoSupplierStatus.NotSupplier,HttpStatus:200);
@@ -38,7 +44,7 @@ public sealed class ToledoSupplierSapLookup(SapODataHttpExecutor sap):IToledoSup
    var supplierCode=Text(supplier,"Supplier");var name=Text(supplier,"SupplierName");var group=Text(supplier,"SupplierAccountGroup");
    if(ToledoBusinessPartnerCode.Key(supplierCode)!=normalized||string.IsNullOrWhiteSpace(name)||name.Length>80||name.Any(char.IsControl)||string.IsNullOrWhiteSpace(group)||group.Length>4)return new(ToledoSupplierStatus.InvalidResponse,HttpStatus:200);
    if(Blocked(supplier,"SupplierIsBlockedForPosting"))return new(ToledoSupplierStatus.Blocked,HttpStatus:200);
-   return new(ToledoSupplierStatus.Found,identity,supplierCode,name,group,200,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(response.Body))));
+   return new(ToledoSupplierStatus.Found,identity,supplierCode,name,group,200,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(response.Body))),category);
   }
   catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
   catch(HttpRequestException){return new(ToledoSupplierStatus.Unavailable);}

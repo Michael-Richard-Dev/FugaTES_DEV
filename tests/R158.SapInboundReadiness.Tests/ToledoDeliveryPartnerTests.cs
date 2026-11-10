@@ -14,8 +14,12 @@ public sealed class ToledoDeliveryPartnerTests
  internal sealed class Supplier:IToledoSupplierLookup
  {
   public int Calls; public ToledoSupplierStatus Status=ToledoSupplierStatus.Found;
+  // A CATEGORIA PASSOU A SER OBRIGATORIA na prova V2 (10/11/2026): "2" e pessoa juridica, que e o
+  // caso destes testes. A consulta real ao SAP ja lia e exigia o campo antes; agora ela o devolve,
+  // e quem nao o informa nao esta provando PF/PJ.
+  public string Category="2";
   public Task<ToledoSupplierResult> FindAsync(string code,CancellationToken ct)
-  {Calls++;return Task.FromResult(new ToledoSupplierResult(Status,code.PadLeft(10,'0'),code.PadLeft(10,'0'),"SAP SYNTHETIC SUPPLIER","Z001",200,new string('A',64)));}
+  {Calls++;return Task.FromResult(new ToledoSupplierResult(Status,code.PadLeft(10,'0'),code.PadLeft(10,'0'),"SAP SYNTHETIC SUPPLIER","Z001",200,new string('A',64),Category));}
  }
  internal static ToledoDeliveryPartnerProof Proof(string raw)=>ToledoDeliveryPartners.ValidateAsync(raw,new Supplier(),CancellationToken.None).GetAwaiter().GetResult();
  [Fact] public async Task SAP_name_replaces_untrusted_name_but_keeps_original_code_and_raw_JSON()

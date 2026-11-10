@@ -22,8 +22,10 @@ public sealed class ToledoAlphanumericDeliveryTests
  sealed class Supplier:IToledoSupplierLookup
  {
   public int Calls;public ToledoSupplierStatus Status=ToledoSupplierStatus.Found;public string? Override;
+  // "2" = pessoa juridica. Obrigatorio na prova V2 desde 10/11/2026.
+  public string Category="2";
   public Task<ToledoSupplierResult> FindAsync(string code,CancellationToken ct)
-  {Calls++;return Task.FromResult(new ToledoSupplierResult(Status,Override??code,Override??code,"SAP SYNTHETIC SUPPLIER","Z001",200,new string('A',64)));}
+  {Calls++;return Task.FromResult(new ToledoSupplierResult(Status,Override??code,Override??code,"SAP SYNTHETIC SUPPLIER","Z001",200,new string('A',64),Category));}
  }
  [Theory][InlineData("FU000004")][InlineData("fu000004")][InlineData("0FU000004")]
  public async Task Explicit_alphanumeric_delivery_passes_DTO_lookup_and_proof_without_rewriting(string code)
@@ -90,7 +92,14 @@ public sealed class ToledoAlphanumericDeliveryTests
   var raw=Raw("FU000004","FU000005");var proof=await ToledoDeliveryPartners.ValidateAsync(raw,new Supplier(),default);
   var doc=new DocumentoToledoSap(Guid.NewGuid(),"3011","900003",raw,RegistrarPesagemToledoCasoDeUso.Fingerprint(raw),true,false){DeliveryPartners=proof,RecebidoEm=ToledoSapPartnerFixture.Received,ContratosSap=[ToledoSapPartnerFixture.Source(partner:"FU000006")]};
   var p=ToledoSapODataPayload.Prepare(doc,new("America/Sao_Paulo"));using var j=JsonDocument.Parse(p.Json);var item=j.RootElement.GetProperty("to_Pesagem")[0];
-  Assert.Equal("FU000006",item.GetProperty("IdParceiro").GetString());Assert.Equal("FU000004",item.GetProperty("IdParceiroEntrega").GetString());Assert.Equal("SAP SYNTHETIC SUPPLIER",item.GetProperty("ParceiroEntregaNome").GetString());Assert.True(Assert.Single(p.ParceirosContrato).Valido);
+  // A REGRA DO PJ DE 10/11/2026 vale para codigo alfanumerico igual: o parceiro de entrega
+  // FU000004 difere do IdParceiro do documento (FU000005) e foi validado no SAP como pessoa
+  // juridica, entao ele vence - e o dono do contrato (FU000006) nao chega ao SAP. O nome acompanha
+  // o codigo, porque codigo novo com nome antigo seria inconsistencia gravada no documento.
+  Assert.Equal("FU000004",item.GetProperty("IdParceiro").GetString());Assert.Equal("SAP SYNTHETIC SUPPLIER",item.GetProperty("ParceiroNome").GetString());
+  Assert.Equal("FU000004",item.GetProperty("IdParceiroEntrega").GetString());Assert.Equal("SAP SYNTHETIC SUPPLIER",item.GetProperty("ParceiroEntregaNome").GetString());Assert.True(Assert.Single(p.ParceirosContrato).Valido);
+  // O dono do contrato segue resolvido e auditado, mesmo nao sendo o projetado.
+  Assert.Equal("FU000006",p.ParceirosContrato[0].IdParceiroSap);
   Assert.Equal("",j.RootElement.GetProperty("IdAgendamento").GetString());Assert.Equal("E",j.RootElement.GetProperty("TipoPesagem").GetString());Assert.Equal("0000900003",p.IdPesagem);Assert.Equal("40000.0",j.RootElement.GetProperty("PesoBruto").GetString());Assert.Equal(raw,doc.DocumentoJson);
  }
  [Fact] public async Task Full_payload_default_keeps_Guardian_alpha_delivery_when_SAP_owner_differs()
@@ -162,6 +171,15 @@ public sealed class ToledoAlphanumericDeliveryTests
  [Fact] public void Numeric_payload_hash_is_unchanged_from_before_patch()
  {
   var raw=ToledoDeliveryBpAdmissionTests.Payload();var doc=ToledoSapPartnerFixture.Bind(new(Guid.NewGuid(),"3011","900003",raw,RegistrarPesagemToledoCasoDeUso.Fingerprint(raw),true,false));
-  var hash=ToledoSapODataPayload.Prepare(doc,new("America/Sao_Paulo")).Sha256;Assert.True(hash=="9FB1F3DA79BE03F941968BFC3DECE09770E5CFA26DCF5E32257FDD591C277DAE",hash);
+  // OS BYTES DO PAYLOAD MUDARAM EM 10/11/2026, e esta e a unica mudanca esperada neste hash.
+  //
+  // Anterior: 9FB1F3DA79BE03F941968BFC3DECE09770E5CFA26DCF5E32257FDD591C277DAE
+  //
+  // Causa: a regra do PJ pedida pelo operador. Neste payload o parceiro de entrega difere do
+  // IdParceiro do documento e e validado no SAP como pessoa juridica, entao ele passou a vencer e
+  // o IdParceiro (com o ParceiroNome) foi reescrito. O proposito deste teste nao mudou - ele
+  // continua travando os bytes exatos que vao ao SAP, para que a PROXIMA mudanca nao intencional
+  // seja pega. Atualizar o numero sem dizer por que seria tirar a tranca.
+  var hash=ToledoSapODataPayload.Prepare(doc,new("America/Sao_Paulo")).Sha256;Assert.True(hash=="A7A1F38DCA35DFEE92C586D26B8CD3215A1A8491C22186BC173EC5F029BE9504",hash);
  }
 }

@@ -26,7 +26,17 @@ public sealed class ToledoSapContractPartnerTests
  public void Contract_owner_replaces_only_IdParceiro_and_Guardian_delivery_stays_exact(string guardian,string delivery)
  {
   var d=Document(guardian,delivery);var original=d.DocumentoJson;var p=Prepare(d);using var json=System.Text.Json.JsonDocument.Parse(p.Json);var item=json.RootElement.GetProperty("to_Pesagem")[0];
-  Assert.Equal("90000003",item.GetProperty("IdParceiro").GetString());Assert.Equal(delivery,item.GetProperty("IdParceiroEntrega").GetString());Assert.Equal(original,d.DocumentoJson);Assert.Single(p.ParceirosContrato);
+  // A REGRA DO PJ DE 10/11/2026 INVERTEU A PROJECAO QUANDO O PARCEIRO DE ENTREGA DIFERE.
+  //
+  // Ate aqui o dono do contrato era projetado em TODO item ("Only the owner is projected"). O
+  // operador pediu o contrario para pessoa juridica: parceiro de entrega preenchido, validado no
+  // SAP e DIFERENTE do IdParceiro do documento vence - inclusive sobre o dono do contrato. Quando
+  // os dois sao iguais nada muda, e o dono do contrato continua sendo projetado.
+  //
+  // A comparacao e contra o IdParceiro DO DOCUMENTO, nao contra o dono do contrato: foi assim que
+  // o operador descreveu a regra ("diferente do to_Pesagem.IdParceiro").
+  var esperado=guardian==delivery?"90000003":delivery;
+  Assert.Equal(esperado,item.GetProperty("IdParceiro").GetString());Assert.Equal(delivery,item.GetProperty("IdParceiroEntrega").GetString());Assert.Equal(original,d.DocumentoJson);Assert.Single(p.ParceirosContrato);
   Assert.Equal(d.ContratosSap[0].IntegracaoId,p.ParceirosContrato[0].IntegracaoContratoId);
  }
  [Fact] public void Contract_and_material_zero_widths_do_not_replace_the_original_outbound_contract()
@@ -40,7 +50,17 @@ public sealed class ToledoSapContractPartnerTests
   var d=Document();var node=System.Text.Json.Nodes.JsonNode.Parse(d.DocumentoJson)!;var first=node["to_Pesagem"]![0]!;first["NrIndiceTotal"]=2;
   var second=first.DeepClone();second["Indice"]=2;second["ContratoACM"]="0099999904";second["IdParceiroEntrega"]="90000012";node["to_Pesagem"]!.AsArray().Add(second);
   var raw=node.ToJsonString();d=d with{DocumentoJson=raw,FingerprintOriginal=RegistrarPesagemToledoCasoDeUso.Fingerprint(raw),ContratosSap=[ToledoSapPartnerFixture.Source(item:"10"),ToledoSapPartnerFixture.Source("0099999904","90000004",item:"20")]};
-  using var j=System.Text.Json.JsonDocument.Parse(Prepare(d).Json);var items=j.RootElement.GetProperty("to_Pesagem");Assert.Equal("90000003",items[0].GetProperty("IdParceiro").GetString());Assert.Equal("90000004",items[1].GetProperty("IdParceiro").GetString());Assert.Equal("90000012",items[1].GetProperty("IdParceiroEntrega").GetString());
+  // O PONTO DESTE TESTE CONTINUA SENDO "cada item tem o SEU dono, e Indice nao e o Item do SAP".
+  //
+  // O que mudou com a regra do PJ: no item 1 o parceiro de entrega (90000012) DIFERE do IdParceiro
+  // do documento (90000011, clonado do primeiro), entao ele vence e o dono do contrato (90000004)
+  // nao chega ao SAP. No item 0 entrega e dono do documento sao iguais, e o dono do contrato
+  // (90000003) continua sendo projetado - o que preserva a verificacao de que os dois itens NAO
+  // recebem o mesmo dono.
+  using var j=System.Text.Json.JsonDocument.Parse(Prepare(d).Json);var items=j.RootElement.GetProperty("to_Pesagem");Assert.Equal("90000003",items[0].GetProperty("IdParceiro").GetString());Assert.Equal("90000012",items[1].GetProperty("IdParceiro").GetString());Assert.Equal("90000012",items[1].GetProperty("IdParceiroEntrega").GetString());
+  Assert.NotEqual(items[0].GetProperty("IdParceiro").GetString(),items[1].GetProperty("IdParceiro").GetString());
+  // E o dono do contrato do item 1 segue resolvido e auditado, mesmo nao sendo o projetado.
+  Assert.Equal("90000004",Prepare(d).ParceirosContrato.Single(x=>x.Indice==2).IdParceiroSap);
  }
  [Fact] public void Latest_version_per_SAP_item_at_receipt_time_is_pinned_and_future_changes_are_excluded()
  {
