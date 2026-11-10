@@ -111,9 +111,20 @@ if [ "${1:-}" = aplicar ] && { [ -z "$ATIVACAO" ] || [ -z "$CORTE_WINDOWS" ]; };
   echo "naquele ambiente em 06/11/2026 - e isso nao afirma nada sobre o $NOME. Copiar a de la" >&2
   echo "para ca seria escrever uma prova que ninguem fez." >&2
   echo >&2
-  echo "  sudo ATIVACAO='OPERATOR_${NOME}_MM_ATIVACAO_<data>' \\" >&2
-  echo "       CORTE_WINDOWS='${NOME}_SEM_COLETOR_WINDOWS_<data>' \\" >&2
+  # A DATA VAI RESOLVIDA, e nao como "<data>".
+  #
+  # Este bloco existe para ser COLADO, e um "<data>" dentro dele nao e exemplo: e uma linha que
+  # nao funciona. Pior, "<" abre redirecionamento no bash, entao o erro nem fala de data -
+  # aconteceu em 10/11/2026 com outro bloco deste mesmo repositorio, e custou um ciclo.
+  #
+  # O dia de hoje em UTC e o padrao certo porque e quando a autorizacao esta sendo dada. Se a sua
+  # referencia tiver outra data, troque o numero - a frase continua sendo sua.
+  HOJE_UTC="$(date -u +%Y%m%d)"
+  echo "  sudo ATIVACAO='OPERATOR_${NOME}_MM_ATIVACAO_${HOJE_UTC}' \\" >&2
+  echo "       CORTE_WINDOWS='${NOME}_SEM_COLETOR_WINDOWS_${HOJE_UTC}' \\" >&2
   echo "       $0 aplicar AMB=$NOME" >&2
+  echo >&2
+  echo "A data acima e a de hoje em UTC ($HOJE_UTC), ja preenchida: o bloco e para colar." >&2
   exit 1
 fi
 
