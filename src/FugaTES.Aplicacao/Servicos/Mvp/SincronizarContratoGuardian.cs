@@ -9,16 +9,56 @@ public sealed record ResultadoSincronizacaoContrato(AcaoSincronizacaoContrato Ac
 
 public sealed class SincronizarContratoGuardian(IGuardianContratoSincronizacaoGateway gateway)
 {
+    /// <summary>
+    /// OS CAMPOS EM QUE O CONTRATO DO GUARDIAN DIFERE DO QUE NOS MONTARIAMOS. Vazio quer dizer
+    /// identicos.
+    ///
+    /// POR QUE ISTO EXISTE, e nao so o booleano. Em 10/11/2026 tres contratos do QAS120 ficaram
+    /// presos em R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED, e esse codigo e tudo que o
+    /// sistema dizia: nenhum dos NOVE campos comparados era nomeado. Para saber qual divergia o
+    /// operador precisava consultar o Guardian por fora, campo por campo - e era mais rapido
+    /// criar o protocolo a mao, que e exatamente o que ele fazia todas as noites.
+    ///
+    /// SAO NOMES DE CAMPO, NUNCA VALORES. O nome diz onde olhar; o valor e dado de negocio que
+    /// nao tem por que atravessar para o journal nem para o banco de resultado. ResultadoFluxoMvp
+    /// limita estes textos a 160 caracteres - os nove nomes juntos dao 134 com o prefixo, e por
+    /// isso cabem; se um campo novo entrar na comparacao, o chamador trunca.
+    ///
+    /// A ORDEM E A DA COMPARACAO, nao alfabetica: assim a lista le como o codigo roda.
+    /// </summary>
+    public static string[] Divergencias(ContratoGuardianSet26 atual, ContratoGuardianSet26 desejado)
+    {
+        ArgumentNullException.ThrowIfNull(atual);
+        ArgumentNullException.ThrowIfNull(desejado);
+        var campos = new List<string>(9);
+        if (atual.Codigo != desejado.Codigo) campos.Add("Codigo");
+        if (atual.Descricao != desejado.Descricao) campos.Add("Descricao");
+        if (atual.ValorContrato != desejado.ValorContrato) campos.Add("ValorContrato");
+        if (atual.Estado != desejado.Estado) campos.Add("Estado");
+        if (atual.ValorProximidadeFimContrato != desejado.ValorProximidadeFimContrato)
+            campos.Add("ValorProximidadeFimContrato");
+        if (atual.TipoLancamento != desejado.TipoLancamento) campos.Add("TipoLancamento");
+        // Os tres ultimos so contam quando NOS temos o que comparar: desejado nulo significa "nao
+        // declaramos isto", e nao "tem de estar vazio no Guardian". Era assim no booleano e
+        // continua sendo - mudar aqui alteraria a regra de aceitacao, nao a mensagem.
+        if (desejado.CodigoEmissor is not null && atual.CodigoEmissor != desejado.CodigoEmissor)
+            campos.Add("CodigoEmissor");
+        if (desejado.CodigoItem is not null && atual.CodigoItem != desejado.CodigoItem)
+            campos.Add("CodigoItem");
+        if (desejado.Veiculos is not null && (atual.Veiculos is null ||
+            !atual.Veiculos.OrderBy(v => v.Codigo).ThenBy(v => v.PlacaVeiculo)
+                .SequenceEqual(desejado.Veiculos.OrderBy(v => v.Codigo).ThenBy(v => v.PlacaVeiculo))))
+            campos.Add("Veiculos");
+        return [.. campos];
+    }
+
+    /// <remarks>
+    /// Delega para <see cref="Divergencias"/> de proposito: enquanto eram duas implementacoes, a
+    /// regra de aceitacao e a mensagem podiam discordar - e a que discordasse seria a mensagem,
+    /// que e justamente a que o operador le.
+    /// </remarks>
     public static bool Identicos(ContratoGuardianSet26 atual, ContratoGuardianSet26 desejado)
-        => atual.Codigo == desejado.Codigo && atual.Descricao == desejado.Descricao &&
-           atual.ValorContrato == desejado.ValorContrato && atual.Estado == desejado.Estado &&
-           atual.ValorProximidadeFimContrato == desejado.ValorProximidadeFimContrato &&
-           atual.TipoLancamento == desejado.TipoLancamento &&
-           (desejado.CodigoEmissor is null || atual.CodigoEmissor == desejado.CodigoEmissor) &&
-           (desejado.CodigoItem is null || atual.CodigoItem == desejado.CodigoItem) &&
-           (desejado.Veiculos is null || (atual.Veiculos is not null &&
-             atual.Veiculos.OrderBy(v => v.Codigo).ThenBy(v => v.PlacaVeiculo)
-                .SequenceEqual(desejado.Veiculos.OrderBy(v => v.Codigo).ThenBy(v => v.PlacaVeiculo))));
+        => Divergencias(atual, desejado).Length == 0;
 
     public async Task<ResultadoSincronizacaoContrato> ExecutarAsync(ContratoGuardianSet26 desejado,
         CancellationToken ct, Action? antesDeEscrita = null)

@@ -57,7 +57,7 @@ TABELA="$(dirname "$0")/ambiente-qas.sh"
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='012e9a85a46f10422b72f3e199ea6805d54748e573415b096f03730b7b41e90f'
+SHA_MT='ee645f8450833dc086f7c2c5d7a2fe7455ad41e44ad1fb32f4538af5fde01e84'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
 # A unidade do motor SD DESTE ambiente. Serve so para saber o DONO quando ainda nao existe motor
@@ -71,7 +71,7 @@ UNIDADE_SD_AMB="${UNIDADE_SD_AMB:-$UNIDADE_SD}"
 # ela, o 400 "o contrato nao foi encontrado" continua virando FALHA_DEFINITIVA e o protocolo
 # continua sendo criado a mao. Um pacote sem esta marca nao serve para o que estamos corrigindo,
 # por mais que o SHA confira - o SHA prova que o arquivo e o esperado, a marca prova o conteudo.
-MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL fugates-sd-protocolo-qas130.service ExistingContractAdoptionApproved'
+MARCAS='ACM-1106-D CamposAdicionaisAcm ACM_REFERENCE_SENTIDO_INVALIDO GuardianContractRejected fugates_qas_acm_app GUARDIAN_R57_CONTRATO_AINDA_NAO_VISIVEL fugates-sd-protocolo-qas130.service ExistingContractAdoptionApproved CONTRATO_DIVERGE_EM_'
 
 CONCLUIDO=0
 trap '[ "$CONCLUIDO" = 1 ] || echo "INTERROMPIDO: confira o que ficou pela metade antes de repetir."' EXIT

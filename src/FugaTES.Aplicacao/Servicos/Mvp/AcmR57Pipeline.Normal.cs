@@ -19,9 +19,9 @@ public sealed partial class AcmR57Pipeline
             soapDone = "R165U_SOAP_CONFIRMED", protocolBlocked = "R165U_PROTOCOL_BLOCKED",
             restArmed = "R165U_REST_ARMED", done = "R165U_CONFIRMED";
         ct.ThrowIfCancellationRequested();
-        ResultadoFluxoMvp Block(string code, string stage = pre, string? metadata = null) =>
+        ResultadoFluxoMvp Block(string code, string stage = pre, string? metadata = null, string? categoria = null) =>
             new ResultadoFluxoMvp(StatusFluxoMvp.AguardandoDependenciaExterna, claim.CorrelationId, stage,
-                Erro: code, ResultadoFuncional: metadata, ErroReprocessavel: false).Normalizar();
+                Erro: code, ResultadoFuncional: metadata, ErroCategoria: categoria, ErroReprocessavel: false).Normalizar();
         ResultadoFluxoMvp Unknown(string code) => new ResultadoFluxoMvp(StatusFluxoMvp.ResultadoIndeterminado,
             claim.CorrelationId, "R165U_RECONCILIATION_REQUIRED", Erro: code, ErroReprocessavel: false).Normalizar();
         async Task<bool> Save(string? expected, ResultadoFluxoMvp value, CancellationToken? receiptToken = null)
@@ -51,9 +51,9 @@ public sealed partial class AcmR57Pipeline
         if (previous is null && claim.FencingToken > 1) return Unknown("R165U_REPLAY_HISTORY_MISSING");
         if (stage is not null && stage != pre && stage != soapDone && stage != protocolBlocked && stage != done)
             return Unknown("R165U_DURABLE_STAGE_UNPROVEN");
-        async Task<ResultadoFluxoMvp> PreBlock(string code)
+        async Task<ResultadoFluxoMvp> PreBlock(string code, string? categoria = null)
         {
-            var result = Block(code);
+            var result = Block(code, categoria: categoria);
             if (stage is null or pre)
                 return await Save(stage, result) ? result : Unknown("R165U_FENCED_COMMIT_UNPROVEN");
             return result;
@@ -131,8 +131,30 @@ public sealed partial class AcmR57Pipeline
             {
                 if (gate.ExigeContratoNovo)
                     return await PreBlock("R165AG_EXISTING_CONTRACT_RECONCILIATION_REQUIRED");
-                if (lookup.Contrato is null || !SincronizarContratoGuardian.Identicos(lookup.Contrato, contract.Contrato) || lookup.SequencialContrato is <= 0)
-                    return await PreBlock("R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED");
+                // AS TRES RAZOES DESTE BLOQUEIO ERAM INDISTINGUIVEIS, e o codigo e o mesmo para as
+                // tres por compatibilidade - quem ja o trata continua tratando. O que muda e a
+                // CATEGORIA, que passa a dizer qual das tres foi e, no caso da divergencia, em
+                // QUAIS CAMPOS. Sem isso o operador tinha de consultar o Guardian por fora, campo
+                // por campo, e era mais rapido criar o protocolo a mao - foi o que aconteceu com
+                // os contratos 11, 12 e 13 do QAS120 em 10/11/2026.
+                //
+                // Nomes de campo, nunca valores: o nome diz onde olhar.
+                if (lookup.Contrato is null)
+                    return await PreBlock("R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED",
+                        "GUARDIAN_EXISTE_SEM_CONTRATO_NA_CONSULTA");
+                var divergencias = SincronizarContratoGuardian.Divergencias(lookup.Contrato, contract.Contrato);
+                if (divergencias.Length > 0)
+                {
+                    // Truncado em 160 pelo Normalizar: hoje os nove nomes cabem, mas um campo novo
+                    // na comparacao faria o resultado ser RECUSADO por campo inseguro - e o
+                    // operador perderia a mensagem inteira por causa do tamanho dela.
+                    var categoria = "CONTRATO_DIVERGE_EM_" + string.Join('_', divergencias);
+                    return await PreBlock("R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED",
+                        categoria.Length > 160 ? categoria[..160].TrimEnd('_') : categoria);
+                }
+                if (lookup.SequencialContrato is <= 0)
+                    return await PreBlock("R165U_EXISTING_CONTRACT_RECONCILIATION_REQUIRED",
+                        "SEQUENCIAL_DO_CONTRATO_NAO_COMPROVADO");
                 sequence = lookup.SequencialContrato;
                 // Reserve an uncertain stage even for the read-only adoption: no other dispatcher may race the identity commit.
                 var adoption = State(StatusFluxoMvp.ResultadoIndeterminado, soapArmed, "R165U_CONTRACT_LINK_COMMIT_UNKNOWN");
