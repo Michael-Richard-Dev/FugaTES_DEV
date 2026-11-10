@@ -9,14 +9,24 @@ namespace FugaTES.WinForms.ManualRetry;
 public interface IAcmManualRetryClient:IAcmManualRetryCommandClient { }
 
 // Installed binding: read-only observation, no command URL, secret, transport or business dispatcher.
-public sealed class ReadOnlyAcmManualRetryClient(Func<Guid,CancellationToken,Task<MonitorAcmDetalhe>>? read=null):IAcmManualRetryClient
+/// <param name="motivo">
+/// O CODIGO DA RECUSA, quando o vinculo de comando falhou em carregar. Nulo quando nao houve
+/// tentativa de carregar nenhum.
+///
+/// Ate 10/11/2026 a mensagem era sempre a mesma - "servico de comando ainda nao configurado" -
+/// para causas completamente diferentes: perfil ausente, perfil desligado, ACL recusada, SID
+/// diferente, autorizacao vencida, tunel. O operador clicava "Reenviar" todas as noites, nada
+/// acontecia, e a tela dizia a mesma frase sobre homologacao.
+/// </param>
+public sealed class ReadOnlyAcmManualRetryClient(Func<Guid,CancellationToken,Task<MonitorAcmDetalhe>>? read=null,string? motivo=null):IAcmManualRetryClient
 {
     public bool Configured=>false;
     public Task<AcmRetryPreview> PreviewAsync(ContratoAcmLeitura row,CancellationToken ct)=>BuildPreviewAsync(row,false,ct);
     public Task<AcmRetryPreview> InspectAsync(ContratoAcmLeitura row,CancellationToken ct)=>BuildPreviewAsync(row,true,ct);
     async Task<AcmRetryPreview> BuildPreviewAsync(ContratoAcmLeitura row,bool inspect,CancellationToken ct)
     {
-        string code="COMMAND_NOT_HOMOLOGATED",message="Serviço de comando ainda não configurado nesta instalação. A liberação depende do backend de execução autenticado.";
+        string code="COMMAND_NOT_HOMOLOGATED",message="Serviço de comando ainda não configurado nesta instalação. A liberação depende do backend de execução autenticado."
+            +(motivo is null?"":" Motivo: "+motivo+".");
         string? stage=null;
         if(row.FonteDados=="SIMULACAO_CONFIRMADA"||row.NumeroContrato.TrimStart('0')=="986801")
             (code,message)=("SIMULATION","Contrato de simulação: não pode acionar Guardian real.");
@@ -36,6 +46,21 @@ public sealed class ReadOnlyAcmManualRetryClient(Func<Guid,CancellationToken,Tas
                 if(current.Acm.Protocolo is not null)(code,message)=("ALREADY_COMPLETED","Protocolo persistido: não reenviar; conferir correlação no monitor.");
                 if(current.Detalhe.Tentativas.Any(t=>t.Desfecho is "INDETERMINADA" or "EM_EXECUCAO"))
                     (code,message)=("RECONCILIATION_REQUIRED","Tentativa ativa ou indeterminada no journal: não reenviar.");
+                // O QUE OS NOSSOS REGISTROS SABEM DO CONTRATO E DO PROTOCOLO, dito antes de
+                // qualquer comando. Era a primeira validacao que o operador pediu em 10/11/2026.
+                //
+                // E DITO COMO "NOSSOS REGISTROS", NAO COMO "O GUARDIAN". A diferenca nao e
+                // formalidade: protocolo criado a mao no Guardian aparece aqui como AUSENTE,
+                // porque nada nosso o escreveu - foi o caso dos contratos 3, 4, 5, 7, 8 e 10 do
+                // QAS120, todos com protocolo no Guardian e guardian_protocolo_id nulo no banco.
+                // Dizer "o protocolo nao existe" seria afirmar sobre o Guardian uma coisa que
+                // esta leitura nao pode saber; quem sabe e a consulta SOAP, que roda no servidor
+                // porque e la que a credencial do Guardian vive.
+                message+=" Nos nossos registros: "+(current.Acm.CodigoGuardian is not null
+                    ?current.Acm.Protocolo is not null
+                        ?"contrato confirmado ("+current.Acm.CodigoGuardian+") e protocolo "+current.Acm.Protocolo+" vinculados."
+                        :"contrato confirmado ("+current.Acm.CodigoGuardian+"), protocolo AUSENTE."
+                    :"nenhum codigo de contrato confirmado. Se ele ja existe no Guardian, so a consulta do motor descobre.");
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
             catch{(code,message)=("READ_PREFLIGHT_UNAVAILABLE","Leitura atual de H4/journal indisponível. Nenhum reenvio executado.");}

@@ -90,18 +90,33 @@ public sealed class RetryCommandDesktopBinding:IDisposable
     RetryCommandDesktopBinding(IAcmManualRetryCommandClient client,LocalRetryCommandTunnel? tunnel=null)
     {Client=client;command=client as AuthenticatedAcmRetryCommandClient;this.tunnel=tunnel;}
 
+    /// <summary>
+    /// FALHAR FECHADO CONTINUA, MAS DEIXA DE SER MUDO.
+    ///
+    /// Ate 10/11/2026 qualquer falha aqui - perfil ausente, desligado, ACL, SID, validade, tunel -
+    /// caia no mesmo cliente somente-leitura, sem uma palavra. Na tela isso aparecia como um botao
+    /// "Reenviar" clicavel que nao fazia nada e nao dizia nada; o operador clicava todas as noites
+    /// e ia criar o protocolo a mao no Postman. "Nunca funciona" era literal, e o sistema nunca
+    /// contou por que.
+    ///
+    /// O QUE PASSA A SAIR E UM CODIGO, NUNCA UM DIAGNOSTICO. Os codigos RETRY_COMMAND_* sao os que
+    /// as proprias guardas lancam: eles nomeiam a condicao sem revelar caminho, ACL, SID,
+    /// credencial ou qualquer valor. Excecao de outra origem - E/S, JSON malformado - vira um
+    /// codigo generico, porque a MENSAGEM dela poderia carregar caminho ou conteudo do arquivo.
+    /// Falhar fechado e proteger o segredo; ficar calado nao era nenhuma das duas coisas.
+    /// </summary>
     public static RetryCommandDesktopBinding Load(string applicationDirectory,string readKeyFile,Func<Guid,CancellationToken,Task<MonitorAcmDetalhe>>? read=null)
     {
         LocalRetryCommandTunnel? tunnel=null;
         try
         {
             var path=Path.Combine(applicationDirectory,"FugaTES.retry-command.json");
-            if(!File.Exists(path))return new(new ReadOnlyAcmManualRetryClient(read));
+            if(!File.Exists(path))return new(new ReadOnlyAcmManualRetryClient(read,"RETRY_COMMAND_PROFILE_AUSENTE"));
             var profileInfo=new FileInfo(path);
             if(profileInfo.Length is <2 or >16384||(profileInfo.Attributes&FileAttributes.ReparsePoint)!=0)
                 throw new InvalidOperationException("RETRY_COMMAND_PROFILE_REJECTED");
             var profile=JsonSerializer.Deserialize<RetryCommandDesktopProfile>(File.ReadAllText(path));
-            if(profile is not{Enabled:true})return new(new ReadOnlyAcmManualRetryClient(read));
+            if(profile is not{Enabled:true})return new(new ReadOnlyAcmManualRetryClient(read,"RETRY_COMMAND_PROFILE_DESLIGADO"));
             var sid=WindowsIdentity.GetCurrent().User?.Value??"";
             var binding=profile.Validate(sid,TimeProvider.System.GetUtcNow(),applicationDirectory,readKeyFile);
             var credential=RetryCommandCredential.Load(profile.CommandCredentialFile,sid);
@@ -109,11 +124,15 @@ public sealed class RetryCommandDesktopBinding:IDisposable
             var client=new AuthenticatedAcmRetryCommandClient(binding,credential,TimeProvider.System,prepare:tunnel.EnsureAsync);
             return new(client,tunnel);
         }
-        catch
+        catch(Exception erro)
         {
             tunnel?.Dispose();
             // Fail closed without rendering raw authentication/path/transport diagnostics or secret values.
-            return new(new ReadOnlyAcmManualRetryClient(read));
+            // So o CODIGO das nossas proprias guardas atravessa; mensagem de excecao alheia, nunca.
+            var motivo=erro is InvalidOperationException&&erro.Message.StartsWith("RETRY_COMMAND_",StringComparison.Ordinal)
+                &&erro.Message.Length<=64&&erro.Message.All(c=>char.IsAsciiLetterUpper(c)||c=='_')
+                ?erro.Message:"RETRY_COMMAND_PERFIL_ILEGIVEL";
+            return new(new ReadOnlyAcmManualRetryClient(read,motivo));
         }
     }
     public void Dispose(){command?.Dispose();tunnel?.Dispose();}
