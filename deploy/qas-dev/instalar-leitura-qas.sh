@@ -276,11 +276,23 @@ EOF
   echo "  segredo no terminal, no scrollback e em qualquer lugar para onde a saida for colada."
   echo "  Transfira o ARQUIVO:"
   echo ""
+  # O NOME DO USUARIO VAI RESOLVIDO, E NAO COMO "$SUDO_USER".
+  #
+  # Em 10/11/2026 estas duas linhas saiam com o literal "$SUDO_USER" para o operador colar - e
+  # elas sao coladas no shell DELE, onde essa variavel nao existe: ela existe dentro do sudo, que
+  # e onde ESTE script roda. O "install" entao lia o "-g" como nome de usuario e recusava com
+  # "invalid user '-g'", erro que nao fala de variavel nenhuma. Linha para colar nao pode conter
+  # variavel do ambiente de quem a imprimiu.
+  #
+  # O fallback existe para quando o script e chamado como root direto (sem sudo), em que
+  # SUDO_USER nao esta definido: ai nao ha "usuario que chamou" e o dono do release serve, porque
+  # e quem precisa ler o arquivo.
+  DONO_COPIA="${SUDO_USER:-$(stat -c '%U' "$REL" 2>/dev/null || echo root)}"
   echo "     # aqui, uma copia legivel por voce, temporaria:"
-  echo "     sudo install -m 0400 -o \$SUDO_USER -g \$SUDO_USER $CHAVE ~/leitura.key"
+  echo "     sudo install -m 0400 -o $DONO_COPIA -g $DONO_COPIA $CHAVE ~/leitura.key"
   echo ""
   echo "     # no Windows:"
-  echo "     scp \$SUDO_USER@192.168.17.40:~/leitura.key 'C:\\Users\\TI\\AppData\\Local\\FugaTES\\$NOME\\READ_API_KEY'"
+  echo "     scp $DONO_COPIA@192.168.17.40:~/leitura.key 'C:\\Users\\TI\\AppData\\Local\\FugaTES\\$NOME\\READ_API_KEY'"
   echo ""
   echo "     # de volta aqui, para nao deixar copia:"
   echo "     shred -u ~/leitura.key"
