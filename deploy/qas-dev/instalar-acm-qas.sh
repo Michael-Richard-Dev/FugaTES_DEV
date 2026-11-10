@@ -634,7 +634,18 @@ aplicar)
   fi
   primeiro="$(printf '%s' "$ARGV" | awk '{print $1}')"
   [ -x "$primeiro" ] || { echo "O executavel do ExecStart ($primeiro) nao e executavel. Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  echo "== release do DEV lido sem copia: $REL"
+  # A FRASE DEPENDE DE QUAL DOS DOIS CAMINHOS FOI TOMADO.
+  #
+  # Ela era uma so, "release do DEV lido sem copia: $REL", e com REL_QAS isso era FALSO em dobro:
+  # o caminho impresso era o do $NOME, e o release do DEV nao chegava a ser lido. Linha que
+  # afirma de onde veio o binario, dizendo o ambiente errado, e a pior especie de ruido numa
+  # saida de instalacao - foi exatamente lendo esse tipo de linha que eu perdi ciclos nesta
+  # semana acreditando no que o script dizia em vez de no que ele fazia.
+  if [ -n "$REL_QAS" ]; then
+    echo "== o release do DEV nao foi lido: este ambiente tem release proprio"
+  else
+    echo "== release do DEV lido sem copia: $REL"
+  fi
 
   # A unidade e montada num rascunho e so entra em /etc/systemd/system depois da guarda abaixo.
   # Nao instalo um segundo trap EXIT aqui: ele SUBSTITUIRIA o que imprime o "INTERROMPIDO", e eu
