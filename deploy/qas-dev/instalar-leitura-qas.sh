@@ -90,6 +90,30 @@ release_do_qas() {
     | sed -n "s#.*\($REL_CB/[^/ ]*\)/FugaTES.Callback.Http.dll.*#\1#p" | head -1
 }
 
+# DE ONDE A LEITURA ESTA RODANDO AGORA - o PROCESSO, e nao o arquivo da unidade.
+#
+# O QUE ISSO CONSERTA. Em 11/11/2026 o conferir imprimiu "o release do receptor:
+# QAS120_20261111_143348Z" e nada mais, enquanto a leitura rodava de
+# QAS120_TOLEDO_ALPHA_20261108T... - tres dias atras, e de uma subpasta "reader" que versao
+# nenhuma deste script escreve mais. Ele mostrava o DESTINO do aplicar e nunca o ESTADO, entao
+# leitura atrasada era INVISIVEL aqui: as duas estavam, e o conferir passou limpo nas duas.
+#
+# Nem o aviso de release mais novo pegava: aquele compara o disco com o ExecStart do RECEPTOR, que
+# ja estava no mais novo. A defasagem que importa - leitura contra receptor - nao era medida por
+# ninguem.
+#
+# E O PROCESSO, e nao "systemctl show -p WorkingDirectory": o arquivo da unidade pode ter sido
+# reescrito sem a unidade reiniciar, e ai o show devolve o caminho novo de um processo que nasceu
+# com o antigo - verdadeiro e irrelevante. Custou uma hora em 08/11/2026. /proc/<pid>/cwd e o
+# diretorio com que o processo REALMENTE nasceu.
+release_em_uso() {
+  local pid cwd
+  pid="$(systemctl show "$UNIDADE" -p MainPID --value 2>/dev/null || true)"
+  [ -n "$pid" ] && [ "$pid" != 0 ] || return 0
+  cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+  printf '%s\n' "$cwd"
+}
+
 # AVISO QUANDO JA EXISTE RELEASE MAIS NOVO NO DISCO.
 #
 # Em 09/11/2026 este script usou o release ANTERIOR sem dizer nada. O "preparar" dos servicos
@@ -141,6 +165,24 @@ conferir)
   echo "o release do receptor do QAS (a API de leitura usa o MESMO binario):"
   r="$(release_do_qas)"
   if [ -n "$r" ]; then echo "   $r"; avisa_release_mais_novo "$r"; else echo "   NAO ACHEI - o $QAS_CB esta no ar?"; fi
+  echo
+  # O ESTADO, e nao so o destino. Ver o comentario de release_em_uso.
+  echo "de onde a leitura esta rodando AGORA (lido do processo):"
+  u="$(release_em_uso)"
+  if [ -z "$u" ]; then
+    echo "   nao esta no ar"
+  elif [ -n "$r" ] && [ "$u" = "$r" ]; then
+    echo "   $u"
+    echo "   em dia: o mesmo binario do receptor, que e a condicao deste servico."
+  else
+    echo "   $u"
+    if [ -n "$r" ]; then
+      echo "   ATRASADA em relacao ao receptor, que esta em:"
+      echo "      $r"
+      echo "   O aplicar move a leitura para o release do receptor. Enquanto nao mover, ela serve"
+      echo "   dados por um binario diferente do que recebe os do Guardian."
+    fi
+  fi
   echo
   echo "o que falta:"
   [ -f "$PASSFILE" ] && echo "   passfile do QAS ... presente" || echo "   passfile do QAS ... AUSENTE ($PASSFILE)"
