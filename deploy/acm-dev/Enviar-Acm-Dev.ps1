@@ -18,10 +18,16 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
 $publicador = 'publicar-release-acm-dev.sh'
+# O passo 2 vai no mesmo envio, e nao num remetente proprio: os dois sao do mesmo trabalho e
+# esquecer de enviar o segundo custaria um ciclo. Enviar nao aplica nada - ele exige EVIDENCIA= e
+# comeca pelo conferir.
+$ligador    = 'ligar-adocao-mapeamentos-dev.sh'
 $pacote     = 'publicacao/fugates-acm-dev.tgz'
 
-if (-not (Test-Path -LiteralPath $publicador)) { throw "Nao achei o $publicador nesta pasta." }
-if (-not (Test-Path -LiteralPath $pacote))     { throw "Pacote ausente: $pacote" }
+foreach ($f in @($publicador, $ligador)) {
+    if (-not (Test-Path -LiteralPath $f)) { throw "Nao achei o $f nesta pasta." }
+}
+if (-not (Test-Path -LiteralPath $pacote)) { throw "Pacote ausente: $pacote" }
 
 $texto = Get-Content -LiteralPath $publicador -Raw
 $m = [regex]::Match($texto, "(?m)^SHA_PKG='([0-9a-f]{64})'")
@@ -43,7 +49,7 @@ Write-Host ("ok  {0}  {1}..." -f $pacote, $real.Substring(0, 16))
 
 Write-Host ''
 Write-Host 'enviando'
-scp $pacote $publicador ("{0}:~/" -f $Destino)
+scp $pacote $publicador $ligador ("{0}:~/" -f $Destino)
 
 Write-Host ''
 Write-Host 'Na VM, NESTA ORDEM. O primeiro passo nao altera nada:' -ForegroundColor Cyan
@@ -64,8 +70,37 @@ Write-Host ''
 Write-Host 'Para desfazer, em qualquer ponto:'
 Write-Host '  sudo bash ~/publicar-release-acm-dev.sh reverter'
 Write-Host ''
-Write-Host 'ESTE PASSO NAO ALARGA NADA.' -ForegroundColor Yellow
-Write-Host 'Nenhuma chave de ambiente entra aqui: a adocao de contrato existente e os dez'
+Write-Host 'O PASSO ACIMA NAO ALARGA NADA.' -ForegroundColor Yellow
+Write-Host 'Nenhuma chave de ambiente entra nele: a adocao de contrato existente e os dez'
 Write-Host 'mapeamentos que faltam continuam ausentes. O motor passa a ter as correcoes de 06 a'
-Write-Host '11/11 e segue tratando os mesmos contratos que trata hoje. O alargamento e o segundo'
-Write-Host 'passo, com arquivo proprio e aprovacao propria.'
+Write-Host '11/11 e segue tratando os mesmos contratos que trata hoje.'
+Write-Host ''
+Write-Host '------------------------------------------------------------------'
+Write-Host 'PASSO 2 - E ESTE ALARGA. Rode so depois de um ciclo limpo no passo 1:' -ForegroundColor Cyan
+Write-Host ''
+Write-Host '  sudo bash ~/ligar-adocao-mapeamentos-dev.sh conferir EVIDENCIA=DEV110-ACM-2026-11-11'
+Write-Host ''
+Write-Host '  # A EVIDENCIA e obrigatoria e nao tem padrao: ela e atestado seu. Sem ela o script'
+Write-Host '  # recusa. Copiar a do QAS120 poria "QAS120-ACM-..." dentro do DEV110, que e atestado'
+Write-Host '  # nomeando outro ambiente.'
+Write-Host '  #'
+Write-Host '  # O conferir mostra as 42 chaves que seriam escritas, e antes disso roda tres guardas:'
+Write-Host '  #   1. o binario em uso conhece a chave de adocao? (senao, escrever nao faria nada)'
+Write-Host '  #   2. algum desses indices JA esta definido hoje? (seria substituicao silenciosa)'
+Write-Host '  #   3. as dez tuplas conferem com o acm-motor.env do QAS120, valor por valor?'
+Write-Host '  #      Essa terceira e mecanica de proposito: as tuplas estao escritas a mao no'
+Write-Host '  #      script, e um digito errado mapearia um parceiro para o emissor de OUTRO.'
+Write-Host ''
+Write-Host '  sudo bash ~/ligar-adocao-mapeamentos-dev.sh instalar EVIDENCIA=DEV110-ACM-2026-11-11'
+Write-Host ''
+Write-Host '  # ele escreve UM arquivo novo, acrescenta UMA linha ao drop-in canonico, reinicia, e'
+Write-Host '  # confere que as 42 chaves chegaram ao ambiente DO PROCESSO - nao so ao arquivo.'
+Write-Host '  # Nenhum dos nove EnvironmentFile existentes e tocado.'
+Write-Host ''
+Write-Host 'O QUE O PASSO 2 ALARGA, em uma frase cada:' -ForegroundColor Yellow
+Write-Host '  - contrato que JA EXISTE no Guardian deixa de ser bloqueado e passa a ser adotado;'
+Write-Host '  - oito parceiros e dois materiais que hoje param em R170_PARTNER_MAPPING_REQUIRED'
+Write-Host '    passam a ser criados no Guardian automaticamente.'
+Write-Host 'O motor do DEV110 roda em modo automatico, entao isso vale para dado real.'
+Write-Host ''
+Write-Host 'Para desfazer o passo 2:  sudo bash ~/ligar-adocao-mapeamentos-dev.sh reverter'
