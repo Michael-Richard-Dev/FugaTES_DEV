@@ -195,16 +195,59 @@ for M in "${MARCAS[@]}"; do
   else echo "   BLOCKED: o pacote nao contem a marca '$M'. Nao e o build esperado."; exit 1; fi
 done
 
-# NADA DO RELEASE EM USO PODE FALTAR NO PACOTE. Um arquivo que existe hoje e nao vem no pacote
-# desapareceria do release novo, e a falta apareceria como erro de carregamento de assembly - longe
-# da causa.
-FALTANDO=$(comm -13 <(ls -1 "$FONTE" | sort) <(ls -1 "$WD_ATUAL" | sort) || true)
+# NADA QUE O LINUX CARREGUE PODE FALTAR NO PACOTE.
+#
+# A primeira versao desta guarda comparava so os nomes de PRIMEIRO NIVEL e recusava qualquer
+# ausencia. Em 11/11/2026 ela recusou - corretamente - o pacote de hoje, e ao investigar o motivo
+# apareceu um fato que eu nao sabia: o release do ACM do DEV110 foi publicado PORTAVEL, do Windows
+# e sem RID, enquanto o do QAS e "-r linux-x64". As duas formas carregam o MESMO codigo gerenciado
+# e diferem em tres itens:
+#
+#   release portavel (DEV110)  tem  FugaTES.HostIntegracao.exe   <- apphost de WINDOWS
+#                              tem  runtimes/win/lib/net10.0/System.ServiceProcess...dll
+#   pacote linux-x64           tem  FugaTES.HostIntegracao       <- apphost de LINUX
+#
+# Nenhum dos dois primeiros e carregado neste servico: o ExecStart e "/usr/bin/dotnet <dll>", que
+# nao usa apphost nenhum, e o grafo de RID num processo Linux nunca seleciona "win". Conferido na
+# VM em 11/11/2026: o runtimes do release em uso tem UM arquivo, de RID "win", e NAO HA .so em
+# lugar nenhum - este aplicativo nao tem dependencia nativa.
+#
+# ENTAO A GUARDA FICOU PRECISA, E NAO FROUXA. Ela compara a arvore INTEIRA de arquivos, classifica
+# cada ausencia e aceita apenas duas classes, nomeando-as na tela:
+#   - executavel de Windows (.exe), que o Linux nao executa;
+#   - caminho sob runtimes/<rid>/ cujo RID nao e de Linux.
+# Qualquer outra ausencia - um .dll gerenciado, um .so, um RID linux/unix - continua BLOQUEANDO.
+# Relaxar para "aceita qualquer ausencia" transformaria esta conferencia em decoracao, e ela e a
+# unica que impede um arquivo de desaparecer do release novo em silencio.
+lista_arquivos() { ( cd "$1" && find . -type f 2>/dev/null | sed 's|^\./||' | sort ); }
+FALTANDO=$(comm -13 <(lista_arquivos "$FONTE") <(lista_arquivos "$WD_ATUAL") || true)
+SOBRANDO=$(comm -23 <(lista_arquivos "$FONTE") <(lista_arquivos "$WD_ATUAL") || true)
+declare -a DISPENSAVEIS=() BLOQUEIOS=()
 if [ -n "$FALTANDO" ]; then
-  echo "   BLOCKED: itens do release EM USO ausentes no pacote:"
-  echo "$FALTANDO" | sed 's/^/     /'
+  while IFS= read -r item; do
+    [ -n "$item" ] || continue
+    case "$item" in
+      *.exe)                       DISPENSAVEIS+=("$item   (apphost de Windows; o ExecStart usa /usr/bin/dotnet)") ;;
+      runtimes/linux*/*|runtimes/unix*/*) BLOQUEIOS+=("$item   (RID de Linux - ESTE o processo carrega)") ;;
+      runtimes/*/*)                DISPENSAVEIS+=("$item   (RID de Windows; nao selecionado em Linux)") ;;
+      *)                           BLOQUEIOS+=("$item") ;;
+    esac
+  done <<< "$FALTANDO"
+fi
+if [ "${#BLOQUEIOS[@]}" -gt 0 ]; then
+  echo "   BLOCKED: itens do release EM USO que o pacote nao tem e que o Linux CARREGA:"
+  printf '     %s\n' "${BLOQUEIOS[@]}"
   exit 1
 fi
-echo "   nada do release em uso ficou de fora  OK"
+if [ "${#DISPENSAVEIS[@]}" -gt 0 ]; then
+  echo "   ausencias aceitas, por classe (nenhuma e carregada em Linux):"
+  printf '     %s\n' "${DISPENSAVEIS[@]}"
+fi
+if [ -n "$SOBRANDO" ]; then
+  echo "   itens que o pacote TRAZ e o release em uso nao tem:"
+  printf '%s\n' "$SOBRANDO" | sed 's/^/     /'
+fi
+echo "   nada que o Linux carregue ficou de fora  OK"
 
 echo
 echo "=== o que o instalar fara ==="
