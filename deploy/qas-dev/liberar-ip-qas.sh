@@ -1,25 +1,64 @@
 #!/usr/bin/env bash
 #
-# LIBERA UM ENDERECO PARA A ROTA DE CONTRATO DO QAS120. Nas TRES listas, que e o ponto:
+# LIBERA UM ENDERECO PARA AS ROTAS DE UM AMBIENTE DE QUALIDADE. Nas TRES listas, que e o ponto:
 #
 #   1. firewall (cadeia FUGATES_HTTP80) - sem ele o pacote e DESCARTADO e o cliente ve TIMEOUT,
 #      nao 403. Foi o que aconteceu com o Postman em 07/11/2026.
-#   2. nginx, nos blocos do QAS - e em DOIS lugares dentro de cada bloco: a lista do location e a
-#      lista de dentro do "limit_except GET". Liberar so a primeira deixa o GET passar e devolve
+#      ESTA CAMADA E COMPARTILHADA entre os ambientes: a regra e "-s IP/32 --dport 80 -j ACCEPT",
+#      sem rota nenhuma dentro. Endereco liberado para o QAS120 ja esta liberado para o QAS130.
+#   2. nginx, nos blocos do ambiente - e em DOIS lugares dentro de cada bloco: a lista do location
+#      e a lista de dentro do "limit_except". Liberar so a primeira deixa o GET passar e devolve
 #      403 no POST, que e justamente o metodo que interessa.
-#   3. aplicacao do QAS (SapInbound__PrivateIngress__AllowedSourceAddresses) - a guarda
+#   3. aplicacao do ambiente (SapInbound__PrivateIngress__AllowedSourceAddresses) - a guarda
 #      CorporatePrivateIngress tem lista propria e responde 403 mesmo com o nginx deixando passar.
 #
-# O DEV110 NAO E TOCADO. So blocos cujo location termina em -qas120 sao alterados, e o bloco do
-# DEV (/api/v1/integracoes/sap/contratos, sem sufixo) e deixado como esta.
+# PARAMETRIZADO POR AMB EM 11/11/2026, E ERA O SEXTO - O ULTIMO QUE AINDA NAO ERA.
 #
-# Uso:  sudo IP=192.168.254.118 ./liberar-ip-qas.sh {conferir|aplicar|reverter}
+# Os outros cinco instaladores passaram a ler ambiente-qas.sh em 09/11/2026; este ficou com
+# "qas120" cravado em NOVE lugares: o caminho do callback.env, a unidade do receptor, as duas
+# buscas pelo arquivo do nginx, quatro casadores de "location ... -qas120" e a URL de teste.
+#
+# O QUE ISSO PROVOCAVA. Invocado com AMB=QAS130 - que ele nao lia -, o argumento caia em "$*",
+# usado so na mensagem de uso, e o script agia sobre o QAS120: editava o callback.env DELE e
+# reiniciava o receptor DELE, dizendo "aplicado" a cada passo. Nao e recusa nem erro: e o
+# ambiente errado com mensagem de sucesso, exatamente o cruzamento silencioso contra o qual os
+# outros cinco foram parametrizados.
+#
+# O DEV110 NAO E TOCADO. So blocos cujo location termina em -$SUF_ROTA sao alterados, e o bloco do
+# DEV (/api/v1/integracoes/sap/contratos, sem sufixo) e deixado como esta. SUF_ROTA e a convencao
+# COM numero (qas120, qas130) - a de rota publica, e nao a de nome de unidade.
+#
+# Uso:  sudo IP=192.168.254.118 ./liberar-ip-qas.sh {conferir|aplicar|reverter} [AMB=QAS130]
+#       Sem AMB, vale QAS120 - o comportamento de antes desta parametrizacao.
 
 set -euo pipefail
 
-ENV_QAS="${ENV_QAS:-/etc/fugates/qas120}"
+# AMB COMO ARGUMENTO, e nao so como variavel: "sudo AMB=QAS130 ./script" depende da politica de
+# ambiente do sudo, que com env_reset descarta o que nao estiver permitido - e se a variavel nao
+# atravessar, o script age no QAS120 em silencio, que e o defeito que esta correcao fecha. Como
+# argumento ele vale em qualquer posicao e e retirado da lista antes de o script ler a acao.
+_ARGS=()
+for _a in "$@"; do
+  case "$_a" in
+    AMB=*) AMB="${_a#AMB=}" ;;
+    *) _ARGS+=("$_a") ;;
+  esac
+done
+set -- ${_ARGS[@]+"${_ARGS[@]}"}
+
+TABELA="$(dirname "$0")/ambiente-qas.sh"
+[ -f "$TABELA" ] || {
+  echo "Falta o $TABELA, que define o ambiente." >&2
+  echo "Ele e enviado junto com os instaladores pelo Enviar-Servicos.ps1 - copie-o para a mesma" >&2
+  echo "pasta deste script. Sem ele eu nao sei qual ambiente liberar, e adivinhar aqui mexeria no" >&2
+  echo "nginx e no firewall do ambiente errado." >&2
+  exit 1
+}
+. "$TABELA"
+
+ENV_QAS="${ENV_QAS:-$DIR_PADRAO}"
 CALLBACK_ENV="$ENV_QAS/callback.env"
-UNIDADE_QAS="${UNIDADE_QAS:-fugates-callback-qas}"
+UNIDADE_QAS="${UNIDADE_QAS:-$UNIDADE_CB}"
 CADEIA="${CADEIA:-FUGATES_HTTP80}"
 DESTINO="${DESTINO:-192.168.17.40}"
 
@@ -85,14 +124,14 @@ arquivo_nginx() {
     [ -n "$f" ] || continue
     eh_backup "$f" && continue
     candidatos+=("$(readlink -f "$f")")
-  done < <(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx/sites-enabled 2>/dev/null)
+  done < <(grep -rlE "contratos-$SUF_ROTA|contratos-sap-$SUF_ROTA" /etc/nginx/sites-enabled 2>/dev/null)
 
   if [ "${#candidatos[@]}" -eq 0 ]; then
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       eh_backup "$f" && continue
       candidatos+=("$(readlink -f "$f")")
-    done < <(grep -rl 'contratos-qas120\|contratos-sap-qas120' /etc/nginx 2>/dev/null)
+    done < <(grep -rlE "contratos-$SUF_ROTA|contratos-sap-$SUF_ROTA" /etc/nginx 2>/dev/null)
   fi
 
   # Mesmo alvo por caminhos diferentes (link simbolico) nao e ambiguidade.
@@ -100,7 +139,7 @@ arquivo_nginx() {
   local quantos; quantos="$(printf '%s' "$unicos" | grep -c . || true)"
   [ "$quantos" != 0 ] || return 0
   if [ "$quantos" -gt 1 ]; then
-    echo "AMBIGUO: mais de um arquivo ativo define a rota do QAS. Escolher um seria sorteio:" >&2
+    echo "AMBIGUO: mais de um arquivo ativo define a rota do $NOME. Escolher um seria sorteio:" >&2
     printf '   %s\n' $unicos >&2
     return 1
   fi
@@ -130,8 +169,8 @@ no_app()      { grep -qE "^SapInbound__PrivateIngress__AllowedSourceAddresses__[
 # Quantas listas do QAS tem a ancora - ou seja, quantas insercoes o aplicar deve fazer.
 contar_listas() {
   local f; f="$(arquivo_nginx)" || return 0; [ -n "$f" ] || { echo 0; return; }
-  awk '
-    /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+  awk -v suf="$SUF_ROTA" '
+    $0 ~ ("location *= *[^ ]*-" suf " *\\{") { dentro=1; prof=0 }
     dentro {
       prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
       if ($0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) n++
@@ -142,8 +181,8 @@ contar_listas() {
 
 no_nginx() {
   local f; f="$(arquivo_nginx)"; [ -n "$f" ] || { echo 0; return; }
-  awk -v ip="$IP" '
-    /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+  awk -v ip="$IP" -v suf="$SUF_ROTA" '
+    $0 ~ ("location *= *[^ ]*-" suf " *\\{") { dentro=1; prof=0 }
     dentro {
       prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
       if ($0 ~ "allow +" ip ";") n++
@@ -160,8 +199,8 @@ conferir)
   echo "=============================================================="
   f="$(arquivo_nginx)"
   printf '  %-46s %s\n' "firewall (cadeia $CADEIA)" "$(no_firewall && echo PRESENTE || echo FALTA)"
-  printf '  %-46s %s\n' "nginx, blocos do QAS (esperado $(contar_listas))" "$(no_nginx) ocorrencia(s)  [${f:-arquivo nao encontrado}]"
-  printf '  %-46s %s\n' "aplicacao do QAS (AllowedSourceAddresses)" "$(no_app && echo PRESENTE || echo FALTA)"
+  printf '  %-46s %s\n' "nginx, blocos do $NOME (esperado $(contar_listas))" "$(no_nginx) ocorrencia(s)  [${f:-arquivo nao encontrado}]"
+  printf '  %-46s %s\n' "aplicacao do $NOME (AllowedSourceAddresses)" "$(no_app && echo PRESENTE || echo FALTA)"
   echo
   echo "o que cada falta provoca no cliente:"
   echo "   firewall ausente ... TIMEOUT (a regra termina em DROP, que nao responde)"
@@ -197,7 +236,7 @@ aplicar)
   fi
 
   f="$(arquivo_nginx)"
-  [ -n "$f" ] || { echo "Nao achei o arquivo do nginx com os blocos do QAS em /etc/nginx. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  [ -n "$f" ] || { echo "Nao achei o arquivo do nginx com os blocos do $NOME em /etc/nginx. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   echo "== arquivo do nginx: $f"
 
   # --- 1) firewall: ANTES do DROP final. Inserir na posicao 1 garante isso.
@@ -211,15 +250,15 @@ aplicar)
   # --- 2) nginx: so nos blocos do QAS, em TODAS as listas que tem a ancora.
   # O teto e contado, nao cravado: com oito listas, "-ge 4" daria "ja estava" com metade feita.
   esperado="$(contar_listas)"
-  [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do QAS em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
+  [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do $NOME em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
   if [ "$(no_nginx)" -ge "$esperado" ]; then
-    echo "== nginx: $IP ja estava nos blocos do QAS"
+    echo "== nginx: $IP ja estava nos blocos do $NOME"
   else
     copia="$(copiar_para_backup "$f")"
     # Ancora: a linha "allow 10.30.3.2;" aparece uma vez em cada lista, e so dentro dos blocos.
     # Inserir depois dela acerta o location E o limit_except, sem contar chaves a mao.
-    awk -v ip="$IP" '
-      /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+    awk -v ip="$IP" -v suf="$SUF_ROTA" '
+      $0 ~ ("location *= *[^ ]*-" suf " *\\{") { dentro=1; prof=0 }
       {
         print
         if (dentro && $0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) {
@@ -241,7 +280,7 @@ aplicar)
       echo "Nada foi recarregado."
       CONCLUIDO=1; exit 1
     fi
-    echo "== nginx: $IP acrescentado em $obtido lista(s) dos blocos do QAS"
+    echo "== nginx: $IP acrescentado em $obtido lista(s) dos blocos do $NOME"
   fi
 
   # --- 3) aplicacao do QAS: proximo indice livre.
@@ -268,7 +307,19 @@ aplicar)
   echo "== nginx recarregado e $UNIDADE_QAS reiniciado ($(systemctl is-active "$UNIDADE_QAS"))"
   echo
   echo "Teste do seu Postman, POST em:"
-  echo "   http://$DESTINO/api/v1/integracoes/sap/contratos-qas120"
+  # A ROTA QUE EXISTE, E NAO A QUE EU SUPONHO.
+  #
+  # O instalar-rotas-qas.sh cria sempre a forma CURTA (/contratos-sap-<suf>). A forma longa com
+  # sufixo (/api/v1/integracoes/sap/contratos-<suf>) nao e criada por ele: as longas que ele cria
+  # sao as duas do Guardian, porque o Guardian CONCATENA "URL" + "WebMetodo". O SAP nao concatena
+  # - ele posta no endereco cadastrado nele -, entao a longa do SAP existe so onde alguem a criou
+  # a mao. Em 11/11/2026 o QAS120 tinha as duas e o QAS130 so a curta.
+  #
+  # Esta linha imprimia a longa, cravada. No QAS130 isso mandaria o operador a um 404 DO NGINX, e
+  # o diagnostico comecaria pela guarda errada - a lista de IPs, que estaria certa.
+  for _r in "/contratos-sap-$SUF_ROTA" "/api/v1/integracoes/sap/contratos-$SUF_ROTA"; do
+    grep -qE "location[[:space:]]*=[[:space:]]*$_r[[:space:]]*\{" "$f" && echo "   http://$DESTINO$_r"
+  done
   echo
   echo "O que cada resposta significa:"
   echo "   201/200 ......... entrou"
@@ -285,8 +336,8 @@ reverter)
   echo "== firewall: regra de $IP removida"
   if [ -n "$f" ]; then
     copiar_para_backup "$f" >/dev/null
-    awk -v ip="$IP" '
-      /location *= *[^ ]*-qas120 *\{/ { dentro=1; prof=0 }
+    awk -v ip="$IP" -v suf="$SUF_ROTA" '
+      $0 ~ ("location *= *[^ ]*-" suf " *\\{") { dentro=1; prof=0 }
       { pular=0
         if (dentro && $0 ~ "^[[:space:]]*allow +" ip ";[[:space:]]*$") pular=1
         if (!pular) print
@@ -296,7 +347,7 @@ reverter)
         if (prof<=0) dentro=0
       }' "$f" > "$TMP_EDICAO/saida"
     cat "$TMP_EDICAO/saida" > "$f"; rm -f "$TMP_EDICAO/saida"
-    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; echo "== nginx: $IP removido dos blocos do QAS"
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; echo "== nginx: $IP removido dos blocos do $NOME"
     else echo "== nginx RECUSOU a configuracao apos a remocao; copia anterior em $BACKUP_DIR"; fi
   fi
   sed -i "/^SapInbound__PrivateIngress__AllowedSourceAddresses__[0-9]*=$IP$/d" "$CALLBACK_ENV"

@@ -1,6 +1,9 @@
-# A TABELA DOS AMBIENTES DE QUALIDADE, LIDA PELOS CINCO INSTALADORES.
+# A TABELA DOS AMBIENTES DE QUALIDADE, LIDA PELOS SEIS INSTALADORES.
 #
 # Este arquivo nao faz nada: ele so define variaveis. Os instaladores o leem com "source".
+#
+# O SEXTO entrou em 11/11/2026: o liberar-ip-qas.sh, que tinha "qas120" cravado em nove lugares
+# e, invocado com AMB=QAS130, mexia no nginx e no callback.env do QAS120 dizendo "aplicado".
 #
 # POR QUE ELE EXISTE. Parametrizar os cinco instaladores por ambiente, cada um com a propria
 # tabela, criaria CINCO COPIAS da mesma decisao - e seria o mesmo defeito que a parametrizacao
