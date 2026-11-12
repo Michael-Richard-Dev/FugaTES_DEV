@@ -108,6 +108,30 @@ PARES+=(
   "/api/guardian/set26/callback/recebimento-$SUF_ROTA:$CANONICA_RECEB"
   "/api/guardian/set26/callback/venda-$SUF_ROTA:$CANONICA_VENDA"
 )
+
+# A FORMA LONGA DA ROTA DO SAP, e ela nasce de um motivo DIFERENTE das duas acima.
+#
+# As duas do Guardian existem porque o Guardian CONCATENA "URL" + "WebMetodo". O SAP nao
+# concatena: ele posta no endereco que esta cadastrado nele, inteiro. E o endereco cadastrado leva
+# o sufixo do ambiente, porque e assim que o operador distingue um ambiente do outro no SAP.
+#
+# O QUE CUSTOU DESCOBRIR ISTO. Em 12/11/2026 o primeiro contrato do QAS130 (0000000001) voltou no
+# SAP com "Falha no envio. HTTP 404 - Not Found", e o banco do QAS130 estava VAZIO - nenhuma
+# integracao, nunca. A URL cadastrada no client 130 e
+# http://192.168.17.40/api/v1/integracoes/sap/contratos-qas130, e essa rota nao existia: o nginx
+# nao casava location nenhum e caia no "location /".
+#
+# O QAS120 tinha a equivalente dele porque alguem a criou A MAO, fora deste instalador - e foi por
+# isso que o problema so apareceu no terceiro ambiente. E a mesma familia das outras lacunas deste
+# dia: o que foi feito a mao no QAS120 nao se replica, porque o instalador nao sabe que existe.
+#
+# POR QUE 404 E NAO 403: quando o nginx casa o location e o IP nao esta na lista, a resposta e
+# 403. O 404 prova que nenhum bloco casou - e e esse o discriminador entre "rota faltando" e
+# "endereco de origem nao liberado".
+PARES+=(
+  "$CANONICA_SAP-$SUF_ROTA:$CANONICA_SAP"
+)
+
 # As rotas do DEV, que NAO podem mudar de resposta.
 ROTAS_DEV=(
   /api/guardian/set26/callback/
