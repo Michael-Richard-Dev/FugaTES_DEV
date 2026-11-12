@@ -51,6 +51,15 @@ Write-Host ("ok  {0}  {1}..." -f $pacote, $real.Substring(0, 16))
 Write-Host ''
 Write-Host 'enviando'
 scp $pacote $publicador $ligador $nomeador ("{0}:~/" -f $Destino)
+# $ErrorActionPreference='Stop' NAO PEGA CODIGO DE SAIDA DE EXECUTAVEL NATIVO.
+#
+# Em 12/11/2026 o scp falhou com "Connection timed out", este script seguiu e imprimiu as
+# instrucoes dos tres passos como se os arquivos tivessem chegado. O operador rodou o primeiro e
+# levou "No such file or directory" - um ciclo gasto por uma saida que anunciava sucesso.
+#
+# Os outros dois remetentes deste repositorio (Enviar-Servicos.ps1, Enviar-Banco.ps1) ja tinham
+# esta linha. Eu escrevi um remetente novo e deixei a guarda de fora.
+if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE. NADA foi enviado - nao siga as instrucoes abaixo." }
 
 Write-Host ''
 Write-Host 'Na VM, NESTA ORDEM. O primeiro passo nao altera nada:' -ForegroundColor Cyan
