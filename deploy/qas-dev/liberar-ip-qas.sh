@@ -251,24 +251,61 @@ aplicar)
   # O teto e contado, nao cravado: com oito listas, "-ge 4" daria "ja estava" com metade feita.
   esperado="$(contar_listas)"
   [ "$esperado" -gt 0 ] || { echo "Nao achei a ancora nos blocos do $NOME em $f. Nada foi alterado."; CONCLUIDO=1; exit 1; }
-  if [ "$(no_nginx)" -ge "$esperado" ]; then
-    echo "== nginx: $IP ja estava nos blocos do $NOME"
+  presentes="$(no_nginx)"
+  if [ "$presentes" -ge "$esperado" ]; then
+    echo "== nginx: $IP ja estava nas $esperado lista(s) dos blocos do $NOME"
   else
+    echo "== nginx: $IP esta em $presentes de $esperado lista(s); faltam $((esperado - presentes))"
     copia="$(copiar_para_backup "$f")"
-    # Ancora: a linha "allow 10.30.3.2;" aparece uma vez em cada lista, e so dentro dos blocos.
-    # Inserir depois dela acerta o location E o limit_except, sem contar chaves a mao.
+    # INSERE SO ONDE FALTA, e nao em todas as listas.
+    #
+    # O QUE ISSO CONSERTA. A versao anterior inseria depois de TODA ancora dos blocos do
+    # ambiente. Isso funciona quando o IP nao esta em lugar nenhum - e so nesse caso. Num estado
+    # PARCIAL ela era incapaz de concluir: em 12/11/2026 o QAS130 ganhou uma sexta rota (a forma
+    # longa do contrato do SAP), e 10.200.2.19 estava em 10 listas e faltava em 2. A insercao em
+    # todas daria 10 + 12 = 22 ocorrencias, a conferencia final esperava 12, e o script
+    # restaurava o arquivo e saia com erro - corretamente, mas sem nunca conseguir fechar.
+    #
+    # O atalho seria "reverter e aplicar de novo". NAO SERVE: o reverter tira a regra do
+    # FIREWALL, que e camada COMPARTILHADA entre os ambientes (a regra e "-s IP/32 --dport 80
+    # ACCEPT", sem rota dentro). Haveria uma janela em que o SAP tambem nao alcanca o QAS120, e
+    # se o aplicar falhasse ela nao fecharia. Trocar um problema de um ambiente por um risco no
+    # outro nao vale.
+    #
+    # COMO FUNCIONA. Duas passagens sobre o mesmo arquivo (por isso ele aparece duas vezes na
+    # linha do awk). Na primeira, cada RUN - sequencia de linhas "allow" seguidas - e examinada:
+    # se ela contem a ancora e NAO contem o IP, a linha da ancora entra em "marcar". Na segunda,
+    # a insercao acontece apenas nessas linhas.
+    #
+    # RUN e a unidade certa porque cada lista do bloco (a do location e a de dentro do
+    # limit_except) e uma sequencia contigua de "allow", encerrada por linha em branco, por
+    # "deny all;" ou pelo "limit_except ... {". A ancora aparece uma vez em cada.
+    #
+    # O casamento do IP usa a MESMA forma de no_nginx ("allow +IP;", sem ancorar e sem escapar
+    # ponto), de proposito: se a deteccao aqui e a contagem de la divergirem, o script insere e
+    # a conferencia final reprova - que foi o modo de falha desta mesma funcao.
     awk -v ip="$IP" -v suf="$SUF_ROTA" '
-      $0 ~ ("location *= *[^ ]*-" suf " *\\{") { dentro=1; prof=0 }
+      function fim_de_run() {
+        if (em_run && ancora_ln && !tem_ip) marcar[ancora_ln]=1
+        em_run=0; ancora_ln=0; tem_ip=0
+      }
+      NR==FNR {
+        if ($0 ~ ("location *= *[^ ]*-" suf " *\\{")) { dentro=1; prof=0 }
+        if (dentro) {
+          if ($0 ~ /^[[:space:]]*allow[[:space:]]/) {
+            em_run=1
+            if ($0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) ancora_ln=FNR
+            if ($0 ~ ("allow +" ip ";")) tem_ip=1
+          } else fim_de_run()
+          prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
+          if (prof<=0) { fim_de_run(); dentro=0 }
+        }
+        next
+      }
       {
         print
-        if (dentro && $0 ~ /^[[:space:]]*allow +10\.30\.3\.2;[[:space:]]*$/) {
-          indent=$0; sub(/allow.*/,"",indent); print indent "allow " ip ";"
-        }
-      }
-      dentro {
-        prof += gsub(/\{/,"{"); prof -= gsub(/\}/,"}")
-        if (prof<=0) dentro=0
-      }' "$f" > "$TMP_EDICAO/saida"
+        if (FNR in marcar) { indent=$0; sub(/allow.*/,"",indent); print indent "allow " ip ";" }
+      }' "$f" "$f" > "$TMP_EDICAO/saida"
     # cat > preserva o arquivo (e o link simbolico, se houver); mv o substituiria.
     cat "$TMP_EDICAO/saida" > "$f"; rm -f "$TMP_EDICAO/saida"
     obtido="$(no_nginx)"
