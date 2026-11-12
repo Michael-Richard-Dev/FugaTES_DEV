@@ -22,9 +22,10 @@ $publicador = 'publicar-release-acm-dev.sh'
 # esquecer de enviar o segundo custaria um ciclo. Enviar nao aplica nada - ele exige EVIDENCIA= e
 # comeca pelo conferir.
 $ligador    = 'ligar-adocao-mapeamentos-dev.sh'
+$nomeador   = 'nomear-conexao-acm-dev.sh'
 $pacote     = 'publicacao/fugates-acm-dev.tgz'
 
-foreach ($f in @($publicador, $ligador)) {
+foreach ($f in @($publicador, $ligador, $nomeador)) {
     if (-not (Test-Path -LiteralPath $f)) { throw "Nao achei o $f nesta pasta." }
 }
 if (-not (Test-Path -LiteralPath $pacote)) { throw "Pacote ausente: $pacote" }
@@ -49,7 +50,7 @@ Write-Host ("ok  {0}  {1}..." -f $pacote, $real.Substring(0, 16))
 
 Write-Host ''
 Write-Host 'enviando'
-scp $pacote $publicador $ligador ("{0}:~/" -f $Destino)
+scp $pacote $publicador $ligador $nomeador ("{0}:~/" -f $Destino)
 
 Write-Host ''
 Write-Host 'Na VM, NESTA ORDEM. O primeiro passo nao altera nada:' -ForegroundColor Cyan
@@ -104,3 +105,23 @@ Write-Host '    passam a ser criados no Guardian automaticamente.'
 Write-Host 'O motor do DEV110 roda em modo automatico, entao isso vale para dado real.'
 Write-Host ''
 Write-Host 'Para desfazer o passo 2:  sudo bash ~/ligar-adocao-mapeamentos-dev.sh reverter'
+Write-Host ''
+Write-Host '------------------------------------------------------------------'
+Write-Host 'PASSO 3 - so observabilidade, e independente dos outros dois:' -ForegroundColor Cyan
+Write-Host ''
+Write-Host '  sudo bash ~/nomear-conexao-acm-dev.sh conferir'
+Write-Host '  sudo bash ~/nomear-conexao-acm-dev.sh instalar'
+Write-Host ''
+Write-Host '  # Acrescenta "Application Name=FugaTES.ACM.DEV110" a cadeia de conexao, para a'
+Write-Host '  # conexao se identificar no pg_stat_activity - hoje, com quatro servicos e tres'
+Write-Host '  # ambientes no mesmo cluster, isso se responde por eliminacao.'
+Write-Host '  #'
+Write-Host '  # Ele EDITA o arquivo que define a chave, em vez de sobrepor no ultimo'
+Write-Host '  # EnvironmentFile, de proposito: cadeia de conexao em duas copias faria qualquer'
+Write-Host '  # mudanca futura de banco, papel ou passfile ser sobrescrita pela copia velha - com'
+Write-Host '  # credencial valida e sem erro. Se mais de um arquivo definir a chave, ele PARA.'
+Write-Host '  #'
+Write-Host '  # A conferencia final nao e "o motor subiu": e um CYCLE_END no journal, porque cadeia'
+Write-Host '  # malformada derruba a CONEXAO e nao a partida.'
+Write-Host ''
+Write-Host 'Para desfazer o passo 3:  sudo bash ~/nomear-conexao-acm-dev.sh reverter'
