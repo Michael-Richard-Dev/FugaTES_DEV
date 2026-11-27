@@ -40,7 +40,10 @@ public sealed class MmAmbienteTests
     [InlineData("https://outro.sap.fugacouros.com.br:44300", "110")]  // host nao aprovado
     [InlineData("http://vhfufds4ci.sap.fugacouros.com.br:44300", "110")]  // sem TLS
     [InlineData(Dev, "120")]   // par cruzado: origem do DEV, cliente do QAS
-    [InlineData(Qas, "110")]   // par cruzado ao contrario
+    [InlineData(Dev, "130")]   // idem, com o outro client de qualidade
+    // (Qas, "110") SAIU DAQUI EM 26/11/2026: aquele par passou a ser o QAS110, um ambiente
+    // aprovado. O cruzamento ao contrario que sobra e com um client que nao existe em host nenhum.
+    [InlineData(Qas, "200")]
     [InlineData(Dev, "200")]   // cliente que nao e de nenhum ambiente
     public void Guarda_de_transporte_recusa_host_nao_aprovado_e_par_cruzado(string origem, string? client)
         => Assert.Throws<FormatException>(() => PedidosCompraMmConsultaAdapter.ValidateUri(Leitura(origem, client)));
@@ -119,7 +122,9 @@ public sealed class MmAmbienteTests
 
     [Theory]
     [InlineData(Dev, "120")]
-    [InlineData(Qas, "110")]
+    [InlineData(Dev, "130")]
+    // (Qas, "110") saiu: e o QAS110 desde 26/11/2026. Ver a guarda de transporte acima.
+    [InlineData(Qas, "200")]
     [InlineData("https://outro.sap.fugacouros.com.br:44300", "110")]
     public void Cache_recusa_rotulo_cruzado_ou_nao_aprovado(string origem, string client)
         => Assert.Throws<InvalidOperationException>(

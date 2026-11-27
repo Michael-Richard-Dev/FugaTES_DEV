@@ -40,6 +40,9 @@ public sealed class MmRuntimeCaminhoAmbienteTests
     [Theory]
     [InlineData("https://vhfufds4ci.sap.fugacouros.com.br:44300", "110", "DEV110")]
     [InlineData("https://vhfufqs4ci.sap.fugacouros.com.br:44300", "120", "QAS120")]
+    // O MESMO CLIENT "110" EM OUTRO HOST E OUTRO AMBIENTE, nao um cruzamento: desde 26/11/2026
+    // quem separa o QAS110 do DEV110 e so a letra do host. Ver AmbientesSap.Qas110.
+    [InlineData("https://vhfufqs4ci.sap.fugacouros.com.br:44300", "110", "QAS110")]
     public void O_par_sap_decide_o_ambiente(string origem, string client, string esperado)
         => Assert.Equal(esperado, AcmEnvironmentBinding.Sap(Config(origem, client)).Nome);
 
@@ -49,7 +52,8 @@ public sealed class MmRuntimeCaminhoAmbienteTests
     /// </summary>
     [Theory]
     [InlineData("https://vhfufds4ci.sap.fugacouros.com.br:44300", "120")]
-    [InlineData("https://vhfufqs4ci.sap.fugacouros.com.br:44300", "110")]
+    [InlineData("https://vhfufds4ci.sap.fugacouros.com.br:44300", "130")]
+    [InlineData("https://vhfufqs4ci.sap.fugacouros.com.br:44300", "140")]
     [InlineData("https://outro.exemplo.com.br:44300", "110")]
     public void Par_cruzado_e_recusado(string origem, string client)
         => Assert.Equal("ACM_SAP_ENVIRONMENT_PAIR_REJECTED",

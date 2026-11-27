@@ -36,8 +36,14 @@ public sealed class EnvironmentBoundaryTests
   return new ConfigurationBuilder().AddInMemoryCollection(data).Build();
  }
  [Theory][InlineData(false)][InlineData(true)] public void SAP_pair_selects_exactly_one_database(bool qas)=>Assert.Equal(Bank(qas),AcmEnvironmentBinding.Banco(Config(qas)));
- [Theory][InlineData(false)][InlineData(true)] public void Crossed_SAP_pair_is_not_an_environment(bool qas)
- {var config=new ConfigurationBuilder().AddInMemoryCollection(Config(qas).AsEnumerable()).Build();config["Sap:SapClient"]=Sap(!qas).SapClient;Assert.Throws<InvalidOperationException>(()=>AcmEnvironmentBinding.Banco(config));}
+ // O CRUZAMENTO MUDOU DE FORMA EM 26/11/2026, e e por isso que o client agora vem do caso em vez
+ // de ser "o do outro". A origem do QAS passou a servir TRES clients aprovados (110, 120 e 130),
+ // entao nela nao existe mais client aprovado que seja de outro ambiente: o 110, que era o do DEV,
+ // virou o QAS110. Do lado do DEV o cruzamento continua existindo - origem do DEV com client de
+ // qualidade -, e do lado do QAS ele so se forma com um client que nao e de ambiente nenhum.
+ // O que este teste fixa e que par sem ambiente nao escolhe banco; quem serve o que e a tabela.
+ [Theory][InlineData(false,"120")][InlineData(true,"200")] public void Crossed_SAP_pair_is_not_an_environment(bool qas,string client)
+ {var config=new ConfigurationBuilder().AddInMemoryCollection(Config(qas).AsEnumerable()).Build();config["Sap:SapClient"]=client;Assert.Throws<InvalidOperationException>(()=>AcmEnvironmentBinding.Banco(config));}
  [Fact] public void Missing_legacy_pair_defaults_DEV_but_partial_pair_does_not()
  {Assert.Equal(AmbientesBanco.Dev110,AcmEnvironmentBinding.Banco(new ConfigurationBuilder().Build()));Assert.Throws<InvalidOperationException>(()=>AcmEnvironmentBinding.Banco(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Sap:SapClient"]="120"}).Build()));}
  [Theory][InlineData(false)][InlineData(true)] public void Inert_provider_accepts_only_its_exact_environment(bool qas)

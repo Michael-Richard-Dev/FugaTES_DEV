@@ -40,7 +40,12 @@ public static class DevolutivaSdComposition
         // origem do SAP com o QAS120, onde so o sap-client separa os dois. Se o client estiver
         // trocado, e esta conferencia que recusa a partida - a cadeia de conexao continua sendo a
         // do ambiente certo e o par (banco, papel) do outro nao fecha.
-        var ambientes = new[] { AmbientesBanco.Dev110, AmbientesBanco.Qas120, AmbientesBanco.Qas130 };
+        //
+        // O QAS110 entrou em 26/11/2026 e aqui o par vale mais ainda: ele compartilha a origem do
+        // SAP com os dois QAS E o client com o DEV110 (ver AmbientesSap.Qas110). Nenhum dos dois
+        // campos do par SAP separa este ambiente sozinho, entao esta conferencia - banco e papel
+        // juntos - e a defesa que sobra.
+        var ambientes = new[] { AmbientesBanco.Dev110, AmbientesBanco.Qas120, AmbientesBanco.Qas130, AmbientesBanco.Qas110 };
         var cs = ToledoCallbackComposition.ValidateDedicatedBinding(
             configuration.GetConnectionString("SdDevolutiva") ?? configuration.GetConnectionString("Toledo"),
             ambientes);

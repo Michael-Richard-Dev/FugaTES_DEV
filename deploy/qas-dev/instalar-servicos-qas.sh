@@ -71,8 +71,14 @@ REL_CB="${REL_CB:-/opt/fugates/releases/FugaTES.Callback.Http}"
 REL_MT="${REL_MT:-/opt/fugates/releases/FugaTES.HostIntegracao}"
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
-SHA_CB='2431dd34c29f1d3e08596b400f41d1fd25c55df4044d09dfd3af7d3b2c1f2fff'
-SHA_MT='03982bc2f1e6de33a8ab72ae726dc5d61c0c8ce5dcc234de9a96694f81b28a2b'
+# PACOTES DE 26/11/2026, reconstruidos para o QAS110.
+#
+# Os anteriores eram de 10/11/2026 (2431dd34... e 03982bc2...) e NAO conheciam o QAS110: as
+# tabelas de ambiente vivem no binario, entao um servico daquele ambiente subiria com aqueles
+# pacotes e recusaria toda requisicao - para ele o QAS110 nao existe. A lista de arquivos dos dois
+# pacotes continua identica a dos anteriores, conferida entrada por entrada.
+SHA_CB='32a4cb89e487e793010e0d2fae3935774df334736cad15fe08ef4942f50a4fa5'
+SHA_MT='e189a3256d6e67626f537dd2b6c56f838d12a2f765eb0e2ed2972ffc4af6e344'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
@@ -411,7 +417,12 @@ preparar)
           *UrlParaRetorno|*UrlRetorno|*CallbackUrl)
             # O sufixo vem do ambiente, entao o script do sed vai entre ASPAS DUPLAS: entre
             # simples, "$SUF_ROTA" seria copiado como texto e a rota sairia literalmente assim.
-            convertida="$(printf '%s' "$v" | sed -E "s#/(venda|recebimento)/?\$#/\1-$SUF_ROTA#")"
+            # A ROTA DO SD SAI DA TABELA DO AMBIENTE ($ROTA_RETORNO_SD), e nao do sufixo. No QAS110
+            # ela e a forma LONGA, e escrever "/venda-$SUF_ROTA" aqui entregaria a curta a quem
+            # preenche - com o aplicar aceitando, porque a guarda dele so exige terminar em
+            # "-$SUF_ROTA". O estrago apareceria depois, em execucao. Ver ambiente-qas.sh.
+            # A de recebimento continua por sufixo: ela e do ACM e vive no atestado do ambiente.
+            convertida="$(printf '%s' "$v" | sed -E "s#/venda/?\$#$ROTA_RETORNO_SD#; s#/recebimento/?\$#/recebimento-$SUF_ROTA#")"
             if [ "$convertida" != "$v" ]; then
               echo "# $NOME: mesmo host, caminho do QAS."
               echo "$k=$convertida"
@@ -423,13 +434,49 @@ preparar)
               echo "#"
               echo "# Ponha o endereco que o Guardian usa para alcancar ESTA VM, com o caminho do"
               echo "# QAS. O aplicar confere que termina em -$SUF_ROTA."
-              echo "$k=http://<PREENCHER_HOST>/venda-$SUF_ROTA"
+              echo "$k=http://<PREENCHER_HOST>$ROTA_RETORNO_SD"
             fi
             TROCADAS="$TROCADAS $k" ;;
 
           *) printf '%s=%s\n' "$k" "$v"; HERDADAS=$((HERDADAS+1)) ;;
         esac
       done < <(chaves_de "$DEV")
+
+      # O INGRESSO PRIVADO DO SAP, QUE NAO TEM DE ONDE SER HERDADO.
+      #
+      # O QUE CUSTOU ESTA SECAO, em 27/11/2026, no QAS110: o SAP postou na rota certa, o nginx
+      # traduziu, a requisicao CHEGOU ao receptor - e ele respondeu 404, "Request reached the end
+      # of the middleware pipeline without being handled by application code". A rota de contratos
+      # nao estava publicada, e 404 nao diz qual das condicoes faltou.
+      #
+      # Faltavam cinco coisas, por dois motivos diferentes:
+      #
+      #   SecurityMode e ProductiveEnabled EXISTEM no DEV e foram herdados com o valor DELE -
+      #   LoopbackOnly e false. O DEV nao publica a rota produtiva, entao herdar o valor efetivo
+      #   dele, que e o certo para todo o resto, e justamente o errado aqui.
+      #
+      #   Environment, ListenerPort e ApprovalReference NAO EXISTEM no DEV. Nao ha de onde herdar,
+      #   e ate hoje nenhum instalador as escrevia: no QAS120 e no QAS130 alguem as digitou a mao,
+      #   e isso nao ficou registrado em lugar nenhum. O quarto ambiente foi o primeiro a nascer
+      #   sem elas, e o sintoma apareceu longe da causa.
+      #
+      # As duas primeiras sao DERIVADAS do ambiente e vao resolvidas; a referencia de aprovacao e
+      # declaracao do operador e vai como marcador, igual aos outros.
+      #
+      # O arquivo so e gerado quando NAO existe (ver o "preservado" acima), entao isto nao reescreve
+      # o QAS120 nem o QAS130.
+      if [ "$alvo" = cb ]; then
+        echo "#"
+        echo "# O ingresso privado do SAP. Sem as cinco linhas abaixo a rota de contratos nao e"
+        echo "# publicada e o receptor responde 404 - ver SapCorporatePrivateIngress.TryBinding."
+        echo "SapContractInbound__SecurityMode=CorporatePrivateIngress"
+        echo "SapContractInbound__ProductiveEnabled=true"
+        echo "SapInbound__PrivateIngress__Environment=$NOME"
+        echo "SapInbound__PrivateIngress__ListenerPort=$PORTA_RECEPTOR"
+        echo "SapInbound__PrivateIngress__ApprovalReference=<PREENCHER_APROVACAO_SAP>"
+        echo "# Os enderecos permitidos NAO entram aqui: quem os escreve e o liberar-ip-qas.sh,"
+        echo "# que mexe nas tres camadas de uma vez (firewall, nginx e esta lista)."
+      fi
     } > "$ARQ"
     chmod 0640 "$ARQ"
     chown root:"$U" "$ARQ" 2>/dev/null || true

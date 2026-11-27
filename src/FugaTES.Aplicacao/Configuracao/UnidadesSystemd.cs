@@ -60,7 +60,15 @@ public static class UnidadesSystemd
         "QAS130", "fugates-callback-qas130.service", "fugates-sd-protocolo-qas130.service",
         "fugates-acm-manual-retry-qas130.service");
 
-    public static readonly UnidadesDoAmbiente[] Aprovadas = [Dev110, Qas120, Qas130];
+    /// <remarks>
+    /// QAS110, com numero no nome como o QAS130 - a omissao do QAS120 e herdada, nao convencao.
+    /// Os nomes tem de ser os mesmos que ambiente-qas.sh deriva de SUF_UNIDADE=qas110.
+    /// </remarks>
+    public static readonly UnidadesDoAmbiente Qas110 = new(
+        "QAS110", "fugates-callback-qas110.service", "fugates-sd-protocolo-qas110.service",
+        "fugates-acm-manual-retry-qas110.service");
+
+    public static readonly UnidadesDoAmbiente[] Aprovadas = [Dev110, Qas120, Qas130, Qas110];
 
     public static readonly IReadOnlyList<string> Receptores =
         [.. Aprovadas.Select(u => u.Receptor)];

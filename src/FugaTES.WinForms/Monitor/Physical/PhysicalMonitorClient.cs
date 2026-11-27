@@ -205,9 +205,19 @@ public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAc
                 {throw new PhysicalConnectionException("MM_VM_OBSERVATION_DOCUMENT_REJECTED",resourceOnly:true);}
             }
             else envelope=await response.Content.ReadFromJsonAsync<DevReadEnvelope<T>>(ct)??throw new InvalidOperationException("UNIFIED_DEV_EMPTY_RESPONSE");
-            envelope.Identity.Validate(ambiente);if(envelope.Data is null)throw new InvalidOperationException("UNIFIED_DEV_EMPTY_RESPONSE");
+            envelope.Identity.Validate(ambiente);if(envelope.Data is null&&!allowNull)throw new InvalidOperationException("UNIFIED_DEV_EMPTY_RESPONSE");
             Connection=new(){Connected=true,Cluster=envelope.Identity.Cluster,ServerPort=envelope.Identity.Port,Database=envelope.Identity.Database,
-                Role=envelope.Identity.Role,LastSuccessUtc=envelope.Identity.CapturedUtc,PilotOnly=false,Message="Leitura unificada DEV validada pela API privada."};
+                // O AMBIENTE DA FRASE E DERIVADO, e nao "DEV" cravado.
+                //
+                // Ate 27/11/2026 esta linha dizia "Leitura unificada DEV validada pela API
+                // privada" em QUALQUER janela - e foi assim que ela apareceu no desktop do QAS110,
+                // no mesmo retrato em que a linha de baixo mostrava fugates_qas110 e
+                // fugates_qas110_read_app. Ninguem seria enganado por muito tempo, porque o banco
+                // real esta logo abaixo; mas e a mesma familia do titulo que dizia DEV110 em
+                // janela de QAS (ver AmbienteDesktop) e do rotulo de EnvironmentDisplay, as duas
+                // ja corrigidas pelo mesmo motivo: frase que afirma o ambiente errado com
+                // confianca custa mais do que frase que nao diz ambiente nenhum.
+                Role=envelope.Identity.Role,LastSuccessUtc=envelope.Identity.CapturedUtc,PilotOnly=false,Message="Leitura unificada "+ambiente.Nome+" validada pela API privada."};
             ConnectionChanged?.Invoke();return envelope.Data;
         }
         catch(Exception error) when(!ct.IsCancellationRequested)

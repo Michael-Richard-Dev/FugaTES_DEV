@@ -57,7 +57,18 @@ public static class IngressosPrivadosReceptor
     public static readonly IngressoPrivadoReceptor Qas130 =
         new("QAS130", 18088, AmbientesBanco.Qas130);
 
-    public static readonly IngressoPrivadoReceptor[] Aprovados = [Dev110, Qas120, Qas130];
+    /// <summary>
+    /// QAS110. A porta 18089 segue a sequencia das outras tres (18086, 18087, 18088) e foi
+    /// aprovada pelo operador em 26/11/2026; e por ela que o Guardian e o SAP alcancam este
+    /// receptor.
+    ///
+    /// O rotulo e o NOME do ambiente, como nos dois QAS - a assimetria do "DEV" nao se repete em
+    /// ambiente novo.
+    /// </summary>
+    public static readonly IngressoPrivadoReceptor Qas110 =
+        new("QAS110", 18089, AmbientesBanco.Qas110);
+
+    public static readonly IngressoPrivadoReceptor[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>
     /// O ingresso deste par, ou nulo quando o par nao e de nenhum ingresso aprovado - inclusive

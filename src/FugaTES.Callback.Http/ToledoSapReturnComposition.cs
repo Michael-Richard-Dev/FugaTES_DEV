@@ -46,6 +46,7 @@ internal sealed record ToledoSapReturnAmbiente(string Declarado, string Sap)
         new("DEV", "DEV110"),
         new("QAS120", "QAS120"),
         new("QAS130", "QAS130"),
+        new("QAS110", "QAS110"),
     ];
 
     /// <summary>O ambiente deste par, ou nulo quando o declarado nao corresponde ao SAP real.</summary>

@@ -49,7 +49,18 @@ public static class LeituraPrivadaIngressos
     public static readonly LeituraPrivadaIngresso Qas130 =
         new("QAS130", "FUGATES-UNIFIED-POSTGRESQL-QAS130", 18765);
 
-    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120, Qas130];
+    /// <summary>
+    /// QAS110. A porta remota é 18768, a seguinte livre: 18763 é do fugates-acm-manual-retry do
+    /// DEV110, 18764 e 18765 são as leituras do QAS120 e do QAS130, e 18766 e 18767 são os
+    /// serviços de comando daqueles dois (ver <see cref="ComandoRetryIngressos"/>). O operador
+    /// aprovou 18768 em 26/11/2026.
+    ///
+    /// A frase é o que o perfil do QAS110 tem de declarar, exatamente assim.
+    /// </summary>
+    public static readonly LeituraPrivadaIngresso Qas110 =
+        new("QAS110", "FUGATES-UNIFIED-POSTGRESQL-QAS110", 18768);
+
+    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>O canal deste par, ou nulo quando a frase não é a daquele ambiente.</summary>
     public static LeituraPrivadaIngresso? Por(string? ambiente, string? aprovacao)

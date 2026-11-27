@@ -37,7 +37,24 @@ public static class RotasRetornoSd
     /// </summary>
     public static readonly RotaRetornoSd Qas130 = new("QAS130", "/venda-qas130");
 
-    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120, Qas130];
+    /// <summary>
+    /// QAS110. O caminho e a FORMA LONGA, e essa assimetria com o QAS120 e o QAS130 e deliberada.
+    ///
+    /// O instalador de rotas cria as DUAS formas de cada ambiente: a curta, na raiz
+    /// (/venda-&lt;suf&gt;), e a longa, sob o caminho canonico do Guardian
+    /// (/api/guardian/set26/callback/venda-&lt;suf&gt;). As duas chegam ao mesmo receptor. O que decide
+    /// qual vale aqui NAO e simetria: e a URL que o operador ja combinou com o Guardian em
+    /// 26/11/2026, porque e ela que o Guardian vai chamar.
+    ///
+    /// Esta guarda compara o caminho BYTE A BYTE (ver <see cref="Motivo"/>). Registrar a curta
+    /// enquanto o Guardian chama a longa faria todo protocolo do QAS110 nascer bloqueado, com
+    /// SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE - um codigo que fala de "outro ambiente" sobre uma rota
+    /// que e deste. Entao a lista segue o que esta combinado la fora, e nao o padrao de dentro.
+    /// </summary>
+    public static readonly RotaRetornoSd Qas110 =
+        new("QAS110", "/api/guardian/set26/callback/venda-qas110");
+
+    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120, Qas130, Qas110];
 
     public static RotaRetornoSd? PorAmbiente(string? nome)
         => nome is null ? null

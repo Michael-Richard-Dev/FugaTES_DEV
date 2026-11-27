@@ -41,7 +41,13 @@ public static class ComandoRetryIngressos
     public static readonly ComandoRetryIngresso Qas120 = new("QAS120", 18766);
     public static readonly ComandoRetryIngresso Qas130 = new("QAS130", 18767);
 
-    public static readonly ComandoRetryIngresso[] Aprovados = [Dev110, Qas120, Qas130];
+    /// <remarks>
+    /// 18769 e a seguinte livre: 18768 passou a ser a LEITURA do QAS110 (ver
+    /// <see cref="LeituraPrivadaIngressos"/>). Aprovada pelo operador em 26/11/2026.
+    /// </remarks>
+    public static readonly ComandoRetryIngresso Qas110 = new("QAS110", 18769);
+
+    public static readonly ComandoRetryIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>
     /// O canal de um ambiente, ou nulo quando o nome nao e de ambiente aprovado.

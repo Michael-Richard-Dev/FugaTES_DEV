@@ -1,0 +1,16 @@
+{
+  "Enabled": true,
+  "Homologated": true,
+  "ApprovalReference": "OPERATOR-DEDICATED-COMMAND-QAS110-20261127",
+  "OperatorSid": "S-1-5-21-1842992099-521793823-1132869621-1001",
+  "UntilUtc": "2026-12-04T23:59:59Z",
+  "CommandCredentialFile": "C:\\Users\\TI\\AppData\\Local\\FugaTES\\QAS110\\COMMAND_KEY",
+  "Tunnel": {
+    "Enabled": true,
+    "Host": "192.168.17.40",
+    "User": "michael",
+    "IdentityFile": "C:\\ProgramData\\FugaTES\\agentic\\ssh\\fugates-agentic-nt-ti-256",
+    "KnownHostsFile": "C:\\Users\\TI\\.ssh\\known_hosts",
+    "RemoteCommandPort": 18769
+  }
+}

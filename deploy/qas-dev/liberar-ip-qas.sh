@@ -218,6 +218,38 @@ conferir)
   ;;
 
 aplicar)
+  # RECUSA ANTES DE EDITAR SE O AMBIENTE AINDA NAO ESTA INSTALADO.
+  #
+  # Este script mexe em TRES camadas, e as duas ultimas pressupoem ambiente pronto: o callback.env
+  # do ambiente e a unidade do receptor, que ele reinicia no fim. Num ambiente NOVO - antes do
+  # "instalar-servicos-qas.sh preparar" - nenhum dos dois existe.
+  #
+  # O QUE ACONTECIA SEM ESTA GUARDA, encontrado no QAS110 em 27/11/2026: o passo do firewall e o
+  # do nginx rodavam, o terceiro morria no primeiro grep do callback.env ausente (set -e), e o
+  # "nginx -t" e o reload - que vem DEPOIS dele - nunca eram alcancados. Resultado: o arquivo do
+  # nginx editado, sem validacao e sem recarregar, e um script que saiu com erro no meio sem dizer
+  # qual camada faltou. O estado nao e perigoso, mas e mentiroso: quem olhasse o arquivo veria o
+  # IP la e concluiria que a liberacao estava feita.
+  #
+  # A ORDEM CERTA para ambiente novo e: instalar-servicos-qas.sh preparar (cria o callback.env e a
+  # unidade) e SO DEPOIS este aplicar.
+  faltando=""
+  [ -f "$CALLBACK_ENV" ] || faltando="$faltando\n   $CALLBACK_ENV (o 'preparar' do instalar-servicos-qas.sh cria)"
+  systemctl cat "$UNIDADE_QAS" >/dev/null 2>&1 || faltando="$faltando\n   unidade $UNIDADE_QAS (idem)"
+  if [ -n "$faltando" ]; then
+    echo "PAREI SEM TOCAR EM NADA: o $NOME ainda nao esta instalado."
+    printf 'Falta:%b\n' "$faltando"
+    echo
+    echo "Rode primeiro, nesta ordem:"
+    echo "   sudo ~/instalar-servicos-qas.sh conferir AMB=$NOME"
+    echo "   sudo ~/instalar-servicos-qas.sh preparar AMB=$NOME"
+    echo "   # preencha $ENV_QAS/callback.env e $ENV_QAS/motor.env"
+    echo "   sudo ~/instalar-servicos-qas.sh aplicar  AMB=$NOME MARCA=<a que o preparar imprimiu>"
+    echo
+    echo "Depois volte a este script. O 'conferir' continua valendo a qualquer momento."
+    CONCLUIDO=1; exit 1
+  fi
+
   # RECUSA ANTES DE EDITAR se ha backup dentro do sites-enabled. O nginx inclui o diretorio com
   # "*", entao esses arquivos sao CARREGADOS: os server duplicam, vale o primeiro em ordem
   # alfabetica e os demais sao ignorados com um aviso que ninguem le. Editar nessa situacao ja
@@ -324,8 +356,22 @@ aplicar)
   if no_app; then
     echo "== aplicacao: $IP ja estava na lista"
   else
+    # O "|| true" NAO E ZELO: sem ele este comando ABORTA quando a chave ainda nao existe.
+    #
+    # Encontrado no QAS110 em 27/11/2026, o primeiro ambiente a nascer sem nenhuma linha
+    # AllowedSourceAddresses__N - o modelo do callback.env e o do DEV110, que nao tem essa chave
+    # (ele tem SapContractInbound__*, outra familia). Sem casamento, o grep sai com 1, o pipefail
+    # propaga o status do pipeline e o set -e derruba o script AQUI.
+    #
+    # O caso vazio ja estava previsto na linha de baixo - o "${proximo:-(-1)} + 1" existe para
+    # comecar do indice 0 -, mas previsto como "saida vazia", nao como "comando falhou". No QAS120
+    # e no QAS130 a chave ja existia, entao a diferenca nunca apareceu.
+    #
+    # O QUE ISSO CUSTAVA: o firewall e o nginx ja tinham sido escritos, e o "nginx -t", o reload e
+    # o restart do receptor vem DEPOIS deste trecho - nenhum dos tres era alcancado. O arquivo do
+    # nginx ficava editado, valido mas nao recarregado, e a camada da aplicacao sem o IP.
     proximo="$(grep -oE '^SapInbound__PrivateIngress__AllowedSourceAddresses__([0-9]+)=' "$CALLBACK_ENV" \
-      | sed 's/.*__\([0-9]*\)=$/\1/' | sort -n | tail -1)"
+      | sed 's/.*__\([0-9]*\)=$/\1/' | sort -n | tail -1 || true)"
     proximo=$(( ${proximo:-(-1)} + 1 ))
     cp -a "$CALLBACK_ENV" "$CALLBACK_ENV.bak-$(date -u +%Y%m%dT%H%M%SZ)"
     printf 'SapInbound__PrivateIngress__AllowedSourceAddresses__%d=%s\n' "$proximo" "$IP" >> "$CALLBACK_ENV"
@@ -346,11 +392,16 @@ aplicar)
   echo "Teste do seu Postman, POST em:"
   # A ROTA QUE EXISTE, E NAO A QUE EU SUPONHO.
   #
-  # O instalar-rotas-qas.sh cria sempre a forma CURTA (/contratos-sap-<suf>). A forma longa com
-  # sufixo (/api/v1/integracoes/sap/contratos-<suf>) nao e criada por ele: as longas que ele cria
-  # sao as duas do Guardian, porque o Guardian CONCATENA "URL" + "WebMetodo". O SAP nao concatena
-  # - ele posta no endereco cadastrado nele -, entao a longa do SAP existe so onde alguem a criou
-  # a mao. Em 11/11/2026 o QAS120 tinha as duas e o QAS130 so a curta.
+  # O instalar-rotas-qas.sh cria sempre a forma CURTA (/contratos-sap-<suf>). A longa do Guardian
+  # ele tambem cria, porque o Guardian CONCATENA "URL" + "WebMetodo"; o SAP nao concatena - ele
+  # posta no endereco cadastrado nele.
+  #
+  # ATE 17/11/2026 A LONGA DO SAP NAO ERA CRIADA por aquele instalador, e este comentario dizia
+  # isso: "existe so onde alguem a criou a mao". Em 11/11/2026 o QAS120 tinha as duas e o QAS130 so
+  # a curta. O commit 3a88024 passou a criar a longa tambem, e o QAS110 (27/11/2026) nasceu com as
+  # duas pelo proprio instalador. O laco abaixo nao mudou porque ja estava certo - ele CONFERE qual
+  # existe antes de imprimir, em vez de supor -, mas a frase anterior virou mentira sobre o
+  # presente, e frase dessas custa um ciclo de diagnostico a quem confia nela.
   #
   # Esta linha imprimia a longa, cravada. No QAS130 isso mandaria o operador a um 404 DO NGINX, e
   # o diagnostico comecaria pela guarda errada - a lista de IPs, que estaria certa.

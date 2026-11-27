@@ -22,11 +22,33 @@ public sealed class AmbientesBancoTests
 {
     /// <summary>
     /// A CONTA E PROPOSITAL: acrescentar ambiente tem de ser ato consciente, nao descuido. Passou
-    /// de dois para tres em 09/11/2026, com o QAS130.
+    /// de dois para tres em 09/11/2026, com o QAS130, e de tres para quatro em 26/11/2026, com o
+    /// QAS110.
     /// </summary>
     [Fact]
-    public void Sao_tres_ambientes_e_nem_um_a_mais()
-        => Assert.Equal(3, AmbientesBanco.Aprovados.Length);
+    public void Sao_quatro_ambientes_e_nem_um_a_mais()
+        => Assert.Equal(4, AmbientesBanco.Aprovados.Length);
+
+    /// <summary>
+    /// O QAS110 esta na lista COM BANCO E PAPEIS PROPRIOS, e isto nao e redundante com a conta
+    /// acima: e nele que o par (banco, papel) deixou de ser a segunda defesa e passou a ser a
+    /// unica. O par SAP do QAS110 compartilha a origem com os outros dois QAS e o CLIENT com o
+    /// DEV110 (ver AmbientesSap.Qas110), entao nenhum dos dois campos daquele par separa este
+    /// ambiente sozinho. Reusar aqui um papel de vizinho destruiria a defesa que sobra.
+    /// </summary>
+    [Fact]
+    public void O_QAS110_tem_banco_e_papeis_proprios()
+    {
+        var qas110 = AmbientesBanco.PorNome("QAS110");
+        Assert.NotNull(qas110);
+        Assert.Equal("fugates_qas110", qas110.Banco);
+        Assert.All(qas110.Papeis, p => Assert.StartsWith("fugates_qas110_", p, StringComparison.Ordinal));
+        Assert.Equal("QAS110", AmbientesBanco.Por("fugates_qas110", "fugates_qas110_acm_app")?.Nome);
+        // E o cruzamento com os vizinhos continua nao sendo ambiente nenhum, nas duas direcoes.
+        Assert.Null(AmbientesBanco.Por("fugates_qas110", "fugates_qas130_acm_app"));
+        Assert.Null(AmbientesBanco.Por("fugates_qas130", "fugates_qas110_acm_app"));
+        Assert.Null(AmbientesBanco.Por("fugates_dev", "fugates_qas110_acm_app"));
+    }
 
     [Fact]
     public void Os_bancos_e_os_papeis_nao_se_repetem()

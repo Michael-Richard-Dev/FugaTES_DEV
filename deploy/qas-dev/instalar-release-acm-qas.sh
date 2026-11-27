@@ -57,7 +57,16 @@ TABELA="$(dirname "$0")/ambiente-qas.sh"
 
 PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # O mesmo SHA_MT do instalar-servicos-qas.sh. Se os dois divergirem, um dos dois esta velho.
-SHA_MT='e067f95ffdeff112755ca5e2426fbf8e1a9451708d1ec0abc6be2db8726d1d6c'
+#
+# E ELES ESTAVAM DIVERGENTES, encontrado em 26/11/2026: aqui estava e067f95f... e la
+# 03982bc2..., que era o do pacote que existia no disco. Quer dizer que este script ja recusava o
+# fugates-motor.tgz enviado pelo Enviar-Servicos.ps1, dizendo "o pacote NAO e o que este script
+# espera" - a frase certa sobre o arquivo errado. Era o numero de 07/11/2026, de um pacote que foi
+# reconstruido depois sem que esta copia acompanhasse: exatamente o que o comentario de cima
+# avisa, e a familia de defeito que mais custou neste repositorio.
+#
+# Agora os dois valem o pacote de 26/11/2026, reconstruido com o QAS110.
+SHA_MT='e189a3256d6e67626f537dd2b6c56f838d12a2f765eb0e2ed2972ffc4af6e344'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
 # A unidade do motor SD DESTE ambiente. Serve so para saber o DONO quando ainda nao existe motor

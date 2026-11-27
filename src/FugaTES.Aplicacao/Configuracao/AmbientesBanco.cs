@@ -93,7 +93,33 @@ public static class AmbientesBanco
         PapelMm: "fugates_qas130_mm_app",
         PapelDesktop: "fugates_qas130_app");
 
-    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130];
+    /// <summary>
+    /// Qualidade 110. Banco e papeis PROPRIOS, pela mesma razao do QAS130 - e aqui ha uma terceira.
+    ///
+    /// O QAS110 compartilha a ORIGEM do SAP com o QAS120 e o QAS130 (so o client separa os tres) e
+    /// compartilha o CLIENT com o DEV110: "110" nos dois, em hosts que diferem por uma letra
+    /// ("ds4ci" e "qs4ci"). Ver AmbientesSap.Qas110.
+    ///
+    /// Entao, para este ambiente, NENHUM dos dois campos do par SAP separa sozinho: contra os QAS
+    /// a origem e igual, contra o DEV110 o client e igual. O par SAP continua fechando certo
+    /// porque e conferido INTEIRO - mas a margem caiu, e o que sobra de segunda defesa e esta
+    /// lista: um processo do QAS110 com o client ou a origem trocados ainda carrega a cadeia de
+    /// conexao do QAS110, e o par (banco, papel) nao fecha com o do vizinho.
+    ///
+    /// Reusar "fugates_qas_*" ou "fugates_qas130_*" aqui destruiria essa defesa justamente no
+    /// ambiente onde ela e mais necessaria.
+    /// </summary>
+    public static readonly AmbienteBanco Qas110 = new(
+        Nome: "QAS110",
+        Banco: "fugates_qas110",
+        PapelAcm: "fugates_qas110_acm_app",
+        PapelSd: "fugates_qas110_sd_app",
+        PapelLeitura: "fugates_qas110_read_app",
+        PapelSapInbound: "fugates_qas110_sap_inbound_app",
+        PapelMm: "fugates_qas110_mm_app",
+        PapelDesktop: "fugates_qas110_app");
+
+    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>
     /// O ambiente deste par, entre os que o chamador ACEITA - e nulo quando o par nao e de nenhum

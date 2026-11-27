@@ -56,7 +56,33 @@ public static class AmbientesSap
     public static readonly AmbienteSap Qas130 =
         new("QAS130", "https://vhfufqs4ci.sap.fugacouros.com.br:44300", "130");
 
-    public static readonly AmbienteSap[] Aprovados = [Dev110, Qas120, Qas130];
+    /// <summary>
+    /// Qualidade 110. MESMA ORIGEM dos outros dois QAS e o MESMO CLIENT do DEV110.
+    ///
+    /// LEIA ISTO ANTES DE MEXER: este e o primeiro ambiente em que NENHUM dos dois campos do par
+    /// separa sozinho.
+    ///
+    ///   contra QAS120 e QAS130 -> a origem e byte a byte a mesma; so o client separa (110/120/130)
+    ///   contra DEV110          -> o client e o MESMO ("110"); so a origem separa, e ela difere por
+    ///                             UMA LETRA: "vhfufds4ci" (DEV) e "vhfufqs4ci" (QAS)
+    ///
+    /// Entre DEV110 e QAS120 havia duas defesas, e o comentario desta classe dizia que a diferenca
+    /// de uma letra "e exatamente o tipo de diferenca que passa despercebida numa revisao". Com o
+    /// QAS110 essa letra passa a ser a UNICA coisa que separa dois ambientes de client igual: uma
+    /// origem trocada aqui nao da "par nao aprovado", da o OUTRO ambiente aprovado - o DEV110 -, e
+    /// grava no SAP errado sem nada recusar.
+    ///
+    /// E por isso que o par continua conferido INTEIRO em cada chamada, e por isso o banco e os
+    /// papeis do QAS110 sao proprios (ver AmbientesBanco.Qas110): com o par SAP fechando como o do
+    /// vizinho, o que recusa a partida e o par (banco, papel), que nao fecha.
+    ///
+    /// A URL do servico de pesagem deste ambiente, informada pelo operador em 26/11/2026:
+    /// https://vhfufqs4ci.sap.fugacouros.com.br:44300/sap/opu/odata/sap/ZUI_ACM_RECPESAGEM/ReceberPesagem?sap-client=110
+    /// </summary>
+    public static readonly AmbienteSap Qas110 =
+        new("QAS110", "https://vhfufqs4ci.sap.fugacouros.com.br:44300", "110");
+
+    public static readonly AmbienteSap[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>
     /// O ambiente deste par, ou nulo quando o par nao e de nenhum ambiente aprovado - inclusive

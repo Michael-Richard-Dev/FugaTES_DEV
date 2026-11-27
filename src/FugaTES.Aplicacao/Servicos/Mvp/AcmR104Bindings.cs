@@ -56,7 +56,17 @@ public static class AcmR104CallbackPolicy
     /// que e exatamente o que se espera dele. Quem acrescentar a quarta vai ter de ir la dizer por
     /// que, com o nome de quem autorizou.
     /// </summary>
-    public static readonly string[] UrlsHttpAprovadas=[InternalHmlUrl,InternalHmlUrlQas,InternalHmlUrlQas130];
+    /// <summary>
+    /// A rota de retorno do ACM no ambiente QAS110, autorizada pelo operador em 26/11/2026 - ela e
+    /// a que ele combinou com o Guardian naquela data.
+    ///
+    /// E A FORMA LONGA, e nao a curta dos outros dois QAS: o instalador de rotas cria as duas, e
+    /// quem decide qual vale e quem chama. Mesma escolha, pela mesma razao, de
+    /// RotasRetornoSd.Qas110 - as duas tem de dizer a mesma coisa sobre este ambiente.
+    /// </summary>
+    public const string InternalHmlUrlQas110="http://192.168.17.40/api/guardian/set26/callback/recebimento-qas110";
+
+    public static readonly string[] UrlsHttpAprovadas=[InternalHmlUrl,InternalHmlUrlQas,InternalHmlUrlQas130,InternalHmlUrlQas110];
 
     public static bool Validar(string url,bool approved,AcmR104CallbackBinding? binding)
     {

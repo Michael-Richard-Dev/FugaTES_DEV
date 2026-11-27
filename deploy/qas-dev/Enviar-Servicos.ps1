@@ -9,7 +9,18 @@
 # Uso:  .\Enviar-Servicos.ps1
 
 [CmdletBinding()]
-param([string]$Destino = 'michael@192.168.17.40')
+param(
+    [string]$Destino = 'michael@192.168.17.40',
+    # A CHAVE VAI EXPLICITA, e nao herdada do ambiente.
+    #
+    # Em 26/11/2026 este scp falhou com "Permission denied (publickey,password)" rodando num
+    # terminal sem agente carregado: nao ha ~/.ssh/config nem chave id_* nesta maquina, entao o
+    # scp sem -i nao tinha chave nenhuma para oferecer - ele tentou senha, leu EOF e desistiu. O
+    # erro fala de permissao, o que se le como credencial recusada, e nao como ausencia de
+    # credencial. Todos os outros scripts que alcancam esta VM ja passavam a chave assim.
+    [string]$IdentityFile = 'C:\ProgramData\FugaTES\agentic\ssh\fugates-agentic-nt-ti-256',
+    [string]$KnownHosts = 'C:\Users\TI\.ssh\known_hosts'
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -51,15 +62,19 @@ Write-Host 'enviando pacotes e scripts'
 # O ambiente-qas.sh VAI PRIMEIRO na lista de proposito: ele e a tabela que os instaladores leem
 # com "source", e sem ele cada um recusa a partida dizendo o que falta. Esquecer de envia-lo nao
 # causa estrago, mas custa um ciclo - por isso ele esta no mesmo scp, e nao num passo a parte.
-scp publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
+foreach ($arquivo in @($IdentityFile, $KnownHosts)) {
+    if (-not (Test-Path -LiteralPath $arquivo)) { throw "Pre-requisito SSH ausente: $arquivo" }
+}
+scp -i $IdentityFile -o "UserKnownHostsFile=$KnownHosts" `
+    publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
     ambiente-qas.sh `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/migrar-url-retorno-sd.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/migrar-url-retorno-sd.sh'
 Write-Host ''
 Write-Host '  # 0) O MOTOR DE ACM NAO VEM PELOS PASSOS ABAIXO. Ele e a unidade'
 Write-Host '  #    fugates-acm-motor-qas e roda de /opt/fugates/releases/FugaTES.ACM/<marca>/'
@@ -150,6 +165,42 @@ Write-Host '    # script recusa sem eles, dizendo o que falta:'
 Write-Host '    sudo ~/instalar-mm-qas.sh conferir AMB=QAS130'
 Write-Host ''
 Write-Host '  ------------------------------------------------------------------'
+Write-Host '  E PARA O QAS110 (26/11/2026), a mesma forma, com AMB=QAS110:'
+Write-Host ''
+Write-Host '    # O BANCO VEM ANTES DE TUDO: sem fugates_qas110 os servicos sobem e recusam'
+Write-Host '    # toda requisicao. Ver Enviar-Banco.ps1 e docs/AMBIENTE_QAS110.md.'
+Write-Host '    sudo ~/instalar-servicos-qas.sh conferir AMB=QAS110'
+Write-Host '    sudo ~/instalar-servicos-qas.sh preparar AMB=QAS110'
+Write-Host '    sudo nano /etc/fugates/qas110/callback.env'
+Write-Host '    sudo nano /etc/fugates/qas110/motor.env'
+Write-Host '    #    o preparar imprime o comando de aplicar JA COM A MARCA; copie aquele'
+Write-Host '    sudo ~/instalar-rotas-qas.sh   conferir AMB=QAS110'
+Write-Host '    sudo ~/instalar-rotas-qas.sh   aplicar  AMB=QAS110'
+Write-Host '    sudo ~/instalar-leitura-qas.sh conferir AMB=QAS110'
+Write-Host '    sudo ~/instalar-leitura-qas.sh aplicar  AMB=QAS110'
+Write-Host '    sudo ~/instalar-release-acm-qas.sh conferir AMB=QAS110'
+Write-Host '    sudo ~/instalar-release-acm-qas.sh aplicar  AMB=QAS110'
+Write-Host '    sudo ~/instalar-acm-qas.sh conferir AMB=QAS110'
+Write-Host '    sudo ~/instalar-mm-qas.sh   conferir AMB=QAS110'
+Write-Host '    sudo ~/liberar-ip-qas.sh    conferir AMB=QAS110'
+Write-Host ''
+Write-Host '    AS ROTAS DO QAS110 SAO AS LONGAS nos perfis, e isso e diferente dos outros' -ForegroundColor Yellow
+Write-Host '    dois: o instalador cria as duas formas de cada rota, mas o que o operador'
+Write-Host '    combinou com o SAP e com o Guardian em 26/11/2026 foi'
+Write-Host '      http://192.168.17.40/api/v1/integracoes/sap/contratos-qas110'
+Write-Host '      http://192.168.17.40/api/guardian/set26/callback/recebimento-qas110'
+Write-Host '      http://192.168.17.40/api/guardian/set26/callback/venda-qas110'
+Write-Host '    e as guardas comparam o caminho byte a byte. O callback.env e o atestado do ACM'
+Write-Host '    tem de levar a forma LONGA, nao a curta.'
+Write-Host ''
+Write-Host '    O MM E O ACM RECUSAM O APLICAR sem os atestados DESTE ambiente - os do QAS120 e'
+Write-Host '    do QAS130 nao servem, e e proposital. O arquivo que o motor de ACM le e'
+Write-Host '    /etc/fugates/qas110/acm-motor.env, montado pelo proprio instalar-acm-qas.sh no'
+Write-Host '    passo "preparar"; o deploy/qas-dev/atestados-acm-qas110.env e INVENTARIO - nenhum'
+Write-Host '    script o le -, util para saber de antemao o que sera pedido. E os mapeamentos de'
+Write-Host '    parceiro sao dados deste ambiente, um a um com o mapear-parceiro-acm-qas.sh.'
+Write-Host ''
+Write-Host '  ------------------------------------------------------------------'
 Write-Host '  O SERVICO DE COMANDOS DE REENVIO, que e o que o botao "Reenviar" procura.'
 Write-Host ''
 Write-Host '  Ele NAO existia em ambiente de QAS: a porta 18763 estava cravada em sete lugares'
@@ -165,6 +216,7 @@ Write-Host '  "whoami /user" no PowerShell e passe em SID=.'
 Write-Host ''
 Write-Host '    sudo ~/instalar-comando-qas.sh conferir              # QAS120, nada e alterado'
 Write-Host '    sudo ~/instalar-comando-qas.sh conferir AMB=QAS130'
+Write-Host '    sudo ~/instalar-comando-qas.sh conferir AMB=QAS110  # porta 18769'
 Write-Host '    #   o aplicar pede o SID; sem ele recusa dizendo como obter'
 Write-Host ''
 Write-Host '  ARGUMENTO, E NAO VARIAVEL, de proposito. "sudo AMB=QAS130 ~/script" depende da'
@@ -174,6 +226,39 @@ Write-Host '  Como argumento ele nao depende de nada: vale em qualquer posicao, 
 Write-Host '  lista antes de o script ler a acao. A variavel tambem funciona, se voce preferir.'
 Write-Host ''
 Write-Host '  Sem AMB nenhum, vale QAS120 - que e o que preserva o comportamento de antes.'
+Write-Host ''
+Write-Host ''
+Write-Host '------------------------------------------------------------------'
+Write-Host 'MAPEAR UM PARCEIRO NOVO NO MOTOR DE ACM (so quando faltar cadastro):' -ForegroundColor Cyan
+Write-Host ''
+Write-Host '  Sintoma que pede este script: o contrato chega e e entendido (ha linha em'
+Write-Host '  fugates.contrato_sap_toledo_versao), mas nada e criado no Guardian e a projecao'
+Write-Host '  funcional grava erro_codigo=R170_PARTNER_MAPPING_REQUIRED na etapa'
+Write-Host '  R165U_PRE_SEND_BLOCKED, com erro_reprocessavel=f. Reenviar NAO resolve: o POST nem'
+Write-Host '  sai, porque a guarda para antes dele.'
+Write-Host ''
+Write-Host '    sudo bash ~/mapear-parceiro-acm-qas.sh conferir AMB=QAS130 \'
+Write-Host '         PARCEIRO=<id do SAP> EMISSOR=<codigo no Guardian> CENTRO=3011 \'
+Write-Host '         EVIDENCIA=QAS130-ACM-<data>'
+Write-Host '    sudo bash ~/mapear-parceiro-acm-qas.sh instalar  AMB=QAS130 ...as mesmas...'
+Write-Host ''
+Write-Host '  O EMISSOR E LIDO DO GUARDIAN, e nao derivado do padrao dos outros.' -ForegroundColor Yellow
+Write-Host '  Deriva-lo por semelhanca (0020000104 -> 20000104) aponta o parceiro para o emissor'
+Write-Host '  de OUTRO quando o padrao nao vale, e o Guardian ACEITA, porque os dois codigos'
+Write-Host '  existem. O FU000004 da lista de hoje ja prova que o padrao nao e universal. Este'
+Write-Host '  script confere tudo o MENOS esse numero - para ele nao existe base de comparacao.'
+Write-Host ''
+Write-Host '  O que ele confere, e cada guarda existe por um sintoma que se confunde com outro:'
+Write-Host '    - o par parceiro+centro ja mapeado: DUAS entradas casando barram igual a ZERO;'
+Write-Host '    - o emissor ja pertencente a outro parceiro: a unica pista mecanica de digito errado;'
+Write-Host '    - centro fora de CentrosAcm.Permitidos: barraria antes, em R170_SCOPE_INVALID;'
+Write-Host '    - valor que o Proven() do motor recusa: entra no arquivo e e ignorado em silencio;'
+Write-Host '    - evidencia que nao nomeia o ambiente: atestado afirmando aprovacao de outro;'
+Write-Host '    - indice ocupado: substituiria mapeamento alheio sem aviso.'
+Write-Host '  Depois de instalar, ele confere no /proc/<pid>/environ do motor e espera um ciclo'
+Write-Host '  completo - nao basta "o servico subiu".'
+Write-Host ''
+Write-Host '  Para desfazer:  sudo bash ~/mapear-parceiro-acm-qas.sh reverter AMB=QAS130'
 Write-Host ''
 Write-Host 'Para desfazer, em qualquer ponto:'
 Write-Host '  sudo ~/instalar-rotas-qas.sh reverter      # devolve o nginx'

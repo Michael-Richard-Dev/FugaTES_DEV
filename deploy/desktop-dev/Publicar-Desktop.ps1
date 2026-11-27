@@ -56,6 +56,16 @@ $marcadores = @(
     # unico que era novo.
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'fugates_qas130_sd_app';     Porque = 'o par banco+papel do QAS130 e conhecido' },
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = '/venda-qas130';             Porque = 'a rota de retorno do QAS130 existe' },
+    # 26/11/2026: o QUARTO ambiente. Mesma licao do QAS130, que esta escrita acima - a primeira
+    # publicacao dele passou em vinte marcadores sem conferir o unico que era novo. Aqui ela pesa
+    # mais: o QAS110 compartilha o CLIENT com o DEV110 e a origem com os outros dois QAS, entao um
+    # desktop sem estas entradas nao recusa por nao conhecer o ambiente - ele tem chance de fechar
+    # o par como o do VIZINHO. Ver AmbientesSap.Qas110.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'QAS110';                    Porque = 'o quarto ambiente existe para o desktop' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'fugates_qas110_sd_app';     Porque = 'o par banco+papel do QAS110 e conhecido' },
+    # A rota do QAS110 e a forma LONGA, e nao /venda-qas110: e a que o operador combinou com o
+    # Guardian, e a guarda compara byte a byte. Ver RotasRetornoSd.Qas110.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = '/api/guardian/set26/callback/venda-qas110'; Porque = 'a rota de retorno do QAS110 existe, na forma longa' },
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'IngressosPrivadosReceptor'; Porque = 'a porta do receptor vem de uma lista, e nao de tres copias' },
     # SO ASCII NOS MARCADORES. A primeira versao deste usava "ambiente nao identificado" COM til,
     # e o PowerShell 5.1 leu este arquivo (UTF-8 sem BOM) como ANSI: o marcador virou outra

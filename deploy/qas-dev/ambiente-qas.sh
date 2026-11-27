@@ -68,16 +68,35 @@ case "$AMB" in
     APROVACAO_LEITURA='FUGATES-UNIFIED-POSTGRESQL-QAS130'
     ;;
 
+  QAS110)
+    NOME=QAS110
+    PORTA_RECEPTOR=18089                                    # IngressosPrivadosReceptor.Qas110
+    PORTA_LEITURA=18768                                     # LeituraPrivadaIngressos.Qas110
+    PORTA_COMANDO=18769                                     # ComandoRetryIngressos.Qas110
+    SAP_CLI=110
+    SUF_UNIDADE=qas110
+    SUF_ROTA=qas110
+    DIR_PADRAO=/etc/fugates/qas110
+    BANCO=fugates_qas110
+    PREFIXO_PAPEL=fugates_qas110_
+    APROVACAO_LEITURA='FUGATES-UNIFIED-POSTGRESQL-QAS110'
+    ;;
+
   *)
-    echo "AMB desconhecido: \"$AMB\". Use QAS120 ou QAS130." >&2
+    echo "AMB desconhecido: \"$AMB\". Use QAS110, QAS120 ou QAS130." >&2
     exit 1 ;;
 
 esac
 
-# A ORIGEM DO SAP E A MESMA PARA OS DOIS QAS - um servidor servindo dois clients, confirmado pelo
-# operador em 09/11/2026. Entre eles SO O CLIENT SEPARA, e e por isso que SAP_CLI e o valor mais
-# importante deste arquivo: errado, ele nao da recusa, da o OUTRO ambiente aprovado, que grava no
-# SAP errado sem nada reclamar. Ver AmbientesSap.Qas130.
+# A ORIGEM DO SAP E A MESMA PARA OS TRES QAS - um servidor servindo tres clients, confirmado pelo
+# operador em 09/11/2026 (120 e 130) e em 26/11/2026 (110). Entre eles SO O CLIENT SEPARA, e e por
+# isso que SAP_CLI e o valor mais importante deste arquivo: errado, ele nao da recusa, da o OUTRO
+# ambiente aprovado, que grava no SAP errado sem nada reclamar. Ver AmbientesSap.Qas130.
+#
+# COM O QAS110 ISSO PIOROU, e o aviso fica aqui porque e aqui que o valor e escolhido: o client
+# "110" tambem e o do DEV110, e o que separa os dois ambientes passa a ser SO a origem - uma letra,
+# "qs4ci" contra "ds4ci". Um SAP_CLI=110 com a URL do DEV e um ambiente aprovado, nao um erro.
+# Ver AmbientesSap.Qas110.
 SAP_URL='https://vhfufqs4ci.sap.fugacouros.com.br:44300'
 
 # Os papeis, derivados do prefixo num lugar so.
@@ -98,3 +117,22 @@ UNIDADE_COMANDO="fugates-acm-manual-retry-$SUF_UNIDADE"
 
 # Diretorio de estado do MM. Segue o SUF_UNIDADE porque e irmao do nome da unidade.
 MM_DIR_PADRAO="/var/lib/fugates-mm-$SUF_UNIDADE"
+
+# A ROTA DE RETORNO DO SD, e ela NAO e derivavel do sufixo.
+#
+# O valor vai DENTRO do pre-cadastro mandado ao Guardian, dizendo onde devolver a pesagem, e a
+# guarda do codigo (RotasRetornoSd) compara o caminho BYTE A BYTE. O nginx expoe DUAS formas de
+# cada rota - a curta na raiz e a longa sob o caminho canonico -, e qual delas vale e a que o
+# operador combinou com o Guardian, nao a que o sufixo sugere.
+#
+# QAS120 e QAS130 usam a curta; o QAS110 usa a LONGA, combinada em 26/11/2026. Ver
+# RotasRetornoSd.Qas110 e AcmR104Bindings.InternalHmlUrlQas110 - as tres tem de dizer a mesma
+# coisa sobre este ambiente.
+#
+# POR QUE AQUI: o instalar-servicos-qas.sh escrevia "/venda-$SUF_ROTA" no modelo do motor.env. No
+# QAS110 isso entrega a forma curta para quem for preencher, e o aplicar ACEITA - a guarda dele so
+# exige que a URL termine em "-$SUF_ROTA", o que as duas formas fazem. O protocolo nasceria
+# bloqueado depois, em tempo de execucao, com SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE: um codigo que fala
+# de "outro ambiente" sobre uma rota que e deste.
+ROTA_RETORNO_SD="${ROTA_RETORNO_SD:-/venda-$SUF_ROTA}"
+[ "$NOME" = QAS110 ] && ROTA_RETORNO_SD="/api/guardian/set26/callback/venda-qas110"

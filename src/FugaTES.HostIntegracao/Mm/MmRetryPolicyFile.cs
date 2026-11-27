@@ -55,6 +55,7 @@ public static class MmRetryPolicyFile
   (AmbientesBanco.Dev110,RuntimeDirectory,PolicyPath,"/etc/fugates/mm/runtime.json","/var/lib/fugates-mm"),
   (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json","/etc/fugates/qas120/mm-runtime.json","/var/lib/fugates-mm-qas"),
   (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json","/etc/fugates/qas130/mm-runtime.json","/var/lib/fugates-mm-qas130"),
+  (AmbientesBanco.Qas110,"/run/credentials/fugates-mm-qas110-purchase-orders.service","/home/michael/.fugates-mm-qas110/config/retry-policy.json","/etc/fugates/qas110/mm-runtime.json","/var/lib/fugates-mm-qas110"),
  ];
  static (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson,string Observacao) Caminho(AmbienteBanco ambiente)
   =>Array.Find(Caminhos,c=>c.Ambiente==ambiente) is {Ambiente:not null} achado?achado

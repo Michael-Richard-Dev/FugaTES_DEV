@@ -70,7 +70,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][ValidateSet('conferir', 'aplicar')][string]$Acao = 'conferir',
-    [ValidateSet('QAS120', 'QAS130')][string]$Ambiente = 'QAS120',
+    [ValidateSet('QAS110', 'QAS120', 'QAS130')][string]$Ambiente = 'QAS120',
     [string]$Origem,
     [string]$Destino
 )
@@ -120,6 +120,32 @@ $Ambientes = @{
         ChaveLeitura = 'C:\Users\TI\AppData\Local\FugaTES\QAS130\READ_API_KEY'
         PortaComando = 18767                                              # ComandoRetryIngressos.Qas130
     }
+    'QAS110' = @{
+        # A ORIGEM E O QAS130, por pedido do operador em 26/11/2026: e a instalacao mais atualizada,
+        # e a que tem menos para reescrever.
+        OrigemPadrao = 'C:\FugaTES_QAS130'
+        AmbienteOrigem = 'QAS130'
+        # MESMA AUTORIDADE DOS OUTROS DOIS QAS - um servidor SAP servindo tres clients. E aqui o
+        # SapClient passa a ser o valor mais perigoso de todo este arquivo: "110" tambem e o client
+        # do DEV110, cuja autoridade difere desta por UMA LETRA ("ds4ci" contra "qs4ci"). Errado em
+        # qualquer dos dois campos, o par nao da recusa - da o ambiente VIZINHO, aprovado. Ver
+        # AmbientesSap.Qas110.
+        OrigemSap    = 'https://vhfufqs4ci.sap.fugacouros.com.br:44300'   # a MESMA string do AmbientesSap.Qas110
+        SapClient    = '110'
+        Banco        = 'fugates_qas110'
+        PapelSd      = 'fugates_qas110_sd_app'
+        PapelMm      = 'fugates_qas110_mm_app'
+        AlvoCredSd   = 'FugaTES/QAS110/PostgreSQL/SD'
+        AlvoCredMm   = 'FugaTES/QAS110/PostgreSQL/MM'
+        PortaTunelSd = 15437                                              # 15433 DEV, 15434 QAS120, 15435 MM, 15436 QAS130
+        # A FORMA LONGA, e nao /venda-qas110: e a URL que o operador combinou com o Guardian em
+        # 26/11/2026, e a guarda compara o caminho byte a byte. Ver RotasRetornoSd.Qas110.
+        RotaRetorno  = '/api/guardian/set26/callback/venda-qas110'        # RotasRetornoSd.Qas110
+        FraseLeitura = 'FUGATES-UNIFIED-POSTGRESQL-QAS110'                # LeituraPrivadaIngressos.Qas110
+        PortaLeitura = 18768
+        ChaveLeitura = 'C:\Users\TI\AppData\Local\FugaTES\QAS110\READ_API_KEY'
+        PortaComando = 18769                                              # ComandoRetryIngressos.Qas110
+    }
 }
 
 $A = $Ambientes[$Ambiente]
@@ -149,6 +175,10 @@ $MarcasPorAmbiente = @{
                  'venda-qas120', 'QAS120')
     'QAS130' = @('"fugates_qas130"', 'fugates_qas130_sd_app', 'fugates_qas130_mm_app',
                  'venda-qas130', 'QAS130')
+    # "fugates_qas110" entre quotes pela mesma razao do QAS120: sem elas casaria dentro de outro
+    # nome. A rota aqui e o sufixo da rota, que serve para as duas formas - a curta e a longa.
+    'QAS110' = @('"fugates_qas110"', 'fugates_qas110_sd_app', 'fugates_qas110_mm_app',
+                 'venda-qas110', 'QAS110')
 }
 
 # ESCREVER JSON SEM BOM, PORQUE O APLICATIVO LE OS BYTES CRUS.

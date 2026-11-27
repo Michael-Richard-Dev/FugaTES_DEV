@@ -1,0 +1,16 @@
+-- FugaTES Incremento 008 Gate 008-A4 (ROLLBACK)
+--
+-- NAO HA ROLLBACK AUTOMATICO, e isto e deliberado.
+--
+-- Devolver a escrita exigiria dizer A QUAL papel ela volta, e a resposta honesta e "a nenhum":
+-- nenhum fluxo do FugaTES escreve em fugates.usuario, e a escrita que o gate A4 tirou do QAS110
+-- era efeito colateral de um "GRANT ON ALL TABLES", nao decisao de ninguem.
+--
+-- Se algum dia um fluxo precisar escrever ali - trocar a propria senha, por exemplo -, a concessao
+-- e para o papel DAQUELE fluxo e nominal, nao a volta em bloco do que havia aqui:
+--
+--   grant insert, update on table fugates.usuario to <papel do fluxo>;
+--   grant usage on sequence fugates.usuario_codigo_usuario_seq to <papel do fluxo>;
+--
+-- Escrever isso aqui como rotina pronta seria deixar o desfazer mais facil do que a decisao.
+select 'Sem rollback automatico: ver o comentario no topo deste arquivo.' as aviso;

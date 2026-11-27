@@ -31,7 +31,7 @@ public static class SapCorporatePrivateIngress
    // Approved for the QAS environments only: this inbound never serves DEV110, which is why the
    // environments are named here even though the port comes from the shared list.
    var bank=AcmEnvironmentBinding.Banco(c);
-   if(!Selected(c)||bank!=AmbientesBanco.Qas120&&bank!=AmbientesBanco.Qas130||
+   if(!Selected(c)||bank!=AmbientesBanco.Qas120&&bank!=AmbientesBanco.Qas130&&bank!=AmbientesBanco.Qas110||
       IngressosPrivadosReceptor.PorAmbiente(bank) is not {} ingress||
       c[Prefix+"Environment"]!=bank.Nome||
       c[Prefix+"ListenerPort"]!=ingress.Porta.ToString(System.Globalization.CultureInfo.InvariantCulture)||

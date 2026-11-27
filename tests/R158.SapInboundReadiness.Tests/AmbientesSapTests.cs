@@ -61,9 +61,36 @@ public sealed class AmbientesSapTests
     /// </summary>
     [Theory]
     [InlineData(Dev, "120")]
-    [InlineData(Qas, "110")]
+    [InlineData(Dev, "130")]
+    [InlineData(Qas, "140")]
     public void Host_de_um_com_client_do_outro_nao_passa(string origem, string client)
         => Assert.False(AmbientesSap.EhAprovado(origem, client));
+
+    /// <summary>
+    /// O PAR (Qas, "110") DEIXOU DE SER CRUZAMENTO EM 26/11/2026: ele e o QAS110.
+    ///
+    /// Este caso estava na teoria acima, como exemplo de host de um com client do outro - e era
+    /// verdade enquanto "110" existia so no DEV. Com o QAS110 ele passou a ser um ambiente
+    /// aprovado, e e por isso que esta aqui em vez de apagado: o que aquele caso protegia era a
+    /// indivisibilidade do par, e ela agora se prova ao contrario.
+    ///
+    /// E O QUE SOBRA DE SEPARACAO ENTRE OS DOIS AMBIENTES DE CLIENT "110" E UMA LETRA no host.
+    /// Entre DEV110 e QAS120 havia duas defesas - origem e client diferentes. Entre DEV110 e
+    /// QAS110 ha uma: trocar a origem nao da recusa, da o OUTRO ambiente aprovado. Por isso o
+    /// par continua conferido inteiro, e por isso os bancos e papeis dos dois nao se tocam.
+    /// </summary>
+    [Fact]
+    public void O_mesmo_client_em_hosts_diferentes_sao_dois_ambientes()
+    {
+        Assert.Equal("DEV110", AmbientesSap.Por(Dev, "110")!.Nome);
+        Assert.Equal("QAS110", AmbientesSap.Por(Qas, "110")!.Nome);
+        // A segunda defesa, igual a do par QAS120/QAS130: credencial de um nao abre o banco do outro.
+        Assert.Empty(AmbientesBanco.Dev110.Papeis.Intersect(AmbientesBanco.Qas110.Papeis));
+        Assert.NotEqual(AmbientesBanco.Dev110.Banco, AmbientesBanco.Qas110.Banco);
+        // E os tres clients do MESMO host continuam sendo tres ambientes distintos.
+        Assert.Equal("QAS120", AmbientesSap.Por(Qas, "120")!.Nome);
+        Assert.Equal("QAS130", AmbientesSap.Por(Qas, "130")!.Nome);
+    }
 
     /// <summary>
     /// As duas URLs diferem por UMA letra: "ds4ci" e "qs4ci". E o tipo de diferenca que passa
