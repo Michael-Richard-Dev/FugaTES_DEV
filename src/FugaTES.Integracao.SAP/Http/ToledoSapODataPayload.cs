@@ -137,6 +137,25 @@ public static partial class ToledoSapODataPayload
     if(!FugaTES.Aplicacao.Servicos.Recebimento.ToledoDeliveryPartners.EntregaVenceuNoIndice(delivery,index))
      w["IdParceiro"]=partner.IdParceiroSap;
    }
+   // A CHAVE DA NF-e SO EXISTE NA ENTRADA, e em saida ela e LIMPA - nao apenas ignorada.
+   //
+   // O ValidateEntryNfe abaixo RETORNA sem olhar quando a direcao nao e "E": ele valida a entrada
+   // e nunca tocou na saida. Entao tudo o que o Guardian pusesse em ChaveAcessoNFe viajava para o
+   // SAP numa pesagem "S". Em 30/11/2026, no QAS110, foi uma chave de 30 digitos - que na entrada
+   // teria sido recusada por SAP_NFE_ACCESS_KEY_INVALID, porque la sao exigidos 44. Ela so passou
+   // porque ninguem olhou.
+   //
+   // O caminho irmao ja fazia certo, e e dele que sai a regra:
+   //   PesagemSapHttpGateway: ChaveAcessoNFe: acm && direction=="E" ? ticket!.ChaveAcessoNFe : null
+   //
+   // LIMPA PARA "", E NAO REMOVE A PROPRIEDADE. A entidade OData do SAP tem forma fixa, e "" e a
+   // forma que os outros campos opcionais ja usam neste mesmo payload (ParceiroCpfCnpj,
+   // ObservacaoPesagem). Remover mudaria a forma do que esta comprovado em producao para resolver
+   // um problema de conteudo.
+   //
+   // Fica FORA do "if(validateEntry)" de proposito: limpar nao e validar, e nao pode depender de
+   // uma bandeira que existe para outro fim.
+   if(direction!="E"&&w.ContainsKey("ChaveAcessoNFe"))w["ChaveAcessoNFe"]="";
    if(validateEntry)ValidateEntryNfe(w,direction);
    if(projection is Projection.Current or Projection.BeforeNameTruncation)foreach(var name in new[]{"PercentualDesdobro","PesoAntesDesconto","PesoAposDesconto"})NormalizeDecimalField(w,name);
    if(projection==Projection.Current){LimitSapName(w,"ParceiroNome",35);LimitSapName(w,"ParceiroEntregaNome",50);}

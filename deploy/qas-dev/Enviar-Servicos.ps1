@@ -68,13 +68,13 @@ foreach ($arquivo in @($IdentityFile, $KnownHosts)) {
 scp -i $IdentityFile -o "UserKnownHostsFile=$KnownHosts" `
     publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
     ambiente-qas.sh `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh mapear-material-acm-qas.sh autorizar-reenvio-acm-qas.sh gerar-corpos-guardian-acm-qas.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/mapear-material-acm-qas.sh ~/autorizar-reenvio-acm-qas.sh ~/gerar-corpos-guardian-acm-qas.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh'
 Write-Host ''
 Write-Host '  # 0) O MOTOR DE ACM NAO VEM PELOS PASSOS ABAIXO. Ele e a unidade'
 Write-Host '  #    fugates-acm-motor-qas e roda de /opt/fugates/releases/FugaTES.ACM/<marca>/'
@@ -198,7 +198,9 @@ Write-Host '    do QAS130 nao servem, e e proposital. O arquivo que o motor de A
 Write-Host '    /etc/fugates/qas110/acm-motor.env, montado pelo proprio instalar-acm-qas.sh no'
 Write-Host '    passo "preparar"; o deploy/qas-dev/atestados-acm-qas110.env e INVENTARIO - nenhum'
 Write-Host '    script o le -, util para saber de antemao o que sera pedido. E os mapeamentos de'
-Write-Host '    parceiro sao dados deste ambiente, um a um com o mapear-parceiro-acm-qas.sh.'
+Write-Host '    parceiro E DE MATERIAL sao dados deste ambiente, um a um, com o'
+Write-Host '    mapear-parceiro-acm-qas.sh e o mapear-material-acm-qas.sh. Sao DOIS: o motor'
+Write-Host '    exige os dois na mesma volta, e aprovar so o parceiro troca o codigo do erro.'
 Write-Host ''
 Write-Host '  ------------------------------------------------------------------'
 Write-Host '  O SERVICO DE COMANDOS DE REENVIO, que e o que o botao "Reenviar" procura.'

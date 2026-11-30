@@ -66,7 +66,7 @@ PACOTE="${PACOTE:-/home/michael/fugates-motor.tgz}"
 # avisa, e a familia de defeito que mais custou neste repositorio.
 #
 # Agora os dois valem o pacote de 26/11/2026, reconstruido com o QAS110.
-SHA_MT='e189a3256d6e67626f537dd2b6c56f838d12a2f765eb0e2ed2972ffc4af6e344'
+SHA_MT='b5cee340b34a07874d96392cdc5bb04d9c2a2b71ecb3d3247ecfd20634297cbb'
 RAIZ_ACM="${RAIZ_ACM:-/opt/fugates/releases/FugaTES.ACM}"
 UNIDADE="${UNIDADE:-$UNIDADE_ACM}"
 # A unidade do motor SD DESTE ambiente. Serve so para saber o DONO quando ainda nao existe motor

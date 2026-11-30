@@ -30,6 +30,27 @@ public sealed class ToledoSapEntryNfeTests
  [Theory][InlineData("E",null)][InlineData("E","")][InlineData("E"," ")][InlineData("1",null)][InlineData("1","")]
  public void Entry_with_no_key_is_blocked_instead_of_fabricating_a_key(string direction,string? key)
  {Assert.Equal("SAP_ENTRY_NFE_ACCESS_KEY_REQUIRED",Assert.Throws<ToledoSapPayloadException>(()=>Prepare(Input(direction,key))).Code);}
+ // A SAIDA LIMPA A CHAVE, e nao apenas deixa de valida-la.
+ //
+ // Em 30/11/2026 o QAS110 mandou ao SAP uma pesagem "S" com a chave que o Guardian pusera no
+ // payload - 30 digitos, que na entrada teria sido recusada por SAP_NFE_ACCESS_KEY_INVALID. Ela
+ // viajou porque o ValidateEntryNfe RETORNA sem olhar quando a direcao nao e "E": ele valida a
+ // entrada e nunca tocou na saida. O caminho irmao (PesagemSapHttpGateway) ja anulava a chave
+ // fora da entrada; este nao.
+ //
+ // A PROPRIEDADE CONTINUA EXISTINDO, vazia: a entidade OData do SAP tem forma fixa, e "" e o que
+ // os outros campos opcionais ja usam. Remover seria mudar a forma comprovada em producao para
+ // resolver um problema de conteudo - por isso o teste exige as duas coisas.
+ [Fact]
+ public void Exit_clears_the_nfe_key_instead_of_forwarding_what_Guardian_sent()
+ {
+  var p=Prepare(Input("S","123654789654123654778966544323"));
+  using var body=JsonDocument.Parse(p.Json);
+  var item=body.RootElement.GetProperty("to_Pesagem")[0];
+  Assert.True(item.TryGetProperty("ChaveAcessoNFe",out var chave));
+  Assert.Equal("",chave.GetString());
+  Assert.Equal("S",body.RootElement.GetProperty("TipoPesagem").GetString());
+ }
  [Theory][InlineData("E")][InlineData("1")]
  public void Missing_property_is_also_blocked_for_entry(string direction)
  {Assert.Equal("SAP_ENTRY_NFE_ACCESS_KEY_REQUIRED",Assert.Throws<ToledoSapPayloadException>(()=>Prepare(Input(direction,omit:true))).Code);}

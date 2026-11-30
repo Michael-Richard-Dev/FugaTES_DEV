@@ -102,16 +102,36 @@ printf '   unidade: %s\n' "$(systemctl is-active "$UNIDADE_ACM" 2>/dev/null)"
 journalctl -u "$UNIDADE_ACM" -n 6 --no-pager 2>/dev/null | grep -E "CYCLE|NO_WORK|ERRO|erro|Exception" | tail -n 4 | sed 's/^/   /'
 
 echo
-echo "6) FALTA APROVAR ALGUM PARCEIRO? (pares parceiro+centro dos contratos recentes)"
-echo "   A linha abaixo ja vai com PARCEIRO e CENTRO preenchidos. O EMISSOR e o unico valor"
-echo "   que voce tem de buscar NO GUARDIAN - este script nao o deriva do padrao dos outros,"
-echo "   e o mapear-parceiro-acm-qas.sh tambem nao: para esse numero nao ha base de comparacao."
+echo "6) FALTA APROVAR ALGUM MAPEAMENTO? (pares dos contratos recentes)"
 echo
+echo "   SAO DOIS, E NAO UM. O motor exige entrada aprovada para o PARCEIRO e para o MATERIAL, na"
+echo "   mesma volta e pela mesma funcao (ResolverScopeMappings). O parceiro e avaliado ANTES,"
+echo "   entao aprovar so ele troca R170_PARTNER_MAPPING_REQUIRED por"
+echo "   R170_MATERIAL_MAPPING_REQUIRED - o erro MUDA de codigo, nao desaparece. Ate 30/11/2026"
+echo "   este passo imprimia so a linha do parceiro, e isso fazia a segunda parada parecer"
+echo "   defeito novo."
+echo
+echo "   As linhas abaixo ja vao preenchidas. O CODIGO DO GUARDIAN - emissor para o parceiro, item"
+echo "   para o material - e o unico valor que voce tem de buscar LA: nem este script nem os"
+echo "   mapeadores o derivam do padrao dos outros, porque para esse numero nao ha base de"
+echo "   comparacao, e o Guardian aceita um codigo alheio sem reclamar (os dois existem)."
+echo
+echo "   parceiros:"
 pg "select distinct coalesce(v.payload_contrato->>'IdParceiro','?'), coalesce(v.payload_contrato->>'Centro','?')
     from fugates.contrato_sap_toledo_versao v
     where v.criado_em > now() - interval '30 days';" \
   | while IFS='|' read -r pa ce; do
       [ -n "${pa:-}" ] && [ "$pa" != '?' ] || continue
-      echo "   sudo bash ~/mapear-parceiro-acm-qas.sh conferir AMB=$NOME PARCEIRO=$pa CENTRO=$ce EVIDENCIA=$NOME-ACM-$(date -u +%Y%m%d) EMISSOR="
+      echo "      sudo bash ~/mapear-parceiro-acm-qas.sh conferir AMB=$NOME PARCEIRO=$pa CENTRO=$ce EVIDENCIA=$NOME-ACM-$(date -u +%Y%m%d) EMISSOR="
     done
-echo "   (acrescente o codigo do emissor no fim da linha, depois de EMISSOR=)"
+echo "      (acrescente o codigo do emissor no fim, depois de EMISSOR=)"
+echo
+echo "   materiais:"
+pg "select distinct coalesce(v.payload_contrato->>'Material','?'), coalesce(v.payload_contrato->>'Centro','?')
+    from fugates.contrato_sap_toledo_versao v
+    where v.criado_em > now() - interval '30 days';" \
+  | while IFS='|' read -r ma ce; do
+      [ -n "${ma:-}" ] && [ "$ma" != '?' ] || continue
+      echo "      sudo bash ~/mapear-material-acm-qas.sh conferir AMB=$NOME MATERIAL=$ma CENTRO=$ce EVIDENCIA=$NOME-ACM-$(date -u +%Y%m%d) CODIGO="
+    done
+echo "      (acrescente o codigo do item no Guardian no fim, depois de CODIGO=)"

@@ -142,6 +142,82 @@ publicada quando ela estava. O `.NET` lê as duas fontes e a linha de comando ga
 `instalar-servicos-qas.sh preparar` passou a escrever a chave como `false` no arquivo — para ela
 existir, visível, em vez de ser invisível como foi aqui.
 
+### 30/11/2026 — o primeiro contrato e a primeira ordem de venda
+
+O SAP postou o contrato `0000000049` às 11:59 e o Guardian recebeu a ordem de venda `216/10`.
+Nenhum dos dois atravessou de primeira, e as paredes foram **todas diferentes** — vale a lista,
+porque cada uma tinha sintoma parecido e causa distinta.
+
+| o que parou | causa real |
+|---|---|
+| contrato em `R170_PARTNER_MAPPING_REQUIRED` | faltavam **dois** mapeamentos, parceiro e material |
+| contrato seguia parado após aprová-los | o motor não reprocessa erro com `erro_reprocessavel=false` |
+| reenvio manual recusado com `BUSY` | `AGUARDANDO_REPROCESSAMENTO` bloqueia por si só; a recuperação exige versão **imaculada** |
+| ordem de venda recusada com HTTP 400 | **o Guardian não tinha o item `4000313`** |
+| ordem seguia parada após cadastrar o item | a linha `RECUSADO` faz o motor pular a chave para sempre |
+
+**Desfecho.** Contrato e protocolo do ACM foram criados **à mão** no Guardian (contrato sequencial
+`1671`, protocolo `197`), porque o reenvio manual não alcança uma integração que já tem journal.
+A ordem de venda virou o protocolo `198` **sozinha**, depois de o item ser cadastrado e a chave
+liberada — e isso prova o fluxo de SD de ponta a ponta.
+
+**Duas lacunas de desenho ficaram expostas, e nenhuma é do QAS110:**
+
+1. **recusa do Guardian é terminal no SD.** `RegistroProtocolosSdPostgreSql.LerAsync` lê a tabela
+   inteira, sem filtrar estado, e o worker pula toda chave conhecida. Uma recusa por cadastro
+   faltante — o caso mais comum e o mais fácil de corrigir — só volta a ser tentada com `delete`
+   no banco. Em produção isso é frágil;
+2. **o reenvio manual nunca foi exercitado.** Os três `approvals.json` estão vazios, não existe
+   `normalConfigurationFile` em ambiente nenhum, e montar a autorização exigiu vencer quatro
+   portões não documentados: camelCase no JSON das opções, o par SAP na configuração base, a URL
+   do Guardian e as credenciais por arquivo restrito. O `autorizar-reenvio-acm-qas.sh` faz isso
+   hoje, mas o alvo precisa ser uma versão nova do contrato, não a travada.
+
+**E um defeito real foi corrigido**: a chave da NF-e viajava ao SAP numa pesagem de saída. Ver
+`ToledoSapODataPayload` e o teste `Exit_clears_the_nfe_key_instead_of_forwarding_what_Guardian_sent`.
+
+### O reenvio manual, e por que ele não recupera o primeiro contrato
+
+Levantado em 30/11/2026, com o contrato `0000000049` parado em
+`R170_PARTNER_MAPPING_REQUIRED`. O mapeamento de parceiro foi aprovado e **o contrato continuou
+parado**: aprovar o mapeamento abre o portão, não empurra o contrato por ele. Quem reprocessa um
+contrato com `erro_reprocessavel=false` é o reenvio manual, e o motor automático nunca volta nele
+— `NO_WORK` a cada volta, com a projeção intacta em `11:59`.
+
+**O contrato É elegível.** Todas as condições do segundo ramo de `AcmManualRetry.SafeToSupersede()`
+fecham: `estado=AGUARDANDO_REPROCESSAMENTO`, `fencing_token=1`, uma tentativa com `desfecho=FALHA`,
+`fase_envio=RESULTADO_RECEBIDO`, etapa e erro exatos, `worker` e `lease` nulos, e o fingerprint da
+integração igual ao da versão.
+
+**O que falta é um número que o ambiente não tem.** Como o contrato não traz `Item`, o
+`profile.Validate` força `AllowedStage=SoapOnly`; e para esse estágio o `ApproveNormal` preenche
+`ManualRecoveryScope`, o que faz `AcmGuardianEmitterResolver.UsesDynamic` devolver **true
+incondicionalmente** e exige `DynamicEmitterSignatureId > 0`. No QAS110 ele é `0`.
+
+Daí a consequência que surpreende: **o reenvio manual não usa a tabela de mapeamentos.** Ele
+resolve o emissor consultando o Guardian na hora, com a assinatura declarada — por desenho, a
+recuperação manual não confia na tabela estática, ela relê a fonte. O mapeamento aprovado vale para
+o **motor**, nos contratos novos.
+
+**E isto NÃO é defeito de replicação do QAS110.** Conferido em 30/11/2026: o QAS120 e o QAS130
+também têm `DynamicEmitterSignatureId=0`, e os três `approvals.json` estão em `[]`. O reenvio
+manual nunca foi exercitado em ambiente nenhum — não é peça que o QAS110 perdeu ao ser replicado,
+é peça que ninguém montou ainda. A consequência vale para produção: **hoje não há caminho
+exercitado para recuperar um contrato barrado por falta de cadastro**, e um dia vai haver um.
+
+Para destravar é preciso **uma assinatura do Guardian** — o mesmo artefato que o
+`instalar-mm-qas.sh` pede ao falar de `MASTERDATA=1`. Com ela, o resto está mapeado e é construível:
+
+| peça | estado |
+|---|---|
+| `approvals.json` dos três ambientes | `[]` — **nenhum reenvio jamais foi autorizado em lugar nenhum** |
+| `normalConfigurationFile` | não existe em nenhum ambiente; seria o primeiro |
+| campos que faltam no perfil | `contract` e `normalConfigurationFile` (o instalador escreve só sete chaves) |
+| `GuardianEnvironment` / as três evidências | já corretos no `acm-motor.env` (`HML`, `QAS110-ACM-20261127`) |
+| digest da aprovação | obtido em **duas voltas**: aprovação provisória com digest de forma válida destrava a prévia, que devolve o `snapshot.Digest()` real |
+| prévia | `GET 127.0.0.1:18769/api/v1/acm/manual-retry/<id>/preview`, `Authorization: Bearer` com o `command.key` |
+| formato dos hashes | 64 hex **MAIÚSCULOS** (`Hash()` recusa minúsculas) |
+
 ### O MM, instalado em 30/11/2026
 
 | peça | estado |
