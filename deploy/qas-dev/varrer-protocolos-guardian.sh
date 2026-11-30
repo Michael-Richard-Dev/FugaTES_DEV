@@ -227,8 +227,12 @@ if [ "$COM" != 0 ]; then
   echo "AS QUE JA TEM PROTOCOLO nao se resolvem apagando a linha: apagar manda o pedido de novo e"
   echo "cria um SEGUNDO protocolo. Elas sao caso de CONCILIACAO - gravar o id que ja existe:"
   echo
+  echo "   Uma execucao por linha, e o conciliar CONFERE o protocolo no Guardian antes de gravar -"
+  echo "   referencia, ambiente (1006) e item (1009) -, entao um id trocado aqui nao vira registro"
+  echo "   errado. Rode primeiro com 'conferir', que nao altera nada."
+  echo
   while IFS='|' read -r pedido item chave proto; do
-    echo "   pedido $pedido item $item  ->  protocolo $proto   (chave $chave)"
+    echo "  sudo bash ~/conciliar-preso-mm-qas.sh conferir AMB=$NOME PEDIDO=$pedido ITEM=$item PROTOCOLO=$proto"
   done < "$CONCILIAR"
   echo
 fi
