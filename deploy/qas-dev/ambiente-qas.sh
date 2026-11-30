@@ -135,4 +135,30 @@ MM_DIR_PADRAO="/var/lib/fugates-mm-$SUF_UNIDADE"
 # bloqueado depois, em tempo de execucao, com SD_RETORNO_ROTA_DE_OUTRO_AMBIENTE: um codigo que fala
 # de "outro ambiente" sobre uma rota que e deste.
 ROTA_RETORNO_SD="${ROTA_RETORNO_SD:-/venda-$SUF_ROTA}"
-[ "$NOME" = QAS110 ] && ROTA_RETORNO_SD="/api/guardian/set26/callback/venda-qas110"
+# ESTE if NAO PODE SER UM "&&", E O MOTIVO NAO E ESTILO.
+#
+# A linha era:
+#
+#   [ "$NOME" = QAS110 ] && ROTA_RETORNO_SD="/api/guardian/set26/callback/venda-qas110"
+#
+# Sendo a ULTIMA linha de um arquivo que e SOURCED, o status dela e o status do source. Com
+# NOME=QAS110 o teste da 0 e tudo segue; com QAS120 ou QAS130 o "&&" curto-circuita, o compound
+# retorna 1, o ". ambiente-qas.sh" retorna 1 - e no chamador com "set -e" o script MORRE ALI,
+# sem imprimir uma linha.
+#
+# Em 30/11/2026 isso derrubou o instalar-mm-qas.sh no QAS120 em silencio, com exit 1 e saida
+# vazia, inclusive no "conferir", que nao altera nada. Levou um rastreio com "bash -x" para
+# aparecer, porque nao havia o que ler. E nao era um script: eram ONZE, todos os que carregam
+# esta tabela com "set -euo pipefail" - instalar-acm, instalar-comando, instalar-leitura,
+# instalar-mm, instalar-release-acm, instalar-rotas, instalar-servicos, liberar-ip,
+# ligar-ingresso-sap, mapear-material e mapear-parceiro. Todos quebrados para DOIS dos tres
+# ambientes, desde que o QAS110 nasceu, por uma linha que so olhava para o QAS110.
+#
+# Um "if" com condicao falsa retorna 0. E o "true" do fim fecha a classe inteira: nenhuma linha
+# futura acrescentada aqui decide, pelo seu proprio resultado, se o chamador continua vivo.
+if [ "$NOME" = QAS110 ]; then
+  ROTA_RETORNO_SD="/api/guardian/set26/callback/venda-qas110"
+fi
+
+# O STATUS DESTA TABELA E SEMPRE 0. Ver o comentario acima - nao remova.
+true
