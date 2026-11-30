@@ -475,3 +475,19 @@ por árvores de build distintas (`FugaTES_DEV` e `C:\Users\TI\Documents\ChatGPT\
 `SERVICE_ARGV_REJECTED` e `Rollback: NOT_REQUIRED`) e o `fugates-callback-qas130`, parado de
 propósito. Com o callback do QAS130 fora do ar, aquele ambiente não recebe nada — motores rodam,
 nada chega.
+
+### QAS120 desativado em 30/11/2026
+
+O operador aposentou o ambiente. As seis unidades foram paradas e desabilitadas —
+`fugates-callback-qas`, `fugates-sd-protocolo-qas`, `fugates-acm-motor-qas`,
+`fugates-leitura-qas`, `fugates-mm-qas-purchase-orders`, `fugates-acm-manual-retry-qas` —
+mais a `fugates-mm-qas.service`, duplicata que nunca pôde funcionar.
+
+**O banco `fugates_qas` e os papéis ficaram.** Desativar serviço é reversível; derrubar banco
+não é, e o ambiente continua recebendo as melhorias baratas que valem para os três.
+
+Ao mexer nessas unidades por nome, **nunca** usar glob do tipo `fugates-*-qas*`: o QAS120 é o
+único sem número, então o glob pega QAS110 e QAS130 também. Nomear uma a uma, como foi feito.
+
+As rotas nginx do QAS120 seguem publicadas e agora respondem 502. Removê-las é
+`instalar-rotas-qas.sh reverter AMB=QAS120`, e não foi feito.
