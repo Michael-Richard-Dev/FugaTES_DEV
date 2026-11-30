@@ -107,6 +107,68 @@ reescritos, porque aquele par deixou de ser cruzamento e passou a ser este ambie
 | comandos `fugates-acm-manual-retry-qas110` | ativo, porta **18769**, aprovações em `[]` |
 | desktop `C:\FugaTES_QAS110` | binários com QAS110, login autenticando, túnel de leitura de pé |
 | motor ACM `fugates-acm-motor-qas110` | ativo, recorte automático desde `2026-11-27T16:31:26Z`, `DB_AVAILABLE` a cada ciclo |
+| motor MM `fugates-mm-qas110-purchase-orders` | ativo desde 30/11/2026, `snapshot.json` no primeiro ciclo, masterdata desligada |
+
+### O SD, conferido em 30/11/2026
+
+O fluxo de SD está pronto de ponta a ponta — mais pronto que o de ACM, porque **não tem tabela de
+mapeamento para aprovar**. As guardas do `MapeadorProtocoloSd` conferem a linha da ordem (item,
+recebedor, centro, referência) e a rota de retorno byte a byte; quando a lista de cadastro do
+Guardian está vazia, a decisão fica com o Guardian, nunca liberada por falta de informação.
+
+| peça | estado |
+|---|---|
+| rota da devolutiva | `GET /api/guardian/set26/callback/venda` = **200** no receptor |
+| `SdInbound:DevolutivaEnabled` | **`true`, na linha da unidade** — não no `callback.env` |
+| vínculo da devolutiva | `ConnectionStrings__Toledo`, papel de **ACM**, `pg.pass` modo 600 |
+| concessões do papel de ACM | `INSERT,SELECT,UPDATE` em `devolutiva_sd_pesagem` e `protocolo_sd_ordem_venda` |
+| motor `SdProtocolo:Enabled` | `true`, varredura a cada 3 min, `0 linha(s) lidas` (sem ordem no SAP) |
+| `SdProtocolo:RemessaAutomatica` | **`true`** — herdado do DEV110 e **mantido por decisão do operador em 30/11/2026** |
+| `SdProtocolo:SaidaAutomatica` | ausente, logo **`false`** — o passo que não se desfaz exige clique |
+| protocolos e devolutivas no banco | `0` e `0` |
+
+**A `RemessaAutomatica` ligada é escolha, não descuido.** No código ela nasce desligada, porque
+escreve documento no SAP; aqui ela veio `true` do DEV110 pela herança de valores efetivos — a
+mesma herança que trouxe o `LoopbackOnly` e causou o 404 do SAP. Em 30/11/2026 o operador foi
+avisado e decidiu **mantê-la ligada**, para exercitar o automático de ponta a ponta neste
+ambiente. Então: na primeira pesagem que o Guardian devolver, o motor cria a remessa, ajusta e
+grava o texto da NF-e sozinho. A `SaidaAutomatica`, que é o passo que não se desfaz, continua
+desligada e exige clique. Quem for "corrigir" esta linha para `false` depois, leia isto primeiro.
+
+**A chave da devolutiva estar na linha da unidade, e não no arquivo, custou uma conclusão errada
+em 29/11/2026**: um `grep` no `callback.env` não a encontra, e eu afirmei que a rota não estava
+publicada quando ela estava. O `.NET` lê as duas fontes e a linha de comando ganha. Por isso o
+`ligar-devolutiva-sd-qas.sh` confere **os dois lugares** e imprime qual é o efetivo, e o
+`instalar-servicos-qas.sh preparar` passou a escrever a chave como `false` no arquivo — para ela
+existir, visível, em vez de ser invisível como foi aqui.
+
+### O MM, instalado em 30/11/2026
+
+| peça | estado |
+|---|---|
+| unidade `fugates-mm-qas110-purchase-orders` | **ativa**, `snapshot.json` escrito no primeiro ciclo |
+| `mm-runtime.json` | `/etc/fugates/qas110/`, `Enabled: true`, intervalo 180 s, corte 01/11/2026 |
+| par SAP na unidade | origem do QAS, `Sap__SapClient=110` |
+| banco e papel | `fugates_qas110` + `fugates_qas110_mm_app` |
+| diretório de estado | `/var/lib/fugates-mm-qas110` (quinta coluna de `MmRetryPolicyFile`) |
+| credencial do banco | `~/.fugates-mm-qas110/config/database.credential.json`, `-r--------` de `fugates-http` |
+| `MasterdataValidationEnabled` | `false` — exige assinatura Guardian **deste** ambiente |
+| `CallbackUrl` | `https://webhook.site/4b09…`, **o mesmo do QAS120 e do QAS130** |
+
+**O `CallbackUrl` compartilhado é escolha consciente, e contraria o cabeçalho do próprio
+instalador**, que diz que ele é de cada ambiente "de propósito: dois ambientes devolvendo no mesmo
+endereço misturariam as devolutivas, e separar não custa nada". O QAS120 e o QAS130 já usavam o
+mesmo UUID — o QAS130 nasceu copiando o do QAS120 —, e em 30/11/2026 o operador foi informado e
+optou por repetir o valor no QAS110 em vez de separar. Consequência registrada: a devolutiva de
+pesagem do MM dos três QAS cai no mesmo balde público, e nenhuma delas volta para o FugaTES.
+Separar é trocar uma linha no `mm-runtime.json`.
+
+**Dois defeitos de instalador corrigidos no mesmo dia, achados aqui.** O `chmod 0400` impresso pelo
+script falhava com `cannot access '*.json'`: o glob é expandido pelo shell de quem chama, antes do
+`sudo`, e o diretório nasce `0700` de `fugates-http`, que o operador não lista — agora vai dentro de
+um `bash -c`. E a saída terminava com "Nada foi alterado" duas linhas depois de "`mm-runtime.json`
+criado"; isso importava porque o `aplicar` seguinte **preserva** o runtime existente, e quem lesse a
+frase e voltasse com `MASTERDATA=1` seria recusado por um arquivo que acreditava não existir.
 
 ### O ACM, e o que ficou deliberadamente sem aprovação
 

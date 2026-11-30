@@ -264,6 +264,9 @@ aplicar)
 EOF
     chmod 0640 "$RUNTIME"; chown root:"$U" "$RUNTIME" 2>/dev/null || true
     echo "== $RUNTIME criado"
+    # Lembra que ESTE arquivo foi escrito, para a saida nao terminar dizendo "Nada foi alterado"
+    # quando ele acabou de nascer. Ver o bloco das credenciais mais abaixo.
+    CRIEI_RUNTIME=1
   fi
 
   # O PAPEL DE MM PRECISA ESTAR NO PASSFILE, como o ACM e o SD.
@@ -328,14 +331,34 @@ EOF
     echo
     if [ "$MASTERDATA" = 1 ]; then
       echo "   # a politica de retry, com a assinatura Guardian DO $NOME - nao a copia crua do DEV,"
-      echo "   # que faria o QAS assinar como o DEV:"
-      echo "   ID=<o id do $NOME>   # troque antes de colar a linha de baixo"
-      echo "   printf '{\"enabled\":true,\"guardianSignatureId\":%d}\n' \"\$ID\" | sudo tee $CONFIG_MM/retry-policy.json > /dev/null"
+      echo "   # que faria o QAS assinar como o DEV. O id e PEDIDO, e nao deixado como <...>:"
+      echo "   # entre aspas angulares ele nao e exemplo, e uma linha que o bash recusa, porque"
+      echo "   # \"<\" abre redirecionamento de entrada."
+      echo "   read -rp 'id da assinatura Guardian do $NOME: ' ID && printf '{\"enabled\":true,\"guardianSignatureId\":%d}\n' \"\$ID\" | sudo tee $CONFIG_MM/retry-policy.json > /dev/null"
       echo
     fi
-    echo "   sudo chown -R $U:$U $CONFIG_MM && sudo chmod 0400 $CONFIG_MM/*.json"
+    # O chmod VAI DENTRO DE UM bash -c, e nao solto depois do sudo.
+    #
+    # Em 30/11/2026, no QAS110, a linha "sudo chmod 0400 $CONFIG_MM/*.json" falhou com "cannot
+    # access '.../*.json'". O glob e expandido pelo shell de QUEM CHAMA, antes do sudo - e o
+    # diretorio acabou de ser criado 0700 de $U, que o operador nao consegue listar. Sem
+    # expansao o chmod recebe a string "*.json" literal. Dentro do bash -c a expansao acontece
+    # como root, que le o diretorio.
+    echo "   sudo chown -R $U:$U $CONFIG_MM && sudo bash -c 'chmod 0400 $CONFIG_MM/*.json'"
     echo
-    echo "Nada foi alterado."
+    # NAO DIZER "nada foi alterado" QUANDO ALGO FOI.
+    #
+    # Em 30/11/2026 esta saida terminava assim duas linhas depois de "== $RUNTIME criado", e o
+    # arquivo estava criado mesmo. A frase importa porque o proximo aplicar PRESERVA o runtime
+    # existente: quem a lesse e voltasse com MASTERDATA=1 seria recusado por um arquivo que
+    # acreditava nao existir.
+    if [ "${CRIEI_RUNTIME:-0}" = 1 ]; then
+      echo "O $RUNTIME FOI criado - e so ele. Nenhuma unidade foi escrita nem iniciada, e o"
+      echo "proximo aplicar vai PRESERVAR esse arquivo: se precisar de outro MASTERDATA, apague-o"
+      echo "antes ou o aplicar recusa por divergencia."
+    else
+      echo "Nada foi alterado."
+    fi
     CONCLUIDO=1; exit 1
   fi
   echo "== os dois arquivos de credencial do QAS existem e declaram a identidade do $NOME"

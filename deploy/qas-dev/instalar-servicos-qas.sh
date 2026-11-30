@@ -476,6 +476,28 @@ preparar)
         echo "SapInbound__PrivateIngress__ApprovalReference=<PREENCHER_APROVACAO_SAP>"
         echo "# Os enderecos permitidos NAO entram aqui: quem os escreve e o liberar-ip-qas.sh,"
         echo "# que mexe nas tres camadas de uma vez (firewall, nginx e esta lista)."
+
+        # A DEVOLUTIVA DE SD, PELO MESMO MOTIVO E COM O MESMO SINTOMA.
+        #
+        # No DEV a devolutiva de SD nao roda no receptor: ela tem unidade propria, na porta 18086,
+        # com /etc/fugates/sd-devolutiva.env. Entao esta chave nao existe no callback.env do DEV,
+        # nao ha de onde herda-la, e nenhum instalador a escrevia - no QAS120 e no QAS130 alguem a
+        # pos a mao. O QAS110 foi o primeiro a nascer sem ela.
+        #
+        # E a falta se disfarca: o Program.cs so mapeia a rota /venda se o repositorio existir no
+        # container, e ele so e registrado com esta chave em true. Sem ela o Guardian recebe 404,
+        # como se a rota nunca tivesse sido instalada.
+        #
+        # VAI COMO false, E NAO true. Diferente das duas do SAP acima, esta nao e derivavel do
+        # ambiente: ligar a devolutiva exige que o papel de ACM tenha escrita nas duas tabelas do
+        # SD, e isso e uma conferencia no banco, nao um valor que se calcula aqui. Com false a
+        # chave fica VISIVEL - que e o que faltava - e explicitamente desligada. Quem liga e o
+        # ligar-devolutiva-sd-qas.sh, que confere o vinculo e as concessoes antes.
+        echo "#"
+        echo "# A devolutiva de SD. Com false a rota /venda NAO e publicada (404 no Guardian)."
+        echo "# Para ligar: sudo ./ligar-devolutiva-sd-qas.sh aplicar AMB=$NOME - ele confere o"
+        echo "# vinculo dedicado e a escrita do papel de ACM nas tabelas do SD antes de escrever."
+        echo "SdInbound__DevolutivaEnabled=false"
       fi
     } > "$ARQ"
     chmod 0640 "$ARQ"
