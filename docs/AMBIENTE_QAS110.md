@@ -491,3 +491,28 @@ Ao mexer nessas unidades por nome, **nunca** usar glob do tipo `fugates-*-qas*`:
 
 As rotas nginx do QAS120 seguem publicadas e agora respondem 502. Removê-las é
 `instalar-rotas-qas.sh reverter AMB=QAS120`, e não foi feito.
+
+### As rotas do QAS120, e por que o reverter não serve para tirá-las
+
+O `instalar-rotas-qas.sh reverter` **não é um desfazer de rotas**: ele faz `cat` da cópia por cima
+do arquivo **inteiro**, e leva embora tudo o que entrou depois dela. Medido em 30/11/2026, antes de
+usá-lo: a cópia mais recente tinha 6 rotas curtas e o arquivo no ar tinha 9 — três por ambiente. As
+três que faltavam eram as do **QAS110**. Ele apagaria as rotas do ambiente que acabara de subir,
+mais as liberações de IP feitas desde a cópia — o próprio script cita o `10.200.2.19`, do servidor
+de aplicação do SAP, que em 07/11 quase foi embora assim.
+
+Para isso existe o `aposentar-rotas-qas.sh`. Ele acha os blocos de um ambiente por **três sinais em
+união**, e não só pelo nome: sufixo do `location`, `access_log` com `-<suf>.log`, e `proxy_pass`
+para a porta do receptor. O nome sozinho não basta, e isso foi medido: o QAS120 tinha uma rota
+`/api/guardian/set26/callback/recebimento-qas` — sufixo `-qas`, sem número, sobrevivente de antes
+de a convenção se firmar. Pelo nome parecia de ninguém; pelo log (`-qas120.log`) e pela porta
+(`18087`) era dele. **Sete rotas, não seis.**
+
+Ele conta chaves em vez de parar na primeira `}`, porque cada bloco tem um `limit_except` dentro;
+leva as linhas de comentário imediatamente acima junto, para não sobrar comentário descrevendo
+bloco que não existe; valida com `nginx -t` e devolve a cópia sozinho se o nginx recusar; e imprime
+o retrato de antes e depois, que é a prova.
+
+Executado em 30/11/2026: saíram as 7 do QAS120, ficaram 18 — as 6 base/DEV110, as 6 do QAS110 e as
+6 do QAS130 —, e o relatório não registrou nada entrando. Cópia em
+`/var/backups/fugates/nginx/fugates-hml-http.conf.antes-aposentar-QAS120-20261130T220339Z`.

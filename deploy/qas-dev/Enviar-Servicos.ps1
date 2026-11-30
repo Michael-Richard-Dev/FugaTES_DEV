@@ -68,13 +68,13 @@ foreach ($arquivo in @($IdentityFile, $KnownHosts)) {
 scp -i $IdentityFile -o "UserKnownHostsFile=$KnownHosts" `
     publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
     ambiente-qas.sh `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh mapear-material-acm-qas.sh autorizar-reenvio-acm-qas.sh gerar-corpos-guardian-acm-qas.sh liberar-protocolo-sd-qas.sh conciliar-acm-qas.sh gerar-normal-options-acm.sh conferir-paridade-ambientes.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh mapear-material-acm-qas.sh autorizar-reenvio-acm-qas.sh gerar-corpos-guardian-acm-qas.sh liberar-protocolo-sd-qas.sh conciliar-acm-qas.sh gerar-normal-options-acm.sh conferir-paridade-ambientes.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh aposentar-rotas-qas.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/mapear-material-acm-qas.sh ~/autorizar-reenvio-acm-qas.sh ~/gerar-corpos-guardian-acm-qas.sh ~/liberar-protocolo-sd-qas.sh ~/conciliar-acm-qas.sh ~/gerar-normal-options-acm.sh ~/conferir-paridade-ambientes.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/mapear-material-acm-qas.sh ~/autorizar-reenvio-acm-qas.sh ~/gerar-corpos-guardian-acm-qas.sh ~/liberar-protocolo-sd-qas.sh ~/conciliar-acm-qas.sh ~/gerar-normal-options-acm.sh ~/conferir-paridade-ambientes.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh ~/aposentar-rotas-qas.sh'
 Write-Host ''
 Write-Host '  # 0) O MOTOR DE ACM NAO VEM PELOS PASSOS ABAIXO. Ele e a unidade'
 Write-Host '  #    fugates-acm-motor-qas e roda de /opt/fugates/releases/FugaTES.ACM/<marca>/'
@@ -262,7 +262,21 @@ Write-Host '  completo - nao basta "o servico subiu".'
 Write-Host ''
 Write-Host '  Para desfazer:  sudo bash ~/mapear-parceiro-acm-qas.sh reverter AMB=QAS130'
 Write-Host ''
-Write-Host 'Para desfazer, em qualquer ponto:'
-Write-Host '  sudo ~/instalar-rotas-qas.sh reverter      # devolve o nginx'
+Write-Host 'Para desfazer:'
 Write-Host '  sudo ~/instalar-servicos-qas.sh reverter   # remove as unidades do QAS'
-Write-Host 'Nenhum dos dois toca no DEV110.'
+Write-Host ''
+Write-Host '  E AS ROTAS? O "instalar-rotas-qas.sh reverter" NAO e um desfazer das rotas: ele faz'
+Write-Host '  cat da copia por cima do arquivo INTEIRO, e leva embora tudo o que entrou nele depois'
+Write-Host '  daquela copia. MEDIDO EM 30/11/2026, ao aposentar o QAS120: a copia mais recente tinha'
+Write-Host '  6 rotas curtas e o arquivo no ar tinha 9 - tres por ambiente. As tres que faltavam eram'
+Write-Host '  as do QAS110. Ele apagaria as rotas do QAS110, e as liberacoes de IP do liberar-ip-qas.sh'
+Write-Host '  (em 07/11 quase levou o 10.200.2.19, do servidor de aplicacao do SAP, e os contratos'
+Write-Host '  parariam de chegar). Use-o para voltar o arquivo no tempo, e nunca para tirar uma rota.'
+Write-Host ''
+Write-Host '  Para tirar as rotas de UM ambiente sem tocar nas dos outros:'
+Write-Host '    sudo ~/aposentar-rotas-qas.sh conferir AMB=QAS120   # nada e alterado'
+Write-Host '    sudo ~/aposentar-rotas-qas.sh remover  AMB=QAS120'
+Write-Host '  Ele acha os blocos por tres sinais - nome, access_log e porta do receptor -, remove um'
+Write-Host '  a um, valida com nginx -t, devolve a copia se o nginx recusar, e imprime o retrato de'
+Write-Host '  antes e depois: a prova de que so as rotas daquele ambiente sairam.'
+Write-Host 'Nenhum deles toca no DEV110.'
