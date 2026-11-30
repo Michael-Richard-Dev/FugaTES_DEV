@@ -155,6 +155,7 @@ echo
 printf '   %-12s %-5s %-14s %-9s %s\n' PEDIDO ITEM REFERENCIA PROTOCOLO OBSERVACAO
 COM=0; SEM=0; AMBIGUOS=0
 CONCILIAR="$TRAB/conciliar.txt"; : > "$CONCILIAR"
+LIBERAR="$TRAB/liberar.txt"; : > "$LIBERAR"
 while IFS='|' read -r pedido item chave ref; do
   [ -n "$pedido" ] || continue
   # Exige referencia E ambiente E item. Ver o cabecalho: a referencia nao tem nem um nem o outro.
@@ -182,13 +183,16 @@ while IFS='|' read -r pedido item chave ref; do
       AMBIGUOS=$((AMBIGUOS+1))
     elif [ -n "$outro_item" ]; then
       printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "o protocolo do pedido e de $outro_item - nao desta linha"
-      SEM=$((SEM+1))
+      printf '%s|%s|%s
+' "$pedido" "$item" "$chave" >> "$LIBERAR"; SEM=$((SEM+1))
     elif [ -n "$outro_amb" ]; then
       printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "existe, mas com ambiente $outro_amb - nao desta linha"
-      SEM=$((SEM+1))
+      printf '%s|%s|%s
+' "$pedido" "$item" "$chave" >> "$LIBERAR"; SEM=$((SEM+1))
     else
       printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "nao achado na faixa varrida"
-      SEM=$((SEM+1))
+      printf '%s|%s|%s
+' "$pedido" "$item" "$chave" >> "$LIBERAR"; SEM=$((SEM+1))
     fi
   fi
 done <<EOF
@@ -257,8 +261,26 @@ if [ "$SEM" != 0 ]; then
     echo "   [ok ] o maior id com resposta ($MAIOR) esta abaixo do teto ($ID_ATE): a faixa cobriu tudo"
   fi
   echo
-  echo "   Com os tres [ok], essas linhas sao seguramente liberaveis - o triar-presos-mm-qas.sh"
-  echo "   imprime o comando de cada uma, um pedido por vez."
-  echo
+  if [ "$QF" = 0 ] && [ "$AMBIGUOS" = 0 ] && [ "$MAIOR" != "$ID_ATE" ]; then
+    # QUEM IMPRIME O COMANDO E QUEM TEM A PROVA, e a prova e desta varredura.
+    #
+    # O texto daqui mandava usar o triar-presos-mm-qas.sh, e isso estava ERRADO: a triagem
+    # classifica por existencia de CADASTRO, e uma linha pode ter emissor e material confirmados
+    # (ou seja, cair no balde "conferir no Guardian" dela) e ainda assim nao ter protocolo nenhum.
+    # Foi o caso dos pedidos 4500000030 e 4500000031 em 30/11/2026: a triagem nao os listava como
+    # liberaveis, e quem provou a ausencia deles foram as tres condicoes acima.
+    echo "   Os tres [ok]: a ausencia e conclusiva, e estas linhas sao liberaveis. Apagar devolve o"
+    echo "   pedido ao ciclo, e agora o ciclo grava o desfecho. Um comando por pedido - a clausula"
+    echo "   repete a assinatura inteira, para nao atingir linha que tenha mudado no meio:"
+    echo
+    while IFS='|' read -r pedido item chave; do
+      echo "  sudo -u postgres psql -p 5433 -d $BANCO -c \"delete from fugates.protocolo_mm_pedido_compra where chave_natural='$chave' and estado='INDETERMINADO' and http_status is null and protocolo_id is null and mensagem_segura like 'Reservado antes do POST%'\""
+    done < "$LIBERAR"
+    echo
+  else
+    echo "   Enquanto houver um [NAO] acima, a ausencia NAO e conclusiva e eu nao imprimo comando de"
+    echo "   liberacao. Resolva o que esta marcado e rode de novo."
+    echo
+  fi
 fi
 echo "Nada foi alterado."
