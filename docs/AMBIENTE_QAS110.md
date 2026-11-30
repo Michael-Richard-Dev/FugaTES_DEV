@@ -434,3 +434,44 @@ um ambiente de qualidade.
   gravada não diz se o POST saiu.
 - O `RetryCommandsEnabled` continua **falso** nos QAS (fixo no instalador), então o botão de
   reenvio da tela segue indisponível. Ligá-lo exige os atestados do operador.
+
+### O que a paridade encontrou, rodada em 30/11/2026
+
+A seção 3 do `conferir-paridade-ambientes.sh` engana à primeira vista: as dezenas de linhas
+"falta em: DEV110" **não** significam que o DEV tenha menos privilégio. É o contrário — os papéis
+`acm` e `sd` dos QAS recebem `GRANT ... UPDATE ON ALL TABLES` pela lista plana, o que aparece em
+`column_privileges` como *todas* as colunas; o DEV tem o desenho de privilégio mínimo das
+migrações. Ou seja: **os QAS não implementam esse desenho**. Estão sobre-privilegiados em
+`acm`/`sd` e estavam sub-privilegiados em `mm`. Uma causa só, dois sinais opostos.
+
+Alinhar `acm`/`sd` ao desenho mínimo é trabalho deliberado e com risco real de quebra — exige
+replicar o conjunto exato de colunas de cada migração, tabela por tabela. Fica registrado como
+decisão, não como pendência de correr.
+
+**O achado acionável** foi a mesma falha do MM, intacta, em outro papel: o `sap_inbound` dos três
+QAS não tinha `UPDATE(ultima_versao)` em `contrato_sap_toledo_identidade`, que o do DEV tem.
+
+Ele estava **dormente**: nada se conecta como `sap_inbound` hoje — nem nos QAS, nem no DEV — e a
+ingestão de contratos roda com o papel `acm`, que nos QAS tem UPDATE de tabela inteira. Mas o
+desenho tem papel próprio para ela (`PapelSapInbound`, e o par banco+papel é verificado), e o
+`update ... set ultima_versao` roda em **toda** registração, inclusive a primeira, dentro de uma
+transação com `rollback`. No dia em que o receptor fosse ligado ao papel próprio, nenhum contrato
+seria armazenado, com 42501 e sem mensagem útil. Concedido nos três e gravado em `GRANTS_COLUNA`.
+
+**Divergência de configuração real:** o QAS110 tem **dois** endereços em
+`SapInbound__PrivateIngress__AllowedSourceAddresses`; QAS120 e QAS130 têm **seis**. Se o SAP ou o
+Guardian chamarem de um endereço fora dos dois, o receptor devolve 404 — e esse 404 não diz qual
+das sete condições do portão falhou.
+
+**Chaves só no QAS120** (`INC005_WORKER_ENABLED`, `MotorIntegracao__AcmInboundWindow__Enabled`,
+`ToledoSapReturn__GuardianAckMode`) são o padrão inverso: configuração antiga que não foi
+propagada porque não devia ser.
+
+**Unidades em falha, e a quem pertencem.** `fugates-mm-qas.service` é duplicata do
+`fugates-mm-qas-purchase-orders`: o nome não bate com o diretório de credenciais que o código
+deriva, então ela nunca pôde funcionar — 67.701 reinícios. As outras três são da frente do Codex,
+por árvores de build distintas (`FugaTES_DEV` e `C:\Users\TI\Documents\ChatGPT\...\staging\`):
+`fugates-emissores-qas130`, os `fugates-qas130-toledo-active-bp-r*` (que recusaram com
+`SERVICE_ARGV_REJECTED` e `Rollback: NOT_REQUIRED`) e o `fugates-callback-qas130`, parado de
+propósito. Com o callback do QAS130 fora do ar, aquele ambiente não recebe nada — motores rodam,
+nada chega.

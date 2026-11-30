@@ -78,6 +78,12 @@ PAPEIS=(
 GRANTS_COLUNA=(
   "fugates_qas130_mm_app|protocolo_mm_pedido_compra|estado,http_status,protocolo_id,mensagem_segura,atualizado_em"
   "fugates_qas130_mm_app|protocolo_mm_reenvio_comando|estado,claim_token,envio_iniciado_em,resultado_json,atualizado_em"
+  # O sap_inbound existe, e provisionado, e HOJE NADA SE CONECTA COM ELE: a ingestao de
+  # contratos roda com o papel acm. Mas o desenho tem papel proprio para ela, e no dia em que
+  # for ligado o update de ultima_versao - que roda em TODA registracao, inclusive a primeira,
+  # e dentro de uma transacao com rollback - falharia com 42501 sem mensagem util. Encontrado
+  # pela secao 3 do conferir-paridade-ambientes.sh em 30/11/2026, dormente nos tres QAS.
+  "fugates_qas130_sap_inbound_app|contrato_sap_toledo_identidade|ultima_versao"
 )
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
