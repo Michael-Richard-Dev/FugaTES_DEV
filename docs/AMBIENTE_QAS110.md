@@ -174,7 +174,26 @@ liberada — e isso prova o fluxo de SD de ponta a ponta.
    pode afirmar que nada foi criado. A liberação vai para o journal antes de a linha sair da
    tabela. **Não** foi feito reprocessamento automático de propósito: recusa quase sempre pede
    correção humana, e repetir a cada 3 minutos esconderia que alguém precisa agir;
-2. **o reenvio manual nunca foi exercitado.** Os três `approvals.json` estão vazios, não existe
+2. **a conciliação não fecha, e a causa está escondida.** O `conciliar-acm-qas.sh` monta tudo e a
+   prévia responde `GUARDIAN_RECONCILIATION_LOOKUP_UNAVAILABLE`. Descartado o que dava para
+   descartar de fora: a consulta do contrato por SOAP responde `Erro 0` com o contrato completo
+   (sequencial 1671), e as três credenciais do Guardian no `acm-motor.env` são **idênticas** às
+   que o motor de SD recebe por `LoadCredential` — e essas criaram o protocolo 198. Logo, **o
+   motor de ACM vai autenticar normalmente**; o defeito latente que se suspeitou não existe.
+   Sobra a leitura REST do protocolo, e a causa está num `catch` sem filtro nem log
+   (`AcmGuardianReconciliation`, última linha do `Inspect`), que transforma qualquer exceção —
+   rede, autenticação, formato, nulo — num único código que não diz nada. **Para avançar é
+   preciso registrar a exceção ali e reconstruir o pacote do callback**, que é o release do
+   receptor. Não se fez por isso: mexer no serviço que está no ar para acertar o registro local
+   de um contrato de teste não se paga;
+
+   Uma armadilha achada no caminho e que vale para qualquer script futuro: o
+   `Guardian__Signature` do `acm-motor.env` está **entre aspas literais**. O systemd as remove ao
+   ler um `EnvironmentFile`, então o processo vê o valor limpo; qualquer ferramenta que leia o
+   arquivo cru precisa removê-las, ou manda `"133289"` onde o Guardian espera um inteiro e recebe
+   HTTP 400.
+
+3. **o reenvio manual nunca foi exercitado.** Os três `approvals.json` estão vazios, não existe
    `normalConfigurationFile` em ambiente nenhum, e montar a autorização exigiu vencer quatro
    portões não documentados: camelCase no JSON das opções, o par SAP na configuração base, a URL
    do Guardian e as credenciais por arquivo restrito. O `autorizar-reenvio-acm-qas.sh` faz isso
