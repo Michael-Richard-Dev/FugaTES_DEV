@@ -516,3 +516,56 @@ o retrato de antes e depois, que é a prova.
 Executado em 30/11/2026: saíram as 7 do QAS120, ficaram 18 — as 6 base/DEV110, as 6 do QAS110 e as
 6 do QAS130 —, e o relatório não registrou nada entrando. Cópia em
 `/var/backups/fugates/nginx/fugates-hml-http.conf.antes-aposentar-QAS120-20261130T220339Z`.
+
+### As 13 linhas presas do QAS130, e as quatro ferramentas que resolveram
+
+Corrigido o grant, sobraram no QAS130 treze linhas em `INDETERMINADO` com a mensagem da reserva.
+O risco de apagá-las era assimétrico: apagar devolve o pedido ao ciclo, e se o POST original tinha
+criado protocolo, o segundo ciclo cria um **segundo** protocolo no Guardian — irreversível daqui.
+
+No QAS110 apagar foi seguro porque o operador **verificou** que o Guardian estava vazio para
+aqueles dois pedidos. Aquela verificação não era formalidade: era o que separava os dois casos.
+
+**1. `triar-presos-mm-qas.sh`** — pergunta ao Guardian se emissor e material existem, pelos mesmos
+endpoints do `MmMasterdataGate`. Quando falta cadastro, o Guardian recusa o pré-cadastro (medido:
+pedido 4500001674, material 1000080 ausente, HTTP 400, nada criado), logo a linha é seguramente
+liberável. `401`, `403` ou qualquer não-200 vira `NAO_DECIDO` — consulta falha não é ausência.
+
+Resultado no QAS130: **zero liberáveis.** Todas as treze com emissor e material confirmados. A
+previsão contrária estava errada, e apagá-las teria arriscado treze protocolos duplicados.
+
+**2. `varrer-protocolos-guardian.sh`** — o Guardian lê protocolo por **id**
+(`GET /api/v1/Guardian/ProtocoloPreCadastro/{id}`), não por referência, e o id é o que falta. A
+varredura percorre a faixa de ids e monta o índice reverso. Duas lições ficaram no código:
+
+- **o `numeroReferencia` não identifica uma linha.** É `OC` + pedido: não tem ambiente nem item.
+  Sem o campo adicional **1006** o protocolo de um ambiente seria atribuído ao outro — QAS120 e
+  QAS130 tinham ambos o pedido 4500000050 preso. Sem o campo **1009** o protocolo 145 foi
+  devolvido para o item 10 *e* para o item 20 do pedido 4500000013, na primeira corrida real.
+- **o 1009 ausente é um terceiro estado.** Exigir o item sem tratar isso trocaria a ambiguidade
+  por um falso negativo — "nenhuma tem protocolo" tem cara de resposta e autorizaria os reenvios.
+
+Resultado: **11 com protocolo identificado, 2 comprovadamente sem** — com as três condições de
+conclusividade satisfeitas (nenhuma leitura falhou, nenhuma linha ambígua, maior id abaixo do teto).
+
+**3. `conciliar-preso-mm-qas.sh`** — uma linha por execução. Quatro conferências antes de escrever:
+referência, ambiente (1006), item (1009) e **`estadoProtocolo = 843`**. Esse último número não é
+invenção: é o critério que o `AcmGuardianReconciliation` já usa para aceitar uma conciliação do
+ACM. Na primeira conferência real o campo apareceu impresso e **sem guarda** — imprimir um valor
+externo sem conferi-lo é pior que omiti-lo, porque sugere que foi verificado.
+
+Sobre o que o registro afirma: o `CHECK` da M1 exige `http_status` 2xx para `CRIADO`, e nenhuma
+resposta HTTP foi observada — ela se perdeu com o 42501. O `200` é **inferência** (protocolo não
+nasce de erro), e a `mensagem_segura` diz isso em cada linha. A alternativa, deixar como estava,
+manteria no banco a afirmação **falsa** de que o resultado não existe.
+
+**4. A liberação das duas** ficou com a varredura, não com a triagem: a triagem classifica por
+cadastro, e aquelas duas tinham cadastro completo — ela as mandaria para conferência manual. Quem
+provou a ausência foi a varredura. O ponteiro errado estava no meu próprio script e foi corrigido.
+
+### O buraco de desenho que isso expôs
+
+**O MM não tem caminho de conciliação no produto.** O único escritor de desfecho é o `FecharAsync`
+do motor, que depende de uma resposta HTTP que, nesses casos, não existe mais. O ACM ganhou o seu
+(`AcmGuardianReconciliation`); o MM não. Enquanto não houver, toda perda de desfecho no MM exige
+intervenção manual como esta — e é esse o problema, não as treze linhas.
