@@ -28,6 +28,9 @@
 # UMA LINHA POR EXECUCAO, de proposito. Onze UPDATE que afirmam resultado externo nao se fazem de
 # uma vez: um erro de triagem em lote vira onze registros errados, e nenhum deles avisa.
 #
+# As QUATRO conferencias antes de gravar: referencia, ambiente (1006), item (1009) e
+# estadoProtocolo=843 - este ultimo e o mesmo criterio do AcmGuardianReconciliation.
+#
 # Uso:  sudo ./conciliar-preso-mm-qas.sh conferir AMB=QAS130 PEDIDO=4500000014 ITEM=10 PROTOCOLO=143
 #       sudo ./conciliar-preso-mm-qas.sh gravar   AMB=QAS130 PEDIDO=4500000014 ITEM=10 PROTOCOLO=143
 set -uo pipefail
@@ -160,8 +163,20 @@ FALHOU=0
 [ "$REF" = "OC$PEDIDO" ] || { echo "   RECUSADO: a referencia nao e deste pedido."; FALHOU=1; }
 [ "$AMB_P" = "$NOME" ]   || { echo "   RECUSADO: o ambiente do protocolo nao e o $NOME - os pedidos colidem entre ambientes."; FALHOU=1; }
 [ "$ITEM_P" = "$ITEM" ]  || { echo "   RECUSADO: o item do protocolo nao e o $ITEM - um pedido tem um protocolo por item."; FALHOU=1; }
+# O 843 NAO E NUMERO MEU: e o criterio que o AcmGuardianReconciliation ja usa.
+#
+# Aquele caso de uso recusa a conciliacao do ACM quando protocol.State!=843
+# (AcmGuardianReconciliation.cs, a condicao que barra junto com a referencia e o hash). Ou seja,
+# 843 e o estado em que um pre-cadastro pode ser conciliado; qualquer outro significa que o
+# protocolo seguiu a vida - foi cancelado, encerrado, consumido - e gravar CRIADO em cima disso
+# afirmaria sobre um protocolo que nao esta mais onde o registro vai dizer que esta.
+#
+# Na primeira conferencia real, em 30/11/2026, o protocolo 143 veio 843 e eu quase deixei o campo
+# apenas impresso, sem guarda. Imprimir um numero e nao conferi-lo e pior que nao mostra-lo: da
+# a impressao de que foi verificado.
+[ "$EST_P" = 843 ] || { echo "   RECUSADO: estadoProtocolo=$EST_P, e a conciliacao exige 843 - o mesmo criterio do AcmGuardianReconciliation."; FALHOU=1; }
 [ "$FALHOU" = 0 ] || { echo; echo "Nada foi alterado."; exit 1; }
-echo "== os tres conferem: este protocolo e desta linha"
+echo "== os quatro conferem: este protocolo e desta linha, e esta em estado conciliavel (843)"
 
 MSG="Conciliado pela leitura do protocolo $PROTOCOLO no Guardian em $(date -u +%Y-%m-%d); HTTP nao observado - o desfecho original foi perdido com 42501 no FecharAsync."
 echo
