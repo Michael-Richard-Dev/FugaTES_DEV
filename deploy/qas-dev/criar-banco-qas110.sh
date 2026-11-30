@@ -109,7 +109,7 @@ PAPEIS=(
 #
 # Formato:  papel|tabela|colunas do UPDATE
 GRANTS_COLUNA=(
-  "fugates_qas110_mm_app|protocolo_mm_pedido_compra|estado,http_status,protocolo_id,mensagem_segura,atualizado_em"
+  "fugates_qas110_mm_app|protocolo_mm_pedido_compra|estado,http_status,protocolo_id,mensagem_segura,atualizado_em,conciliado_em"
   "fugates_qas110_mm_app|protocolo_mm_reenvio_comando|estado,claim_token,envio_iniciado_em,resultado_json,atualizado_em"
   # O sap_inbound existe, e provisionado, e HOJE NADA SE CONECTA COM ELE: a ingestao de
   # contratos roda com o papel acm. Mas o desenho tem papel proprio para ela, e no dia em que

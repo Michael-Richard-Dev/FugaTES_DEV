@@ -62,4 +62,33 @@ public sealed class RegistroProtocolosMmPostgreSql(NpgsqlDataSource fonte,Ambien
         if(await command.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("MM_OUTCOME_NOT_PERSISTED");
         await tx.CommitAsync(ct);
     }
+    /// <summary>
+    /// Grava o protocolo LIDO do Guardian. O http_status NAO e tocado - fica NULL, e e o
+    /// conciliado_em que diz por que: nao houve status medido. O CHECK
+    /// protocolo_mm_conciliacao_coerente (009M1) exige essa combinacao, entao nao existe linha
+    /// conciliada com http nem linha com conciliado_em fora de CRIADO.
+    ///
+    /// A CLAUSULA REPETE A SITUACAO INTEIRA, e nao so a chave. Se a linha mudou de estado entre a
+    /// leitura do protocolo e esta gravacao - o motor fechou, alguem reprocessou -, o UPDATE nao
+    /// atinge nada e o metodo falha dizendo isso, em vez de sobrescrever um desfecho medido por
+    /// um lido. Zero linha afetada aqui e informacao, nao acidente.
+    /// </summary>
+    public async Task ConciliarAsync(string chave,long protocoloId,string mensagem,CancellationToken ct)
+    {
+        if(protocoloId<=0||string.IsNullOrWhiteSpace(chave)||string.IsNullOrWhiteSpace(mensagem))
+            throw new InvalidOperationException("MM_CONCILIACAO_INVALIDA");
+        await using var connection=await fonte.OpenConnectionAsync(ct);
+        await using var tx=await connection.BeginTransactionAsync(ct);
+        await ConferirAsync(connection,tx,ct,ambiente);
+        await using var command=new NpgsqlCommand("""
+            update fugates.protocolo_mm_pedido_compra
+               set estado='CRIADO',protocolo_id=$2,conciliado_em=now(),mensagem_segura=$3,atualizado_em=now()
+             where chave_natural=$1 and estado='INDETERMINADO' and http_status is null and protocolo_id is null
+            """,connection,tx);
+        command.Parameters.AddWithValue(chave);
+        command.Parameters.Add(new(){NpgsqlDbType=NpgsqlTypes.NpgsqlDbType.Bigint,Value=protocoloId});
+        command.Parameters.AddWithValue(mensagem.Length<=400?mensagem:mensagem[..400]);
+        if(await command.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("MM_CONCILIACAO_NAO_PERSISTIDA");
+        await tx.CommitAsync(ct);
+    }
 }

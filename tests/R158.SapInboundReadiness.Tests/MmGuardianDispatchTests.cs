@@ -17,6 +17,16 @@ public class MmGuardianDispatchTests
         {if(FailReserve)throw new IOException();return Task.FromResult(Rows.TryAdd(row.Chave,row));}
         public Task FecharAsync(Guid id,string key,ResultadoProtocoloMm result,CancellationToken ct)
         {if(FailClose)throw new IOException();Rows[key]=Rows[key] with{Estado=result.Estado,Http=result.Http,ProtocoloId=result.ProtocoloId};return Task.CompletedTask;}
+        // A conciliacao deixa o Http NULO de proposito: nao houve status medido. Ver 009M1.
+        public int Conciliacoes;
+        public Task ConciliarAsync(string key,long protocoloId,string mensagem,CancellationToken ct)
+        {
+            if(FailClose)throw new IOException();
+            if(!Rows.ContainsKey(key))throw new InvalidOperationException("MM_CONCILIACAO_NAO_PERSISTIDA");
+            Interlocked.Increment(ref Conciliacoes);
+            Rows[key]=Rows[key] with{Estado=EstadoProtocoloMm.Criado,Http=null,ProtocoloId=protocoloId,Mensagem=mensagem};
+            return Task.CompletedTask;
+        }
     }
     internal sealed class Gateway: IEnviarProtocoloMmGateway
     {
