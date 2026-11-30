@@ -360,3 +360,77 @@ Os três ambientes atuais saem do **mesmo build**, e o QAS110 também vai sair. 
 hoje mistura frentes não commitadas (painel/login e o trabalho do Codex), então qualquer publicação
 para a VM ou para uma pasta de desktop leva tudo junto. Isso não é consequência do QAS110 — é o
 estado da árvore, e continua valendo.
+
+## 30/11/2026 — o MM: um grant de coluna que apagava a prova
+
+O envio automático do MM nunca funcionou em **nenhum** dos três QAS. Vinte pedidos, semanas, sem
+um único erro visível. A causa não estava no fluxo: estava num `GRANT`.
+
+A `MIGRATION_007M1` dá ao papel MM apenas `SELECT,INSERT` na tabela e `UPDATE` em **cinco
+colunas** — privilégio mínimo de propósito. Os `criar-banco-qas*.sh` espelham privilégio por uma
+lista *plana* (`INSERT,SELECT`), que não tem como expressar coluna. O QAS120 nasceu do DEV e
+perdeu o grant, o QAS130 nasceu do QAS120, o QAS110 do QAS130. Herança, sem erro de instalação.
+
+O efeito era pior que uma falha:
+
+1. a reserva era inserida (`INSERT`, permitido);
+2. o POST era tentado;
+3. o `UPDATE` do `FecharAsync` era recusado com **42501**, dentro de um `catch`;
+4. a linha ficava para sempre em `INDETERMINADO` com a mensagem da **reserva** —
+   *"Reservado antes do POST"* —, que afirma **o oposto** do que aconteceu.
+
+Quem olhasse a tela concluía que nada havia sido enviado. O grant ausente não causava a falha de
+envio: **apagava a prova dela**.
+
+E nada disso aparece em `information_schema.table_privileges`, que é onde se olha. Grant de coluna
+só aparece em `column_privileges`. Por isso o `conferir-paridade-ambientes.sh` ganhou a seção 3,
+que compara grants de coluna contra o DEV110 — a referência, por ter recebido as migrações.
+
+### O que fazer num ambiente novo
+
+```
+GRANT UPDATE(estado,http_status,protocolo_id,mensagem_segura,atualizado_em)
+  ON fugates.protocolo_mm_pedido_compra TO <papel_mm>;
+GRANT UPDATE(estado,claim_token,envio_iniciado_em,resultado_json,atualizado_em)
+  ON fugates.protocolo_mm_reenvio_comando TO <papel_mm>;
+```
+
+Já está na tabela `GRANTS_COLUNA` dos três `criar-banco-qas*.sh`.
+
+### A validação de masterdata, e por que ela importa
+
+Corrigido o grant, o desfecho passou a ser gravado — e apareceu `RECUSADO / HTTP 400`, que não diz
+**qual** cadastro falta. O DEV110 não tem esse problema porque roda com
+`MasterdataValidationEnabled: true`: ele confere emissor e material no Guardian **antes** de postar.
+Os três QAS rodavam com `false` e postavam às cegas.
+
+Ligado no QAS110 em 30/11/2026, a mesma situação passou a gravar `MM_PRECHECK_MATERIAL_MISSING`,
+com `http_status` **vazio** — não postou. O material é nomeado; o emissor seria também.
+
+Para ligar: um `retry-policy.json` em `/home/michael/.fugates-mm-<amb>/config/`, modo `0400` e dono
+igual ao do `database.credential.json`, e então `MASTERDATA=1` no `instalar-mm-qas.sh`.
+
+**A assinatura Guardian é uma só para todos os ambientes: `133289`**, confirmado pelo operador em
+30/11/2026. O instalador recusava, até esse dia, um arquivo idêntico ao do DEV alegando que o QAS
+"assinaria com a assinatura do DEV" — premissa falsa, e o guarda recusava justamente o arquivo
+certo. Hoje ele confere o que é risco de verdade numa cópia crua: `"enabled":true` (que exige
+`operatorSid` e `authorizationReference`, atestados do operador) e `legacyEvidence` preenchido.
+
+O conteúdo correto, e suficiente, é:
+
+```
+{"enabled":false,"guardianSignatureId":133289}
+```
+
+### Resultado
+
+Protocolo **199** criado automaticamente pelo ciclo do motor no QAS110 — o primeiro protocolo MM de
+um ambiente de qualidade.
+
+### Ainda pendente
+
+- **QAS120 e QAS130** têm 18 linhas presas com a mensagem enganosa. O grant já foi aplicado nos
+  dois, mas cada linha precisa de conferência no Guardian antes de qualquer reenvio: a mensagem
+  gravada não diz se o POST saiu.
+- O `RetryCommandsEnabled` continua **falso** nos QAS (fixo no instalador), então o botão de
+  reenvio da tela segue indisponível. Ligá-lo exige os atestados do operador.

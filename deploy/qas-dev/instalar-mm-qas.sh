@@ -176,7 +176,7 @@ conferir)
   else
     echo "   CALLBACK_QAS ...................... NAO INFORMADO"
   fi
-  echo "   MASTERDATA ........................ $MASTERDATA  ($([ "$MASTERDATA" = 1 ] && echo "validacao de masterdata LIGADA - exige assinatura Guardian do QAS120" || echo "desligada, o padrao"))"
+  echo "   MASTERDATA ........................ $MASTERDATA  ($([ "$MASTERDATA" = 1 ] && echo "validacao de masterdata LIGADA - exige o retry-policy.json do $NOME" || echo "desligada, o padrao"))"
   echo
   echo "o binario instalado ja deriva o caminho do runtime pelo ambiente?"
   if [ -n "$r" ] && tem_literal "$r/FugaTES.HostIntegracao.dll" "$MARCA_RUNTIME"; then
@@ -312,10 +312,27 @@ EOF
       echo "   $CONFIG_MM/retry-policy.json nao tem guardianSignatureId > 0 - o motor recusaria com MM_RETRY_APPROVED_POLICY_REQUIRED"
       faltou=1 ;;
     esac
-    DEV_POL=/home/michael/.fugates-mm/config/retry-policy.json
-    if [ -f "$DEV_POL" ] && cmp -s "$DEV_POL" "$CONFIG_MM/retry-policy.json"; then
-      echo "   $CONFIG_MM/retry-policy.json e identico ao do DEV: o $NOME assinaria com a assinatura DO DEV."
-      echo "   Peca ao Guardian uma assinatura do $NOME, ou rode com MASTERDATA=0 (padrao)."
+    # A ASSINATURA GUARDIAN E UMA SO PARA TODOS OS AMBIENTES - 133289, confirmado pelo operador
+    # em 30/11/2026. Ate aquele dia este bloco recusava um arquivo IDENTICO ao do DEV dizendo que
+    # o QAS "assinaria com a assinatura DO DEV", e mandava pedir uma assinatura do ambiente.
+    #
+    # A PREMISSA ESTAVA ERRADA, e o guarda era pior que inutil: nao existe assinatura por
+    # ambiente, entao um retry-policy.json minimo e CORRETO do QAS pode ser byte a byte igual ao
+    # do DEV sem nada de errado - e era justamente o arquivo certo que ele recusava.
+    #
+    # O QUE E RISCO DE VERDADE numa copia crua do DEV sao os campos de ATESTADO. Com
+    # "enabled":true o MmRetryOptions.Validate() exige operatorSid e authorizationReference, e
+    # legacyEvidence carrega provas de reserva: todos afirmam, no QAS, atos praticados no DEV.
+    # Sao esses que se conferem aqui, e nao a igualdade de bytes.
+    if grep -qE '"enabled"[[:space:]]*:[[:space:]]*true' "$CONFIG_MM/retry-policy.json"; then
+      echo "   $CONFIG_MM/retry-policy.json tem \"enabled\":true."
+      echo "   Isso exige operatorSid (SID do Windows) e authorizationReference - atestados do"
+      echo "   operador, que nao se copiam de outro ambiente. Para ligar SO a validacao de"
+      echo "   masterdata, que e o que MASTERDATA=1 faz, use \"enabled\":false."
+      faltou=1
+    fi
+    if grep -qE '"legacyEvidence"[[:space:]]*:[[:space:]]*\[[[:space:]]*\{' "$CONFIG_MM/retry-policy.json"; then
+      echo "   $CONFIG_MM/retry-policy.json tem legacyEvidence preenchido - prova de outro ambiente."
       faltou=1
     fi
   fi
@@ -330,11 +347,14 @@ EOF
     echo "     | sudo tee $CONFIG_MM/database.credential.json > /dev/null; unset S"
     echo
     if [ "$MASTERDATA" = 1 ]; then
-      echo "   # a politica de retry, com a assinatura Guardian DO $NOME - nao a copia crua do DEV,"
-      echo "   # que faria o QAS assinar como o DEV. O id e PEDIDO, e nao deixado como <...>:"
-      echo "   # entre aspas angulares ele nao e exemplo, e uma linha que o bash recusa, porque"
-      echo "   # \"<\" abre redirecionamento de entrada."
-      echo "   read -rp 'id da assinatura Guardian do $NOME: ' ID && printf '{\"enabled\":true,\"guardianSignatureId\":%d}\n' \"\$ID\" | sudo tee $CONFIG_MM/retry-policy.json > /dev/null"
+      echo "   # a politica do $NOME. A ASSINATURA GUARDIAN E UMA SO para todos os ambientes"
+      echo "   # (133289, confirmado pelo operador em 30/11/2026), entao ela nao e pedida: o que"
+      echo "   # NAO se copia do DEV sao os campos de ATESTADO, e e por isso que vai"
+      echo "   # \"enabled\":false. Com true o MmRetryPolicyFile.ReadPolicy chama Validate(), que"
+      echo "   # exige operatorSid e authorizationReference, e o motor recusaria a partida."
+      echo "   # Para a validacao de masterdata o false basta - RetryCommandsEnabled fica falso."
+      echo "   printf '{\"enabled\":false,\"guardianSignatureId\":133289}\n' \\"
+      echo "     | sudo install -m 0400 -o $U -g $U /dev/stdin $CONFIG_MM/retry-policy.json"
       echo
     fi
     # O chmod VAI DENTRO DE UM bash -c, e nao solto depois do sudo.
