@@ -37,6 +37,33 @@ PAPEIS=(
   "fugates_qas_sd_app|fugates_sd_app|INSERT,SELECT,UPDATE"
 )
 
+# OS GRANTS POR COLUNA. ELES NAO CABEM NO CAMPO DE PRIVILEGIOS DA TABELA ACIMA, que e uma lista
+# PLANA aplicada a TODAS as tabelas do esquema - e foi assim que os tres QAS nasceram sem eles.
+#
+# A MIGRATION_007M1 da ao papel MM apenas SELECT,INSERT na tabela e UPDATE em CINCO COLUNAS; a
+# 007M2 faz o mesmo na tabela de comandos. E privilegio minimo de proposito: o motor MM pode
+# INSERIR a reserva e FECHAR o resultado, e nao pode tocar em chave natural, payload ou hash.
+#
+# O DEV110 recebeu as migracoes e tem os dois. O QAS120 foi espelhado do DEV por esta tabela
+# plana e perdeu os dois; o QAS130 nasceu do QAS120 e o QAS110 do QAS130. O defeito se propagou
+# por HERANCA, e nenhuma instalacao deu erro.
+#
+# O QUE ELE CUSTOU. Em 30/11/2026, nos tres QAS ao mesmo tempo: o motor MM reservava a linha
+# (INSERT, permitido), tentava o POST, e gravar o desfecho era recusado com 42501 - dentro de um
+# catch. A linha ficava para sempre em INDETERMINADO com a mensagem da RESERVA ("Reservado antes
+# do POST"), que diz O OPOSTO do que aconteceu: parecia que nunca tinha enviado. Vinte pedidos,
+# tres ambientes, semanas, sem um unico erro visivel. O grant ausente nao causava a falha de
+# envio - ele APAGAVA A PROVA dela.
+#
+# E nada disso aparece em information_schema.table_privileges, que e onde se olha: grant de
+# coluna so aparece em column_privileges. Por isso ele tem de estar AQUI, explicito.
+#
+# Formato:  papel|tabela|colunas do UPDATE
+GRANTS_COLUNA=(
+  "fugates_qas_mm_app|protocolo_mm_pedido_compra|estado,http_status,protocolo_id,mensagem_segura,atualizado_em"
+  "fugates_qas_mm_app|protocolo_mm_reenvio_comando|estado,claim_token,envio_iniciado_em,resultado_json,atualizado_em"
+)
+
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo."; exit 1; }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 chmod 700 "$TMP"
@@ -182,6 +209,13 @@ aplicar)
     IFS='|' read -r papel espelho privs <<< "$linha"
     pg "$DB_QAS" -c "GRANT USAGE ON SCHEMA fugates, masterdata TO $papel"
     pg "$DB_QAS" -c "GRANT $privs ON ALL TABLES IN SCHEMA fugates, masterdata TO $papel"
+
+    # Os grants de COLUNA deste papel, que a lista plana nao expressa. Ver GRANTS_COLUNA.
+    for cg in "${GRANTS_COLUNA[@]}"; do
+      IFS='|' read -r cg_papel cg_tabela cg_colunas <<< "$cg"
+      [ "$cg_papel" = "$papel" ] || continue
+      pg "$DB_QAS" -c "GRANT UPDATE($cg_colunas) ON fugates.$cg_tabela TO $papel"
+    done
     # Sequencia acompanha quem insere: sem USAGE, um INSERT com coluna serial falha.
     case "$privs" in *INSERT*) pg "$DB_QAS" -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fugates, masterdata TO $papel";; esac
   done

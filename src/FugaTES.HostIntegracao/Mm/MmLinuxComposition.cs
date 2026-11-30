@@ -143,11 +143,58 @@ public sealed class MmLinuxRuntime:IAsyncDisposable,IMmGuardianDispatcher
  public async Task<MmGuardianReadback> ProcessarAsync(IReadOnlyList<PedidoCompraMmLeitura> rows,CancellationToken ct,Func<bool> admission)
  {
   if(rows.Any(x=>!MmCollectionPolicy.Eligible(x)))return new("MM_GUARDIAN_BLOQUEADO_DATA",null);
-  var outcome=await sender.ProcessarAsync(rows,ct,admission);
-  if(retry is not null)
-   for(var n=0;n<10&&admission();n++)if(!await retry.ProcessOneAsync(rows,admission,lease.CheckAsync,ct))break;
-  using var readback=new CancellationTokenSource(TimeSpan.FromSeconds(15));
-  return new(outcome.Bloqueados>0?"MM_GUARDIAN_COM_BLOQUEIOS":"MM_GUARDIAN_VERIFICADO",await registry.LerAsync(readback.Token));
+  // A EXCECAO PASSA A APARECER NO JOURNAL, e o comportamento NAO muda: ela e relancada, o
+  // MmPurchaseOrderCollector continua marcando MM_GUARDIAN_INDISPONIVEL, e nada no fluxo se
+  // altera. O que muda e a chance de descobrir a causa.
+  //
+  // POR QUE AQUI. O coletor esta em FugaTES.Aplicacao, que nao depende de logging - por isso o
+  // catch de la e mudo, e isso e desenho, nao descuido. Este metodo e do HOST, onde escrever no
+  // journal e legitimo, e e o ponto mais proximo da falha que ainda tem esse direito.
+  //
+  // ISTO JA PAGOU POR SI, NO DIA EM QUE ENTROU. Em 30/11/2026 os pedidos 4500001638 e 4500001674
+  // do QAS110 estavam gravados como "Reservado antes do POST; aguarda resultado comprovado" e
+  // nunca mais eram enviados: a linha 25 do EnvioAutomaticoMm pula toda chave ja reservada, logo
+  // uma reserva abandonada e TERMINAL. O estado dizia so MM_GUARDIAN_INDISPONIVEL, que cobre
+  // rede, token, formato e nulo com a mesma palavra, e tres horas se foram eliminando hipoteses
+  // de fora - violacao de restricao, lease perdido, freshness do snapshot, geracao do coletor -
+  // todas erradas.
+  //
+  // A PRIMEIRA LINHA QUE ESTE CATCH IMPRIMIU resolveu o caso:
+  //
+  //   MM_GUARDIAN_FALHA: PostgresException: 42501: permission denied for table
+  //                      protocolo_mm_pedido_compra
+  //
+  // O papel MM dos TRES QAS nascera sem o UPDATE(estado,http_status,protocolo_id,
+  // mensagem_segura,atualizado_em) que a MIGRATION_007M1 da ao do DEV110 - ver GRANTS_COLUNA nos
+  // criar-banco-qas*.sh. O INSERT da reserva era permitido e o UPDATE do FecharAsync nao; e o
+  // FecharAsync esta FORA do try interno do EnvioAutomaticoMm, entao a excecao escapava daqui.
+  //
+  // O EFEITO ERA PIOR QUE UMA FALHA: o POST saia, e o grant ausente apagava a prova do desfecho,
+  // deixando na linha a mensagem da RESERVA - que AFIRMA O OPOSTO do que aconteceu. Vinte
+  // pedidos, tres ambientes, semanas, sem um unico erro visivel. Corrigido o grant, o mesmo
+  // ciclo gravou RECUSADO/400 e, apos o cadastro do material, o protocolo 199.
+  //
+  // MORAL, pela terceira vez em um dia: catch que troca a causa por um rotulo generico nao
+  // esconde o erro - esconde a unica informacao que o resolveria.
+  try
+  {
+   var outcome=await sender.ProcessarAsync(rows,ct,admission);
+   if(retry is not null)
+    for(var n=0;n<10&&admission();n++)if(!await retry.ProcessOneAsync(rows,admission,lease.CheckAsync,ct))break;
+   using var readback=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+   return new(outcome.Bloqueados>0?"MM_GUARDIAN_COM_BLOQUEIOS":"MM_GUARDIAN_VERIFICADO",await registry.LerAsync(readback.Token));
+  }
+  catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+  catch(Exception erro)
+  {
+   // Tipo, mensagem e a cadeia de causas. Sem dados de negocio e sem segredo: o que vai para o
+   // journal aqui e o que o proprio .NET ja imprimiria numa excecao nao tratada.
+   var cadeia=new System.Text.StringBuilder();
+   for(var e=(Exception?)erro;e is not null;e=e.InnerException)
+    cadeia.Append(cadeia.Length==0?"":" <- ").Append(e.GetType().Name).Append(": ").Append(e.Message);
+   Console.Error.WriteLine("MM_GUARDIAN_FALHA: "+cadeia);
+   throw;
+  }
  }
  public async ValueTask DisposeAsync(){emitterRead?.Dispose();materialRead?.Dispose();sap.Dispose();guardian.Dispose();await lease.DisposeAsync();await database.DisposeAsync();}
 }

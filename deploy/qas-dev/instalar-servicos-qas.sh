@@ -78,7 +78,7 @@ PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
 # pacotes e recusaria toda requisicao - para ele o QAS110 nao existe. A lista de arquivos dos dois
 # pacotes continua identica a dos anteriores, conferida entrada por entrada.
 SHA_CB='2c27c0f82bc897deff2d78c55599949c3ba4887f3a00f11223705ddfac8787e7'
-SHA_MT='b5cee340b34a07874d96392cdc5bb04d9c2a2b71ecb3d3247ecfd20634297cbb'
+SHA_MT='95a2d2287af5b106364ddbc98e452150815fa6f44ea95ec81e4b700ede85294b'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
