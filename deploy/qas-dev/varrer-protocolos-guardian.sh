@@ -10,11 +10,25 @@
 # cada protocolo e monta o indice reverso. Os ids sao globais e pequenos: o Guardian e UM para
 # todos os ambientes, com assinatura unica, e o 199 nasceu em 30/11/2026.
 #
-# O CAMPO 1006 NAO E DECORACAO, E O QUE IMPEDE A RESPOSTA ERRADA. Os ambientes compartilham o
-# Guardian e os numeros de pedido COLIDEM entre eles: em 30/11/2026, QAS120 e QAS130 tinham ambos
-# o pedido 4500000050 na lista de presos. Casar so pela referencia apontaria o protocolo de um
-# ambiente para a linha do outro - e nada recusaria, porque os dois existem. E o mesmo erro que o
-# mapear-parceiro-acm-qas.sh previne no emissor. Por isso o casamento exige referencia E ambiente.
+# A REFERENCIA SOZINHA NAO IDENTIFICA UMA LINHA, e isso custou uma versao deste script.
+#
+# O numeroReferencia e "OC" + numero do pedido. Nao tem o ambiente, e NAO TEM O ITEM. Faltam os
+# dois, e cada um por um motivo diferente:
+#
+#   AMBIENTE (campo adicional 1006). Os ambientes compartilham o Guardian e os numeros de pedido
+#   COLIDEM: em 30/11/2026, QAS120 e QAS130 tinham ambos o pedido 4500000050 entre os presos.
+#   Casar so pela referencia apontaria o protocolo de um ambiente para a linha do outro, e nada
+#   recusaria, porque os dois existem.
+#
+#   ITEM (campo adicional 1009). Um pedido tem varios itens, e cada item e uma linha com protocolo
+#   PROPRIO. A primeira versao deste script casava so por referencia e ambiente, e na primeira
+#   corrida real devolveu o protocolo 145 para o item 10 E para o item 20 do pedido 4500000013 -
+#   o mesmo protocolo em duas linhas. Conciliar daquilo gravaria o protocolo de um item no outro.
+#
+# O banco teria barrado a segunda gravacao, porque protocolo_id e UNIQUE na
+# MIGRATION_007M1 - mas como erro de constraint no meio da conciliacao, e nao como aviso antes.
+# Por isso o casamento exige referencia E ambiente E item, e ainda ha a conferencia de duplicata
+# no fim, para o caso de um protocolo antigo nao trazer o 1009.
 #
 # "NAO ACHEI" NAO E "NAO EXISTE". Duas coisas podem fazer um protocolo escapar da varredura: o id
 # estar fora da faixa, ou a leitura dele ter falhado com algo que nao e 404. As duas aparecem no
@@ -111,15 +125,17 @@ for id in $(seq "$ID_DE" "$ID_ATE"); do
   case "$http" in
     404) ;;
     200)
-      # Emite: id|numeroReferencia|ambiente(campo 1006)|codigoItem|estadoProtocolo
+      # Emite: id|numeroReferencia|ambiente(1006)|item(1009)|codigoItem|estadoProtocolo
       python3 -c "
 import json,sys
 try: d=json.load(open(sys.argv[2],encoding='utf-8'))
 except Exception: sys.exit(1)
-amb=''
+amb=item=''
 for c in (d.get('camposAdicionais') or []):
-    if str(c.get('numero'))=='1006': amb=str(c.get('valor') or '')
-print('|'.join([sys.argv[1], str(d.get('numeroReferencia') or ''), amb,
+    n=str(c.get('numero'))
+    if n=='1006': amb=str(c.get('valor') or '')
+    if n=='1009': item=str(c.get('valor') or '')
+print('|'.join([sys.argv[1], str(d.get('numeroReferencia') or ''), amb, item,
                 str(d.get('codigoItem') or ''), str(d.get('estadoProtocolo'))]))
 " "$id" "$TRAB/p.json" >> "$INDICE" && { ACHADOS=$((ACHADOS+1)); MAIOR="$id"; } \
         || printf '%s|corpo-ilegivel\n' "$id" >> "$FALHAS" ;;
@@ -137,24 +153,43 @@ echo
 echo "O QUE CADA LINHA PRESA TEM NO GUARDIAN:"
 echo
 printf '   %-12s %-5s %-14s %-9s %s\n' PEDIDO ITEM REFERENCIA PROTOCOLO OBSERVACAO
-COM=0; SEM=0
+COM=0; SEM=0; AMBIGUOS=0
 CONCILIAR="$TRAB/conciliar.txt"; : > "$CONCILIAR"
 while IFS='|' read -r pedido item chave ref; do
   [ -n "$pedido" ] || continue
-  # Exige referencia E ambiente. Ver o cabecalho: os pedidos colidem entre ambientes.
-  achado="$(awk -F'|' -v r="$ref" -v a="$NOME" '$2==r && $3==a {print $1"|"$5; exit}' "$INDICE")"
+  # Exige referencia E ambiente E item. Ver o cabecalho: a referencia nao tem nem um nem o outro.
+  achado="$(awk -F'|' -v r="$ref" -v a="$NOME" -v it="$item" '$2==r && $3==a && $4==it {print $1; exit}' "$INDICE")"
   if [ -n "$achado" ]; then
-    printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "${achado%%|*}" "JA EXISTE - caso de conciliacao, nao de reenvio"
-    printf '%s|%s|%s|%s\n' "$pedido" "$item" "$chave" "${achado%%|*}" >> "$CONCILIAR"
+    printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "$achado" "JA EXISTE - caso de conciliacao, nao de reenvio"
+    printf '%s|%s|%s|%s\n' "$pedido" "$item" "$chave" "$achado" >> "$CONCILIAR"
     COM=$((COM+1))
   else
-    outro="$(awk -F'|' -v r="$ref" '$2==r {print $3; exit}' "$INDICE")"
-    if [ -n "$outro" ]; then
-      printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "existe, mas com ambiente $outro - NAO e desta linha"
+    # NAO ACHOU COM OS TRES, E O MOTIVO MUDA O QUE SE PODE FAZER. Sao tres saidas diferentes, e
+    # confundi-las foi o risco que esta versao do script quase introduziu:
+    #
+    #   1009 VAZIO: existe protocolo do pedido neste ambiente, mas ele NAO DIZ de qual item e.
+    #     Isto NAO e ausencia. Contar como "nao achado" seria autorizar um reenvio que duplica -
+    #     trocar a ambiguidade antiga por um falso negativo, que e pior, porque o falso negativo
+    #     tem cara de resposta. Vai para um balde proprio e sai do calculo de ausencia.
+    #   item DIFERENTE e preenchido: o protocolo e de outro item do mesmo pedido. Ausencia real
+    #     para esta linha.
+    #   ambiente DIFERENTE: de outro ambiente. Ausencia real para esta linha.
+    sem_item="$(awk -F'|' -v r="$ref" -v a="$NOME" '$2==r && $3==a && $4=="" {print $1; exit}' "$INDICE")"
+    outro_item="$(awk -F'|' -v r="$ref" -v a="$NOME" -v it="$item" '$2==r && $3==a && $4!="" && $4!=it {print "item "$4" (id "$1")"; exit}' "$INDICE")"
+    outro_amb="$(awk -F'|' -v r="$ref" -v a="$NOME" '$2==r && $3!=a {print $3; exit}' "$INDICE")"
+    if [ -n "$sem_item" ]; then
+      printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "?$sem_item" "EXISTE mas sem o campo 1009 - confira o item no Guardian"
+      AMBIGUOS=$((AMBIGUOS+1))
+    elif [ -n "$outro_item" ]; then
+      printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "o protocolo do pedido e de $outro_item - nao desta linha"
+      SEM=$((SEM+1))
+    elif [ -n "$outro_amb" ]; then
+      printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "existe, mas com ambiente $outro_amb - nao desta linha"
+      SEM=$((SEM+1))
     else
       printf '   %-12s %-5s %-14s %-9s %s\n' "$pedido" "$item" "$ref" "-" "nao achado na faixa varrida"
+      SEM=$((SEM+1))
     fi
-    SEM=$((SEM+1))
   fi
 done <<EOF
 $PRESOS
@@ -162,11 +197,33 @@ EOF
 
 echo
 echo "=============================================================="
-echo " RESUMO: $COM com protocolo, $SEM sem protocolo na faixa varrida"
+echo " RESUMO: $COM com protocolo, $SEM sem protocolo, $AMBIGUOS sem o campo do item"
 echo "=============================================================="
 echo
 
 if [ "$COM" != 0 ]; then
+  # SEGUNDA DEFESA: nenhum protocolo pode servir duas linhas.
+  #
+  # O casamento ja exige item, entao isto nao deveria disparar. Mas um protocolo antigo pode nao
+  # trazer o campo 1009, e aí duas linhas do mesmo pedido voltariam a casar com o mesmo id - foi
+  # o que aconteceu na primeira corrida, com o 145 no item 10 e no item 20 do 4500000013. O
+  # protocolo_id e UNIQUE no banco, logo a segunda gravacao falharia de todo jeito; aqui o aviso
+  # vem ANTES, e com o nome das linhas envolvidas.
+  DUPLOS="$(cut -d'|' -f4 "$CONCILIAR" | sort | uniq -d)"
+  if [ -n "$DUPLOS" ]; then
+    echo "PARE. O MESMO PROTOCOLO CASOU COM MAIS DE UMA LINHA, e isso nao pode ser conciliado:"
+    echo
+    for p in $DUPLOS; do
+      echo "   protocolo $p aparece em:"
+      awk -F'|' -v p="$p" '$4==p {print "      pedido "$1" item "$2"  (chave "$3")"}' "$CONCILIAR"
+    done
+    echo
+    echo "   Provavel causa: esses protocolos nao trazem o campo adicional 1009 (item), entao o"
+    echo "   casamento caiu para pedido+ambiente. Confira no Guardian a qual item cada um pertence"
+    echo "   antes de gravar qualquer um deles. O protocolo_id e UNIQUE: gravar o mesmo id em duas"
+    echo "   linhas falharia na segunda, no meio da conciliacao."
+    echo
+  fi
   echo "AS QUE JA TEM PROTOCOLO nao se resolvem apagando a linha: apagar manda o pedido de novo e"
   echo "cria um SEGUNDO protocolo. Elas sao caso de CONCILIACAO - gravar o id que ja existe:"
   echo
@@ -177,12 +234,17 @@ if [ "$COM" != 0 ]; then
 fi
 
 if [ "$SEM" != 0 ]; then
-  echo "AS SEM PROTOCOLO: a ausencia so e conclusiva se as DUAS condicoes abaixo valerem."
+  echo "AS SEM PROTOCOLO: a ausencia so e conclusiva se as TRES condicoes abaixo valerem."
   echo
   if [ "$QF" != 0 ]; then
     echo "   [NAO] houve $QF leitura(s) nao conclusiva(s) - algum protocolo pode ter escapado"
   else
     echo "   [ok ] nenhuma leitura falhou"
+  fi
+  if [ "$AMBIGUOS" != 0 ]; then
+    echo "   [NAO] ha $AMBIGUOS linha(s) com protocolo sem o campo 1009 - resolva-as primeiro"
+  else
+    echo "   [ok ] nenhuma linha ficou ambigua pelo item"
   fi
   if [ "$MAIOR" = "$ID_ATE" ]; then
     echo "   [NAO] o maior id com resposta e o TETO da faixa ($ID_ATE): pode haver mais acima."
@@ -191,7 +253,7 @@ if [ "$SEM" != 0 ]; then
     echo "   [ok ] o maior id com resposta ($MAIOR) esta abaixo do teto ($ID_ATE): a faixa cobriu tudo"
   fi
   echo
-  echo "   Com os dois [ok], essas linhas sao seguramente liberaveis - o triar-presos-mm-qas.sh"
+  echo "   Com os tres [ok], essas linhas sao seguramente liberaveis - o triar-presos-mm-qas.sh"
   echo "   imprime o comando de cada uma, um pedido por vez."
   echo
 fi
