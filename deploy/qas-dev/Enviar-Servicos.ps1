@@ -68,13 +68,13 @@ foreach ($arquivo in @($IdentityFile, $KnownHosts)) {
 scp -i $IdentityFile -o "UserKnownHostsFile=$KnownHosts" `
     publicacao/fugates-callback.tgz publicacao/fugates-motor.tgz `
     ambiente-qas.sh `
-    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh mapear-material-acm-qas.sh autorizar-reenvio-acm-qas.sh gerar-corpos-guardian-acm-qas.sh liberar-protocolo-sd-qas.sh conciliar-acm-qas.sh gerar-normal-options-acm.sh conferir-paridade-ambientes.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh aposentar-rotas-qas.sh triar-presos-mm-qas.sh "${Destino}:~/"
+    instalar-servicos-qas.sh instalar-rotas-qas.sh instalar-leitura-qas.sh instalar-mm-qas.sh instalar-acm-qas.sh instalar-release-acm-qas.sh instalar-comando-qas.sh liberar-ip-qas.sh mapear-parceiro-acm-qas.sh mapear-material-acm-qas.sh autorizar-reenvio-acm-qas.sh gerar-corpos-guardian-acm-qas.sh liberar-protocolo-sd-qas.sh conciliar-acm-qas.sh gerar-normal-options-acm.sh conferir-paridade-ambientes.sh ligar-ingresso-sap-qas.sh ligar-devolutiva-sd-qas.sh diagnosticar-contrato-qas.sh conferir-guarda-motor.sh migrar-url-retorno-sd.sh aposentar-rotas-qas.sh triar-presos-mm-qas.sh varrer-protocolos-guardian.sh "${Destino}:~/"
 if ($LASTEXITCODE -ne 0) { throw "scp falhou com codigo $LASTEXITCODE." }
 
 Write-Host ''
 Write-Host 'Na VM, nesta ordem:'
 Write-Host ''
-Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/mapear-material-acm-qas.sh ~/autorizar-reenvio-acm-qas.sh ~/gerar-corpos-guardian-acm-qas.sh ~/liberar-protocolo-sd-qas.sh ~/conciliar-acm-qas.sh ~/gerar-normal-options-acm.sh ~/conferir-paridade-ambientes.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh ~/aposentar-rotas-qas.sh ~/triar-presos-mm-qas.sh'
+Write-Host '  chmod +x ~/instalar-servicos-qas.sh ~/instalar-rotas-qas.sh ~/instalar-leitura-qas.sh ~/instalar-mm-qas.sh ~/instalar-acm-qas.sh ~/instalar-release-acm-qas.sh ~/instalar-comando-qas.sh ~/liberar-ip-qas.sh ~/mapear-parceiro-acm-qas.sh ~/mapear-material-acm-qas.sh ~/autorizar-reenvio-acm-qas.sh ~/gerar-corpos-guardian-acm-qas.sh ~/liberar-protocolo-sd-qas.sh ~/conciliar-acm-qas.sh ~/gerar-normal-options-acm.sh ~/conferir-paridade-ambientes.sh ~/ligar-ingresso-sap-qas.sh ~/ligar-devolutiva-sd-qas.sh ~/diagnosticar-contrato-qas.sh ~/migrar-url-retorno-sd.sh ~/aposentar-rotas-qas.sh ~/triar-presos-mm-qas.sh ~/varrer-protocolos-guardian.sh'
 Write-Host ''
 Write-Host '  # 0) O MOTOR DE ACM NAO VEM PELOS PASSOS ABAIXO. Ele e a unidade'
 Write-Host '  #    fugates-acm-motor-qas e roda de /opt/fugates/releases/FugaTES.ACM/<marca>/'
