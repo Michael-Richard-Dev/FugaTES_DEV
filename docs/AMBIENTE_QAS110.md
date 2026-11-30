@@ -165,8 +165,15 @@ liberada — e isso prova o fluxo de SD de ponta a ponta.
 
 1. **recusa do Guardian é terminal no SD.** `RegistroProtocolosSdPostgreSql.LerAsync` lê a tabela
    inteira, sem filtrar estado, e o worker pula toda chave conhecida. Uma recusa por cadastro
-   faltante — o caso mais comum e o mais fácil de corrigir — só volta a ser tentada com `delete`
-   no banco. Em produção isso é frágil;
+   faltante — o caso mais comum e o mais fácil de corrigir — só voltava a ser tentada com `delete`
+   no banco. **Resolvido pelo `liberar-protocolo-sd-qas.sh`**, que é a operação que a própria
+   mensagem do `CriadorProtocoloSd` já nomeava ("confira no Guardian antes de *liberar*") e que
+   nunca tinha sido escrita. Ele distingue o que é seguro do que não é: `CRIADO` nunca libera;
+   `RECUSADO` com 4xx e sem `protocolo_id` é seguro, porque o Guardian respondeu e recusou;
+   `DESFECHO_DESCONHECIDO` e recusa fora de 4xx exigem `CONFERIDO_NO_GUARDIAN=1`, porque aí não se
+   pode afirmar que nada foi criado. A liberação vai para o journal antes de a linha sair da
+   tabela. **Não** foi feito reprocessamento automático de propósito: recusa quase sempre pede
+   correção humana, e repetir a cada 3 minutos esconderia que alguém precisa agir;
 2. **o reenvio manual nunca foi exercitado.** Os três `approvals.json` estão vazios, não existe
    `normalConfigurationFile` em ambiente nenhum, e montar a autorização exigiu vencer quatro
    portões não documentados: camelCase no JSON das opções, o par SAP na configuração base, a URL
