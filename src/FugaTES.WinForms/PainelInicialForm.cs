@@ -2,14 +2,17 @@ namespace FugaTES.WinForms;
 
 public partial class PainelInicialForm : Form
 {
-    private readonly Color corMenuAtivo = Color.FromArgb(34, 102, 141);
-    private readonly Color corMenuPadrao = Color.FromArgb(38, 43, 51);
+    // AS CORES SAO AS DO LOGOTIPO, e nao escolhidas aqui: verde-escuro na lateral, branco no
+    // item ativo. Vivem em IdentidadeVisualFugaTes para a tela de login e esta nao divergirem.
+    private readonly Color corMenuAtivo = Color.White;
+    private readonly Color corMenuPadrao = IdentidadeVisualFugaTes.VerdeEscuro;
 
     private readonly Transportadoras.CarrierDesktopLifecycle? carrier;
     private readonly Transportadoras.SafeDemoReadOnlySessionR50? demo;
     private bool carrierStopping,carrierStopped;
     private readonly Monitor.UnifiedDesktopSession? unified;
     private readonly string? perfil;
+    private readonly string? usuarioAutenticado;
     private readonly System.Windows.Forms.Timer connectionTimer=new(){Interval=10000};
     private readonly Label connectionStatus=new(){Name="PhysicalConnectionStatus",AutoSize=false,Height=100,
         Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right,ForeColor=Color.DarkRed};
@@ -17,10 +20,11 @@ public partial class PainelInicialForm : Form
     /// O perfil de quem entrou, de <see cref="FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso"/>.
     /// Nulo ou desconhecido deixa o menu no minimo - ver <see cref="AplicarPerfil"/>.
     /// </param>
-    public PainelInicialForm(Transportadoras.CarrierDesktopLifecycle? carrier=null,Transportadoras.SafeDemoReadOnlySessionR50? demo=null,Monitor.UnifiedDesktopSession? unified=null,string? perfil=null)
+    public PainelInicialForm(Transportadoras.CarrierDesktopLifecycle? carrier=null,Transportadoras.SafeDemoReadOnlySessionR50? demo=null,Monitor.UnifiedDesktopSession? unified=null,string? perfil=null,string? usuario=null)
     {
-        this.carrier=carrier;this.demo=demo;this.unified=unified;this.perfil=perfil;
+        this.carrier=carrier;this.demo=demo;this.unified=unified;this.perfil=perfil;this.usuarioAutenticado=usuario;
         InitializeComponent();
+        MontarLateral();
         AplicarPerfil();
         Text=Runtime.AmbienteDesktop.Titulo("v"+typeof(PainelInicialForm).Assembly.GetName().Version?.ToString(3));
         SelecionarBotaoMenu(BtnInicio);
@@ -398,7 +402,119 @@ public partial class PainelInicialForm : Form
     {
         foreach (var botao in PnlMenuLateral.Controls.OfType<Button>())
         {
-            botao.BackColor = botao == botaoSelecionado ? corMenuAtivo : corMenuPadrao;
+            var ativo = botao == botaoSelecionado;
+            botao.BackColor = ativo ? corMenuAtivo : corMenuPadrao;
+            // O ITEM ATIVO INVERTE, e nao apenas escurece: fundo claro com texto verde, como no
+            // padrao do FugaPET. Um realce so por tom de fundo some em monitor de baixo contraste,
+            // que e o que ha no chao de fabrica.
+            botao.ForeColor = ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White;
+            botao.Font = new Font(botao.Font, ativo ? FontStyle.Bold : FontStyle.Regular);
+            botao.Image = Glifo(IconeDoMenu(botao), ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White);
         }
+    }
+
+    /// <summary>
+    /// A marca no topo da lateral e o bloco de quem entrou, embaixo - como no padrao do FugaPET.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A MARCA E ESCRITA, e nao o arquivo do logotipo. O PNG distribuido tem o texto em carvao
+    /// (#3C3C3B), que some sobre o verde-escuro da lateral; o FugaPET usa uma versao BRANCA do
+    /// logo dele, e nos nao temos esse arquivo. Escrever "Fuga" em branco e "TES" em ambar usa as
+    /// duas cores da marca, le em qualquer monitor e nao inventa um recurso que ninguem produziu.
+    /// Havendo um PNG claro do logotipo, troca-se isto por ele em duas linhas.
+    /// </para>
+    /// <para>
+    /// O logotipo de verdade continua aparecendo no centro do conteudo, sobre branco, onde o
+    /// carvao le bem.
+    /// </para>
+    /// </remarks>
+    private void MontarLateral()
+    {
+        var marca = new Label
+        {
+            AutoSize = false,
+            Location = new Point(26, 30),
+            Size = new Size(PnlMenuLateral.Width - 40, 44),
+            Font = new Font("Segoe UI", 19F, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Color.Transparent,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = "FugaTES",
+        };
+        // O "TES" em ambar, pintado por cima do rotulo branco: dois Labels encostados mudariam de
+        // lugar com a fonte do sistema, e um UseCompatibleTextRendering diferente separaria as
+        // duas metades. Pintar e o unico jeito de a juncao nao depender de medida.
+        marca.Paint += (_, e) =>
+        {
+            e.Graphics.Clear(IdentidadeVisualFugaTes.VerdeEscuro);
+            var largura = TextRenderer.MeasureText(e.Graphics, "Fuga", marca.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+            TextRenderer.DrawText(e.Graphics, "Fuga", marca.Font, new Point(0, 8), Color.White, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(e.Graphics, "TES", marca.Font, new Point(largura, 8), IdentidadeVisualFugaTes.Ambar, TextFormatFlags.NoPadding);
+        };
+        PnlMenuLateral.Controls.Add(marca);
+
+        // QUEM ENTROU, no pe da lateral. Acima do Sair, para o ultimo item do menu continuar
+        // sendo o de sair - e nao um bloco de texto que ninguem clica.
+        var quem = new Label
+        {
+            AutoSize = false,
+            Location = new Point(26, PnlMenuLateral.Height - 150),
+            Size = new Size(PnlMenuLateral.Width - 40, 26),
+            Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
+            BackColor = Color.Transparent,
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = string.IsNullOrWhiteSpace(usuarioAutenticado) ? "—" : usuarioAutenticado,
+        };
+        var papel = new Label
+        {
+            AutoSize = false,
+            Location = new Point(26, PnlMenuLateral.Height - 122),
+            Size = new Size(PnlMenuLateral.Width - 40, 26),
+            Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
+            BackColor = Color.Transparent,
+            ForeColor = IdentidadeVisualFugaTes.Ambar,
+            Font = new Font("Segoe UI", 9F),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Conhecido(perfil) ? "• " + perfil : "• sem perfil",
+        };
+        PnlMenuLateral.Controls.Add(quem);
+        PnlMenuLateral.Controls.Add(papel);
+    }
+
+    /// <summary>O glifo de cada entrada do menu, em Segoe MDL2 Assets.</summary>
+    /// <remarks>
+    /// A fonte de icones do proprio Windows, ja usada na tela de login. Nao traz arquivo novo para
+    /// distribuir nem depende de recurso que possa faltar na pasta instalada.
+    /// </remarks>
+    private char IconeDoMenu(Button botao)
+        => botao == BtnInicio        ? ''   // casa
+         : botao == BtnConfiguracoes ? ''   // engrenagem
+         : botao == BtnCadastro      ? ''   // pessoa
+         : botao == BtnModulo        ? ''   // caixa
+         : botao == BtnSeguranca     ? ''   // cadeado
+         : botao == BtnSair          ? ''   // sair
+         : ' ';
+
+    /// <summary>
+    /// Desenha um glifo como imagem, para entrar no <c>Image</c> do botao.
+    /// </summary>
+    /// <remarks>
+    /// POR QUE IMAGEM, e nao texto. Um botao so tem UMA fonte, e Segoe MDL2 Assets nao tem letras
+    /// latinas: por o icone no Text faria o rotulo virar quadradinhos. Um Label filho com a fonte
+    /// de icones comeria o clique naquela area. Como imagem, o icone convive com o texto na fonte
+    /// normal e o botao inteiro continua clicavel.
+    /// </remarks>
+    private static Image Glifo(char glifo, Color cor)
+    {
+        var mapa = new Bitmap(22, 22);
+        using var g = Graphics.FromImage(mapa);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        using var fonte = new Font("Segoe MDL2 Assets", 13F);
+        using var pincel = new SolidBrush(cor);
+        g.DrawString(glifo.ToString(), fonte, pincel, new PointF(0, 1));
+        return mapa;
     }
 }

@@ -49,6 +49,9 @@ public static class UnifiedDesktopStartup
             // provar menos do que prova hoje, e a regressao apareceria como "conferencia ok".
             // Nao ha brecha nova nisso: o --validate-ui ja pula o login.
             var perfil=conferenciaDeUi?FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Admin:string.Empty;
+            // O NOME DE QUEM ENTROU vai junto do perfil: a lateral mostra os dois, como no padrao
+            // do FugaPET. Vazio na conferencia de UI, que nao passa pelo login.
+            var usuarioEntrou=string.Empty;
             if(!conferenciaDeUi)
             {
                 // O LOGIN VEM ANTES DO PAINEL, e a desistencia encerra em vez de seguir: um painel
@@ -56,8 +59,9 @@ public static class UnifiedDesktopStartup
                 using var login=new FrmLogin(session.CriarAutenticador());
                 if(login.ShowDialog()!=DialogResult.OK)return;
                 perfil=login.PerfilAutenticado;
+                usuarioEntrou=login.UsuarioAutenticado;
             }
-            using var shell=new PainelInicialForm(unified:session,perfil:perfil);
+            using var shell=new PainelInicialForm(unified:session,perfil:perfil,usuario:usuarioEntrou);
             if(conferenciaDeUi)
                 shell.Shown+=async(_,_)=>await UnifiedDesktopVisualCheck.RunAsync(shell,session,args[1]);
             Application.Run(shell);
