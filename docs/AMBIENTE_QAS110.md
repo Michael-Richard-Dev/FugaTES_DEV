@@ -636,3 +636,39 @@ encontraria 11 linhas com protocolo já existente.
 
 Enquanto isso, conciliar segue possível pelo `conciliar-preso-mm-qas.sh`, que faz as mesmas quatro
 conferências por fora. O endpoint acrescenta tela e auditoria, não capacidade.
+
+### O fim do dia: zero status inferido no banco
+
+**QAS110 fechado.** Cadastrado o material `1000080`, a linha `RECUSADO /
+MM_PRECHECK_MATERIAL_MISSING` do pedido 4500001638 foi liberada e o ciclo criou o protocolo **201**,
+com `http_status` **observado**. Com o 4500001674 (protocolo 199), o ambiente tem duas linhas
+`CRIADO`, as duas medidas, e **nenhuma presa**.
+
+Apagar aquela linha era seguro por evidência, não por fé: `MM_PRECHECK_MATERIAL_MISSING` com
+`http_status` nulo significa que o portão barrou **antes** do POST, logo nada foi criado no
+Guardian — a mesma assinatura do 4500001674 no dia anterior, que depois do cadastro criou protocolo
+sem duplicar nada.
+
+**E as 11 linhas conciliadas do QAS130 deixaram de carregar um `200` inventado.** Elas foram
+gravadas em 30/11 com `http_status=200` **inferido**, porque o `CHECK` de então exigia um 2xx para
+marcar `CRIADO` e não havia resposta observada. Era o melhor possível naquele esquema; a alternativa
+era deixar 11 linhas afirmando que o resultado não existia.
+
+Com a `009M1` existe a forma correta, e as 11 foram migradas para ela: `http_status` **nulo** e
+`conciliado_em` preenchida. O `UPDATE` exigiu as cinco condições da assinatura — `CRIADO`,
+`http_status=200`, com protocolo, sem `conciliado_em`, e a mensagem que só as conciliações à mão
+têm —, então a linha que o motor criou (protocolo 200, mensagem "Protocolo Guardian confirmado")
+não foi tocada. Alvo esperado 11, afetadas 11.
+
+O resultado no QAS130: `CRIADO=12`, `conciliadas=11`, `com_2xx_observado=1`. A seção 7 da validação
+veio vazia.
+
+**Por que isso importa mais do que parece.** Antes da troca, a diferença entre "o motor mediu" e
+"eu li e gravei" existia apenas na `mensagem_segura` — texto. Qualquer consulta por `http_status`
+trataria as 11 como se tivessem resposta medida, e é exatamente essa forma de erro, o dado que
+afirma mais do que se sabe, que custou os dois dias.
+
+Sobram cinco linhas `INDETERMINADO` no `fugates_qas`, do QAS120 aposentado. Com as unidades
+desligadas nada as processa. Se aquele ambiente voltar, o `triar-presos-mm-qas.sh`, o
+`varrer-protocolos-guardian.sh` e o `conciliar-preso-mm-qas.sh` resolvem as cinco pelo mesmo
+caminho que resolveu as treze.
