@@ -27,7 +27,7 @@ DB_QAS="${DB_QAS:-fugates_qas}"
 DONO_QAS="${DONO_QAS:-fugates_qas_owner}"
 
 # Os papeis de aplicacao, espelhando um a um os do DEV com os MESMOS privilegios.
-# Formato:  papel_qas|papel_dev_espelhado|privilegios nas tabelas do esquema fugates
+# Formato:  papel_qas|papel_dev_espelhado|privilegios|tabela unica (vazio = todas)
 PAPEIS=(
   "fugates_qas_app|fugates_dev_app|INSERT,SELECT,UPDATE"
   "fugates_qas_read_app|fugates_dev_read_app|SELECT"
@@ -35,6 +35,7 @@ PAPEIS=(
   "fugates_qas_mm_app|fugates_mm_app|INSERT,SELECT"
   "fugates_qas_sap_inbound_app|fugates_sap_inbound_app|INSERT,SELECT"
   "fugates_qas_sd_app|fugates_sd_app|INSERT,SELECT,UPDATE"
+  "fugates_qas_usuario_app|fugates_usuario_app|SELECT,INSERT,UPDATE|usuario"
 )
 
 # OS GRANTS POR COLUNA. ELES NAO CABEM NO CAMPO DE PRIVILEGIOS DA TABELA ACIMA, que e uma lista
@@ -150,8 +151,8 @@ ensaio)
   echo "Os papeis que SERIAM criados, todos sem senha:"
   echo "  $DONO_QAS  (dono do banco e dos esquemas)"
   for linha in "${PAPEIS[@]}"; do
-    IFS='|' read -r papel espelho privs <<< "$linha"
-    printf '  %-30s espelha %-26s %s\n' "$papel" "$espelho" "$privs"
+    IFS='|' read -r papel espelho privs escopo <<< "$linha"
+    printf '  %-30s espelha %-26s %s%s\n' "$papel" "$espelho" "$privs" "${escopo:+  (so fugates.$escopo)}"
   done
   ;;
 
@@ -212,9 +213,18 @@ aplicar)
 
   echo "== concedendo privilegios, espelhando o DEV"
   for linha in "${PAPEIS[@]}"; do
-    IFS='|' read -r papel espelho privs <<< "$linha"
-    pg "$DB_QAS" -c "GRANT USAGE ON SCHEMA fugates, masterdata TO $papel"
-    pg "$DB_QAS" -c "GRANT $privs ON ALL TABLES IN SCHEMA fugates, masterdata TO $papel"
+    IFS='|' read -r papel espelho privs escopo <<< "$linha"
+    # O ESCOPO (quarta coluna) ESTREITA O PAPEL A UMA TABELA. Vazio, os privilegios valem para
+    # TODAS as tabelas dos dois esquemas - que e o certo para os papeis de fluxo e seria demais
+    # para o papel de usuarios, que so le e grava fugates.usuario. O recorte e o mesmo da
+    # MIGRATION_010M1, que e quem criou esse papel nos bancos que ja rodam.
+    if [ -n "$escopo" ]; then
+      pg "$DB_QAS" -c "GRANT USAGE ON SCHEMA fugates TO $papel"
+      pg "$DB_QAS" -c "GRANT $privs ON fugates.$escopo TO $papel"
+    else
+      pg "$DB_QAS" -c "GRANT USAGE ON SCHEMA fugates, masterdata TO $papel"
+      pg "$DB_QAS" -c "GRANT $privs ON ALL TABLES IN SCHEMA fugates, masterdata TO $papel"
+    fi
 
     # Os grants de COLUNA deste papel, que a lista plana nao expressa. Ver GRANTS_COLUNA.
     for cg in "${GRANTS_COLUNA[@]}"; do
@@ -223,7 +233,18 @@ aplicar)
       pg "$DB_QAS" -c "GRANT UPDATE($cg_colunas) ON fugates.$cg_tabela TO $papel"
     done
     # Sequencia acompanha quem insere: sem USAGE, um INSERT com coluna serial falha.
-    case "$privs" in *INSERT*) pg "$DB_QAS" -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fugates, masterdata TO $papel";; esac
+    case "$privs" in *INSERT*)
+      if [ -n "$escopo" ]; then
+        # SO AS SEQUENCIAS DA TABELA DO ESCOPO, procuradas no catalogo como a 010M1 faz: o nome da
+        # sequencia de uma coluna serial e derivado pelo PostgreSQL, e escreve-lo aqui seria
+        # adivinhar - e um nome errado nao da erro, da um INSERT que falha so no primeiro uso.
+        for seq in $(pg_q "$DB_QAS" "select quote_ident(n.nspname)||'.'||quote_ident(c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='S' and n.nspname='fugates' and c.relname like '$escopo%'"); do
+          pg "$DB_QAS" -c "GRANT USAGE, SELECT ON SEQUENCE $seq TO $papel"
+        done
+      else
+        pg "$DB_QAS" -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fugates, masterdata TO $papel"
+      fi ;;
+    esac
   done
 
   echo

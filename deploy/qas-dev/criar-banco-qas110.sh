@@ -76,7 +76,7 @@ DONO_110="${DONO_110:-fugates_qas110_owner}"
 # fecha. Reusar "fugates_qas_*" ou "fugates_qas130_*" aqui destruiria essa defesa exatamente onde
 # ela e mais necessaria.
 #
-# Formato:  papel_qas110|papel_qas130_espelhado|privilegios nas tabelas do esquema fugates
+# Formato:  papel_qas110|papel_qas130_espelhado|privilegios|tabela unica (vazio = todas)
 PAPEIS=(
   "fugates_qas110_app|fugates_qas130_app|INSERT,SELECT,UPDATE"
   "fugates_qas110_read_app|fugates_qas130_read_app|SELECT"
@@ -84,6 +84,7 @@ PAPEIS=(
   "fugates_qas110_mm_app|fugates_qas130_mm_app|INSERT,SELECT"
   "fugates_qas110_sap_inbound_app|fugates_qas130_sap_inbound_app|INSERT,SELECT"
   "fugates_qas110_sd_app|fugates_qas130_sd_app|INSERT,SELECT,UPDATE"
+  "fugates_qas110_usuario_app|fugates_qas130_usuario_app|SELECT,INSERT,UPDATE|usuario"
 )
 
 # OS GRANTS POR COLUNA. ELES NAO CABEM NO CAMPO DE PRIVILEGIOS DA TABELA ACIMA, que e uma lista
@@ -199,8 +200,8 @@ ensaio)
   echo "Os papeis que SERIAM criados, todos sem senha:"
   echo "  $DONO_110  (dono do banco e dos esquemas)"
   for linha in "${PAPEIS[@]}"; do
-    IFS='|' read -r papel espelho privs <<< "$linha"
-    printf '  %-30s espelha %-26s %s\n' "$papel" "$espelho" "$privs"
+    IFS='|' read -r papel espelho privs escopo <<< "$linha"
+    printf '  %-30s espelha %-26s %s%s\n' "$papel" "$espelho" "$privs" "${escopo:+  (so fugates.$escopo)}"
   done
   ;;
 
@@ -262,9 +263,18 @@ aplicar)
 
   echo "== concedendo privilegios, espelhando o QAS130"
   for linha in "${PAPEIS[@]}"; do
-    IFS='|' read -r papel espelho privs <<< "$linha"
-    pg "$DB_110" -c "GRANT USAGE ON SCHEMA fugates, masterdata TO $papel"
-    pg "$DB_110" -c "GRANT $privs ON ALL TABLES IN SCHEMA fugates, masterdata TO $papel"
+    IFS='|' read -r papel espelho privs escopo <<< "$linha"
+    # O ESCOPO (quarta coluna) ESTREITA O PAPEL A UMA TABELA. Vazio, os privilegios valem para
+    # TODAS as tabelas dos dois esquemas - que e o certo para os papeis de fluxo e seria demais
+    # para o papel de usuarios, que so le e grava fugates.usuario. O recorte e o mesmo da
+    # MIGRATION_010M1, que e quem criou esse papel nos bancos que ja rodam.
+    if [ -n "$escopo" ]; then
+      pg "$DB_110" -c "GRANT USAGE ON SCHEMA fugates TO $papel"
+      pg "$DB_110" -c "GRANT $privs ON fugates.$escopo TO $papel"
+    else
+      pg "$DB_110" -c "GRANT USAGE ON SCHEMA fugates, masterdata TO $papel"
+      pg "$DB_110" -c "GRANT $privs ON ALL TABLES IN SCHEMA fugates, masterdata TO $papel"
+    fi
 
     # Os grants de COLUNA deste papel, que a lista plana nao expressa. Ver GRANTS_COLUNA.
     for cg in "${GRANTS_COLUNA[@]}"; do
@@ -273,7 +283,18 @@ aplicar)
       pg "$DB_110" -c "GRANT UPDATE($cg_colunas) ON fugates.$cg_tabela TO $papel"
     done
     # Sequencia acompanha quem insere: sem USAGE, um INSERT com coluna serial falha.
-    case "$privs" in *INSERT*) pg "$DB_110" -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fugates, masterdata TO $papel";; esac
+    case "$privs" in *INSERT*)
+      if [ -n "$escopo" ]; then
+        # SO AS SEQUENCIAS DA TABELA DO ESCOPO, procuradas no catalogo como a 010M1 faz: o nome da
+        # sequencia de uma coluna serial e derivado pelo PostgreSQL, e escreve-lo aqui seria
+        # adivinhar - e um nome errado nao da erro, da um INSERT que falha so no primeiro uso.
+        for seq in $(pg_q "$DB_110" "select quote_ident(n.nspname)||'.'||quote_ident(c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='S' and n.nspname='fugates' and c.relname like '$escopo%'"); do
+          pg "$DB_110" -c "GRANT USAGE, SELECT ON SEQUENCE $seq TO $papel"
+        done
+      else
+        pg "$DB_110" -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fugates, masterdata TO $papel"
+      fi ;;
+    esac
   done
 
   echo
@@ -335,7 +356,8 @@ validar)
            fugates_qas_app fugates_qas_read_app fugates_qas_acm_app fugates_qas_mm_app
            fugates_qas_sap_inbound_app fugates_qas_sd_app
            fugates_qas130_app fugates_qas130_read_app fugates_qas130_acm_app fugates_qas130_mm_app
-           fugates_qas130_sap_inbound_app fugates_qas130_sd_app)
+           fugates_qas130_sap_inbound_app fugates_qas130_sd_app
+           fugates_usuario_app fugates_qas_usuario_app fugates_qas130_usuario_app)
 
   echo "== os papeis dos outros ambientes alcancam $DB_110?"
   cruz=0
