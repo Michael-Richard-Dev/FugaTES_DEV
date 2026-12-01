@@ -126,11 +126,12 @@ public partial class PainelInicialForm : Form
         menu.ShowDialog(this);
     }
 
-    // Abre o menu de seguranca (Usuarios, Perfis e permissoes, Sessoes ativas). Linha por linha
+    // Abre o menu de seguranca (Usuarios, e Perfis e permissoes). Linha por linha
     // igual ao BtnModulo_Click acima, e de proposito: os dois sao menus abertos do painel, e um
     // deles marcar o botao lateral enquanto o outro nao marcasse apareceria como defeito.
     //
-    // Usuarios ja tem destino; Perfis e Sessoes ainda nao, e FrmSeguranca ANUNCIA isso no clique
+    // As duas areas tem destino. O delegate continua devolvendo Form? porque CreateUsuarios
+    // devolve nulo sem sessao unificada, e nesse caso FrmSeguranca ANUNCIA isso no clique
     // em vez de ficar muda. E por isso que o delegate devolve Form? e nao Form: o nulo E a
     // resposta "esta area ainda nao existe", e nao um esquecimento.
     /// <summary>
@@ -234,7 +235,7 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnSeguranca);
         LblTituloConteudo.Text = "Segurança";
-        LblResumoConteudo.Text = "Usuários, perfis e permissões, sessões ativas.";
+        LblResumoConteudo.Text = "Usuários, perfis e permissões.";
 
         using var menu = new FrmSeguranca(AbrirAreaSeguranca);
         menu.ShowDialog(this);
@@ -253,7 +254,7 @@ public partial class PainelInicialForm : Form
         {
             AreaSeguranca.Usuarios => unified?.CreateUsuarios(),
             AreaSeguranca.Perfis   => new FrmPerfis(),
-            _ => null,   // Sessoes ainda nao existe: o nulo E a resposta, e FrmSeguranca a anuncia
+            _ => null,
         };
 
     /// <summary>

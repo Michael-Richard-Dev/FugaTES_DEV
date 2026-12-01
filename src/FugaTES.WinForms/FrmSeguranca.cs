@@ -1,30 +1,26 @@
 namespace FugaTES.WinForms;
 
-/// <summary>As tres areas de seguranca do FugaTES.</summary>
-public enum AreaSeguranca{Usuarios,Perfis,Sessoes}
+/// <summary>As duas areas de seguranca do FugaTES.</summary>
+public enum AreaSeguranca{Usuarios,Perfis}
 
 /// <summary>
-/// Menu de seguranca: Usuarios, Perfis e permissoes, e Sessoes ativas. Mesmo molde de FrmModulos
-/// e do menu de Cadastros, porque e a mesma coisa: um menu de uma coluna aberto do painel.
-/// <para>
-/// O DESTINO de cada botao ainda nao foi definido (01/12/2026). A tela recebe um delegate de
-/// abertura, como FrmModulos faz, entao ligar cada area depois e uma linha — e enquanto nao houver
-/// destino o botao DIZ isso em vez de nao reagir ao clique, que pareceria defeito.
-/// </para>
-/// <para>
-/// O QUE EXISTE HOJE POR TRAS DE CADA UMA, para quem for liga-las:
-/// <list type="bullet">
-/// <item>Usuarios — a tabela <c>fugates.usuario</c> existe nos quatro bancos, com os mesmos quatro
-/// usuarios, e e dela que o login le. Uma tela de leitura sairia da API privada; escrita exigiria
-/// um caminho novo, porque a identidade daquela API e GET-only por desenho.</item>
-/// <item>Perfis e permissoes — nao ha nada no banco. E tela e modelo novos, de ponta a ponta.</item>
-/// <item>Sessoes ativas — nao ha nada no banco. O desktop hoje nao registra sessao em lugar
-/// nenhum: o login confere a senha e abre o painel, sem deixar rastro consultavel.</item>
-/// </list>
-/// Isto esta escrito aqui, e nao numa conversa, porque a diferenca entre "falta ligar o botao" e
-/// "falta a metade de baixo do sistema" e o que decide o tamanho do proximo passo.
-/// </para>
+/// Menu de seguranca: Usuarios, e Perfis e permissoes. Mesmo molde de FrmModulos e do menu de
+/// Cadastros, porque e a mesma coisa: um menu de uma coluna aberto do painel.
 /// </summary>
+/// <remarks>
+/// <para>
+/// AS DUAS AREAS TEM DESTINO. O delegate continua devolvendo <c>Form?</c> e o botao continua
+/// sabendo anunciar a falta de destino - nao por sobra, mas porque Usuarios depende da sessao
+/// unificada e devolve nulo sem ela. Um botao que nao reage ao clique pareceria defeito.
+/// </para>
+/// <para>
+/// HOUVE UM TERCEIRO BOTAO, "Sessoes ativas", removido em 01/12/2026 a pedido do operador. Ele
+/// nasceu sem destino porque o desktop nao registra sessao em lugar nenhum: o login confere a
+/// senha e abre o painel, sem deixar rastro consultavel. Um botao que so anunciava a propria
+/// ausencia nao valia o espaco, e o conceito saiu inteiro - enum, botao e texto - em vez de ficar
+/// como lembrete no codigo.
+/// </para>
+/// </remarks>
 public partial class FrmSeguranca : Form
 {
     // Retorna null quando a area nao tem destino. Mesma assinatura que FrmModulos usa, de
@@ -37,7 +33,6 @@ public partial class FrmSeguranca : Form
         this.abrirArea=abrirArea;
         usuarios.Click+=(_,_)=>Abrir(AreaSeguranca.Usuarios);
         perfis.Click+=(_,_)=>Abrir(AreaSeguranca.Perfis);
-        sessoes.Click+=(_,_)=>Abrir(AreaSeguranca.Sessoes);
         voltar.Click+=(_,_)=>Close();
     }
 
@@ -62,7 +57,6 @@ public partial class FrmSeguranca : Form
     {
         AreaSeguranca.Usuarios=>"Usuários",
         AreaSeguranca.Perfis=>"Perfis e permissões",
-        AreaSeguranca.Sessoes=>"Sessões ativas",
         _=>throw new ArgumentOutOfRangeException(nameof(area))
     };
 }
