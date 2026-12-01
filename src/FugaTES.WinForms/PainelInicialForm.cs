@@ -48,7 +48,8 @@ public partial class PainelInicialForm : Form
         if(unified is not null){connectionTimer.Start();await unified.RefreshConnectionAsync();return;}
         if(demo is not null)return;
         carrier?.Start();
-        if (Runtime.DesktopRuntime.Connected) BtnMonitoramento_Click(this, EventArgs.Empty);
+        // A abertura automatica do Monitor ACM na partida saiu junto com o botao Monitoramento,
+        // removido em 17/11/2026. Mantê-la abriria uma tela que o menu nao oferece mais.
     }
 
     protected override async void OnFormClosing(FormClosingEventArgs e)
@@ -77,28 +78,6 @@ public partial class PainelInicialForm : Form
         LblResumoConteudo.Text = Runtime.DesktopRuntime.Connected ? "PostgreSQL validado. Desktop em modo somente leitura." : Runtime.DesktopRuntime.FailureText;
     }
 
-    private void BtnIntegracoes_Click(object? sender, EventArgs e)
-    {
-        SelecionarBotaoMenu(BtnIntegracoes);
-        LblTituloConteudo.Text = "Integrações";
-        LblResumoConteudo.Text = "Contratos ACM e Cadastros SAP → Guardian";
-        using var contratos = new FrmIntegracoes(carrier,demo,unified is null?null:new Func<FrmMonitorMvp>(unified.CreateMonitor),
-            unified is null?null:new Func<FrmContratosAcm>(unified.CreateContracts),unified is null?null:new Func<Transportadoras.MasterdataR3.FrmTransportadoraMasterdata>(unified.CreateCarriers),
-            unified is null?null:new Func<Guardian.FrmProtocolosPreCadastro>(unified.CreateProtocols),
-            unified is null?null:new Func<Toledo.FrmRecebimentosToledo>(unified.CreateToledoReceipts),
-            unified is null?null:new Func<FrmPedidosCompraMm>(unified.CreateMm));
-        contratos.ShowDialog(this);
-    }
-
-    private void BtnMonitoramento_Click(object? sender, EventArgs e)
-    {
-        SelecionarBotaoMenu(BtnMonitoramento);
-        LblTituloConteudo.Text = "Monitoramento";
-        if(demo is not null){LblResumoConteudo.Text="Monitor operacional: PostgreSQL DEV não conectado. Atualizações automáticas desabilitadas.";return;}
-        using var monitor = unified?.CreateMonitor() ?? Monitor.MonitorComposition.Criar();
-        monitor.ShowDialog(this);
-    }
-
     private void BtnConfiguracoes_Click(object? sender, EventArgs e)
     {
         SelecionarBotaoMenu(BtnConfiguracoes);
@@ -108,10 +87,97 @@ public partial class PainelInicialForm : Form
         LblResumoConteudo.Text = Runtime.DesktopRuntime.Connected ? "Configuração HML validada; segredos protegidos pelo Windows." : Runtime.DesktopRuntime.FailureText;
     }
 
+    // Entrada direta para o menu de cadastros, que ate 17/11/2026 so era alcancavel por dentro de
+    // Integracoes. A construcao do menu NAO e repetida aqui: vem de FrmCadastros.CriarMenu, para as
+    // duas portas nao divergirem em modo demo ou somente-leitura.
+    private void BtnCadastro_Click(object? sender, EventArgs e)
+    {
+        SelecionarBotaoMenu(BtnCadastro);
+        LblTituloConteudo.Text = "Cadastro";
+        LblResumoConteudo.Text = "Emissores, materiais, motoristas, transportadoras e veículos.";
+
+        using var menu = FrmCadastros.CriarMenu(
+            carrier,
+            demo,
+            unified is null ? null : new Func<Transportadoras.MasterdataR3.FrmTransportadoraMasterdata>(unified.CreateCarriers),
+            somenteLeitura: unified is not null);
+        menu.ShowDialog(this);
+    }
+
+    // Abre o menu de modulos (ACM, MM e SD), no mesmo molde do menu de Cadastros. O destino de cada
+    // modulo ainda nao foi definido: FrmModulos recebe um delegate de abertura e, enquanto ele for
+    // nulo, cada botao diz que o destino esta por definir em vez de nao reagir ao clique.
+    private void BtnModulo_Click(object? sender, EventArgs e)
+    {
+        SelecionarBotaoMenu(BtnModulo);
+        LblTituloConteudo.Text = "Módulo";
+        LblResumoConteudo.Text = "ACM, MM e SD.";
+
+        // sdDisponivel espelha o que Integracoes fazia: os botoes de SD ficavam desabilitados em
+        // sessao de demonstracao.
+        using var menu = new FrmModulos(AbrirModulo, AbrirEntradaAcm, sdDisponivel: demo is null);
+        menu.ShowDialog(this);
+    }
+
+    /// <summary>
+    /// Destinos dos modulos. Retornar null significa "sem destino" e faz a tela avisar.
+    /// <para>
+    /// So o MM chega aqui: ACM e SD tem submenu proprio e nao passam por este delegate. MM abre os
+    /// Pedidos de compra, a mesma tela do botao de Integracoes. Em demonstracao aquele botao ficava
+    /// DESABILITADO — o SAP ali e consulta manual por BP —, entao aqui o equivalente e nao ter
+    /// destino, em vez de abrir uma busca que a sessao nao faz.
+    /// </para>
+    /// </summary>
+    private Form? AbrirModulo(ModuloFugaTes modulo)
+    {
+        if(modulo==ModuloFugaTes.Mm)
+            return demo is not null ? null : unified?.CreateMm() ?? new FrmPedidosCompraMm();
+
+        return null;
+    }
+
+    /// <summary>
+    /// Destinos do modulo ACM. Retornar null significa "sem destino" e faz a tela avisar.
+    /// <para>
+    /// Contrato e Protocolo saiam de dentro de Integracoes em 17/11/2026 e passaram a viver aqui.
+    /// Pesagem continua sem destino: a unica tela de pesagens do sistema e a de devolutivas do
+    /// Guardian, que e do modulo SD — liga-la sob ACM seria pior que deixar pendente.
+    /// </para>
+    /// </summary>
+    private Form? AbrirEntradaAcm(EntradaAcm entrada)
+    {
+        if(entrada==EntradaAcm.Contrato)
+            return unified is not null ? unified.CreateContracts() : CriarTelaContratosLocal();
+
+        // Fora do modo unificado nao existe leitor de protocolos nem de recebimentos: em
+        // Integracoes esses botoes ficavam DESABILITADOS nesse caso, e aqui o equivalente e nao
+        // ter destino — a tela avisa em vez de abrir algo vazio.
+        if(entrada==EntradaAcm.Protocolo)
+            return unified?.CreateProtocols();
+
+        if(entrada==EntradaAcm.Pesagem)
+            return unified?.CreateToledoReceipts();
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tela de contratos fora do modo unificado, com as variantes de demonstracao.
+    /// <para>
+    /// Esta decisao vinha do botao "Contratos ACM" de Integracoes, removido em 17/11/2026. Ela veio
+    /// junto de proposito: apagar o botao e recriar so o caminho feliz teria perdido as variantes
+    /// R57, R55, R53 e a mensagem de bloqueio operacional, que so aparecem em demonstracao.
+    /// </para>
+    /// </summary>
+    private Form CriarTelaContratosLocal()=>FrmIntegracoes.CriarTelaContratosLocal(demo);
+
     private void ConfigureUnifiedHome()
     {
         if(unified is null)return;
+        // Estes valores passam a ser o tamanho de RESTAURACAO: o painel abre maximizado. Reafirmar
+        // o estado aqui evita que definir Size logo depois desfaca a maximizacao.
         MinimumSize=new Size(960,760);Size=new Size(1100,760);
+        WindowState=FormWindowState.Maximized;
         // O ambiente vinha ESCRITO aqui: um desktop de QAS mostraria DEV110.
         //
         // EM 09/11/2026 ESTA CORRECAO ESTAVA PELA METADE, e as duas linhas estavam uma ao lado da

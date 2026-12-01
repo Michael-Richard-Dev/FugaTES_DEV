@@ -8,6 +8,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Abre SO a tela de login, para conferencia visual: sem autenticador e sem abrir o painel.
+        // Existe porque ligar o login na partida antes de haver caminho de consulta aos usuarios
+        // trancaria a estacao inteira; assim da para avaliar o desenho sem esse risco.
+        if(args.Length==1&&args[0]=="--login-preview")
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new FrmLogin());
+            return;
+        }
         if(args.Length==1&&args[0]=="--mm-monitor")
         {
             ApplicationConfiguration.Initialize();

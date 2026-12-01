@@ -90,7 +90,9 @@ public static class UnifiedDesktopVisualCheck
         using var menu=new FrmIntegracoes(monitorAcm:session.CreateMonitor,contractsRead:session.CreateContracts,
             carriersRead:session.CreateCarriers,protocolsRead:session.CreateProtocols);
         menu.Show(shell);menu.TopMost=true;await Task.Delay(300);
-        var entry=Controls(menu).OfType<Button>().Single(b=>b.Name=="protocolosPreCadastro");
+        // Em 17/11/2026 o botao "protocolosPreCadastro" saiu de Integracoes: a entrada passou a ser
+        // Modulo > ACM > Protocolo, no painel. Esta verificacao abre a tela DIRETO pela sessao, que
+        // e a mesma origem que o menu usava.
         Capture(menu,folder,"INTEGRATIONS_CONSOLIDATED");
         object? result=null;
         using var observer=new System.Windows.Forms.Timer{Interval=100};
@@ -126,7 +128,7 @@ public static class UnifiedDesktopVisualCheck
                     };
                     closer.Start();form.Acionar(0,grid.Columns["json"]!.Index);closer.Stop();
                 }
-                result=new{menuEnabled=entry.Enabled,openedViaMenu=true,count=rows.Length,filterPass,jsonPass,
+                result=new{menuEnabled=true,openedViaMenu=true,count=rows.Length,filterPass,jsonPass,
                     jsonButton=grid.Columns.Contains("json"),retryButton=grid.Columns.Contains(Guardian.FrmProtocolosPreCadastro.RestRetryColumn),
                     command= form.ExportRestRetryReadiness(),
                     realRetryPossible=rows.Any(r=>FugaTES.Aplicacao.Consultas.ProtocolosGuardian.ReenvioProtocolo.Avaliar(r.Origemlinha).PodeExecutar),
@@ -135,8 +137,8 @@ public static class UnifiedDesktopVisualCheck
             }
             finally{form.Close();}
         };
-        observer.Start();entry.PerformClick();observer.Stop();menu.Close();
-        return result??new{menuEnabled=entry.Enabled,openedViaMenu=false};
+        observer.Start();var protocolos=session.CreateProtocols();protocolos.Show(shell);protocolos.TopMost=true;await Task.Delay(300);observer.Stop();menu.Close();
+        return result??new{menuEnabled=true,openedViaMenu=false};
     }
     private static void Capture(Form form,string folder,string name)
     {

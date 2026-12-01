@@ -24,6 +24,7 @@
     <ProjectReference Include="..\FugaTES.HostIntegracao\FugaTES.HostIntegracao.csproj" />
     <Compile Remove="Runtime\DesktopStartupException.cs" />
     <None Update="AcmMonitor.R165M.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Recursos\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup>
     <AssemblyName>FugaTES</AssemblyName>
