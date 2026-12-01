@@ -25,6 +25,7 @@ public partial class PainelInicialForm : Form
         this.carrier=carrier;this.demo=demo;this.unified=unified;this.perfil=perfil;this.usuarioAutenticado=usuario;
         InitializeComponent();
         MontarLateral();
+        PnlConteudo.Paint += PintarMarcaDagua;
         AplicarPerfil();
         Text=Runtime.AmbienteDesktop.Titulo("v"+typeof(PainelInicialForm).Assembly.GetName().Version?.ToString(3));
         SelecionarBotaoMenu(BtnInicio);
@@ -92,6 +93,9 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnConfiguracoes);
         LblTituloConteudo.Text = "Configurações";
+        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
+        // atrapalha a leitura em vez de ajudar.
+        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         if(unified is not null){LblResumoConteudo.Text=unified.Summary+"\r\nPerfis e credenciais anteriores preservados; nenhum worker ou envio habilitado.";return;}
         if(demo is not null){MostrarDemo();return;}
         LblResumoConteudo.Text = Runtime.DesktopRuntime.Connected ? "Configuração HML validada; segredos protegidos pelo Windows." : Runtime.DesktopRuntime.FailureText;
@@ -104,6 +108,9 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnCadastro);
         LblTituloConteudo.Text = "Cadastro";
+        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
+        // atrapalha a leitura em vez de ajudar.
+        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "Emissores, materiais, motoristas, transportadoras e veículos.";
 
         using var menu = FrmCadastros.CriarMenu(
@@ -121,6 +128,9 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnModulo);
         LblTituloConteudo.Text = "Módulo";
+        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
+        // atrapalha a leitura em vez de ajudar.
+        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "ACM, MM e SD.";
 
         // sdDisponivel espelha o que Integracoes fazia: os botoes de SD ficavam desabilitados em
@@ -239,6 +249,9 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnSeguranca);
         LblTituloConteudo.Text = "Segurança";
+        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
+        // atrapalha a leitura em vez de ajudar.
+        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "Usuários, perfis e permissões.";
 
         using var menu = new FrmSeguranca(AbrirAreaSeguranca);
@@ -352,6 +365,22 @@ public partial class PainelInicialForm : Form
             reconnect.Click+=async(_,_)=>await unified.RefreshConnectionAsync();PnlConteudo.Controls.Add(reconnect);
         }
         ShowPhysicalConnection();
+
+        // O INICIO VIRA O LOGO AO CENTRO, como no padrao do FugaPET.
+        //
+        // O QUE SAIU DA TELA e o texto longo do resumo e a grade de modulos. A grade era TEXTO
+        // FIXO - seis linhas escritas no codigo, sem dado vivo -, entao esconde-la nao tira
+        // informacao que alguem consulte; o resumo continua disponivel em Configuracoes.
+        //
+        // O QUE FICOU e a linha de estado da conexao e o botao de reconectar, porque sao FUNCAO e
+        // nao decoracao: e por aquele botao que a leitura e refeita. Eles sobem para o topo, em
+        // uma linha so, e o resto da area e do logo.
+        LblTituloConteudo.Visible=false;
+        LblResumoConteudo.Visible=false;
+        mostrarMarcaDagua=true;PnlConteudo.Invalidate();
+        connectionStatus.Location=new Point(28,24);
+        if(PnlConteudo.Controls.Cast<Control>().FirstOrDefault(c=>c.Name=="ReconnectPhysicalRead") is Button reconectar)
+            reconectar.Location=new Point(28,connectionStatus.Bottom+12);
         if(!PnlConteudo.Controls.Cast<Control>().Any(c=>c.Name=="UnifiedModules"))
         {
             var grid=new DataGridView{Name="UnifiedModules",Dock=DockStyle.Bottom,Height=230,ReadOnly=true,AllowUserToAddRows=false,
@@ -363,6 +392,7 @@ public partial class PainelInicialForm : Form
                 new{Módulo="Transportadoras / cadastros",Estado="Telas preservadas",Origem="Ações empresariais não ativadas por esta inicialização"},
                 new{Módulo="Callback Guardian R4.1",Estado="Compatível",Origem="Código consolidado; nenhum deploy corporativo"},
                 new{Módulo="Recebimentos Guardian / Toledo",Estado="Consulta e JSON",Origem="Recebimento persistido DEV5433; devolutiva SAP depende de correlação legítima"}};
+            grid.Visible=false;   // construida mas escondida: o Inicio e o logo (ver acima)
             PnlConteudo.Controls.Add(grid);
         }
     }
@@ -483,6 +513,48 @@ public partial class PainelInicialForm : Form
         PnlMenuLateral.Controls.Add(quem);
         PnlMenuLateral.Controls.Add(papel);
     }
+
+    private Image? logotipo;
+
+    /// <summary>
+    /// Desenha o logotipo ao centro da area de conteudo, como no padrao do FugaPET.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// PINTADO NO FUNDO, e nao um PictureBox. Um controle no meio da area tomaria o lugar e
+    /// precisaria ser escondido toda vez que outra secao do painel fosse aberta; pintando no
+    /// Paint, ele e fundo, e qualquer coisa que o painel coloque por cima simplesmente aparece
+    /// por cima.
+    /// </para>
+    /// <para>
+    /// SO NO INICIO. As outras secoes trocam o conteudo e chamam Invalidate; a marca d'agua
+    /// atras de uma tabela ou de um formulario atrapalharia a leitura em vez de ajudar.
+    /// </para>
+    /// <para>
+    /// O logotipo e o ARQUIVO, aqui, e nao a marca escrita da lateral: sobre branco o carvao do
+    /// texto dele le bem, que e justamente o que nao acontece sobre o verde-escuro.
+    /// </para>
+    /// </remarks>
+    private void PintarMarcaDagua(object? remetente, PaintEventArgs e)
+    {
+        if(!mostrarMarcaDagua)return;
+        logotipo ??= IdentidadeVisualFugaTes.CarregarLogo();
+        if(logotipo is null)return;
+
+        // Um terco da largura util, com teto: numa tela larga o logo nao deve virar um painel de
+        // propaganda, e numa estreita nao deve encostar nas bordas.
+        var largura = Math.Min(460, Math.Max(240, PnlConteudo.ClientSize.Width / 3));
+        var altura = (int)(largura * (logotipo.Height / (float)logotipo.Width));
+        var destino = new Rectangle(
+            (PnlConteudo.ClientSize.Width - largura) / 2,
+            (PnlConteudo.ClientSize.Height - altura) / 2,
+            largura, altura);
+
+        e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        e.Graphics.DrawImage(logotipo, destino);
+    }
+
+    private bool mostrarMarcaDagua;
 
     /// <summary>O glifo de cada entrada do menu, em Segoe MDL2 Assets.</summary>
     /// <remarks>
