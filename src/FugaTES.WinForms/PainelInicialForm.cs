@@ -139,23 +139,113 @@ public partial class PainelInicialForm : Form
         menu.ShowDialog(this);
     }
 
-    // Abre o menu de modulos (ACM, MM e SD), no mesmo molde do menu de Cadastros. O destino de cada
-    // modulo ainda nao foi definido: FrmModulos recebe um delegate de abertura e, enquanto ele for
-    // nulo, cada botao diz que o destino esta por definir em vez de nao reagir ao clique.
+    /// <summary>
+    /// Mostra os modulos em cartoes NA AREA DE CONTEUDO, como o FugaPET faz.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ATE 01/12/2026 ISTO ABRIA UMA CAIXA DE DIALOGO (<see cref="FrmModulos"/>) com tres botoes
+    /// empilhados por cima do painel. O operador pediu o padrao do FugaPET, onde a area de
+    /// conteudo troca e a lateral continua a vista - ver <see cref="Modulos.TelaModulosEmCartoes"/>.
+    /// </para>
+    /// <para>
+    /// O QUE ABRE CADA MODULO NAO MUDOU DE LUGAR: ACM e SD tem submenu proprio, e so o MM abre uma
+    /// tela direto, pelo mesmo <see cref="AbrirModulo"/> de antes. Os cartoes so escolhem; quem
+    /// sabe abrir continua sendo o painel.
+    /// </para>
+    /// </remarks>
     private void BtnModulo_Click(object? sender, EventArgs e)
     {
         SelecionarBotaoMenu(BtnModulo);
         LblTituloConteudo.Text = "Módulo";
-        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
-        // atrapalha a leitura em vez de ajudar.
-        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "ACM, MM e SD.";
+        // A tela de cartoes traz o proprio titulo e cobre a area inteira: os dois rotulos do painel
+        // apareceriam por baixo dela, pela metade. A marca d'agua sai pelo mesmo motivo de sempre.
+        LblTituloConteudo.Visible = false; LblResumoConteudo.Visible = false;
+        mostrarMarcaDagua = false; MostrarConexao(false, 0); PnlConteudo.Invalidate();
 
         // sdDisponivel espelha o que Integracoes fazia: os botoes de SD ficavam desabilitados em
-        // sessao de demonstracao.
-        using var menu = new FrmModulos(AbrirModulo, AbrirEntradaAcm, sdDisponivel: demo is null,
-            areas: FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil));
-        menu.ShowDialog(this);
+        // sessao de demonstracao. Aqui isso vira o selo do cartao.
+        var cartoes = new Modulos.TelaModulosEmCartoes(
+            FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil),
+            modulo => modulo == ModuloFugaTes.Acm || demo is null);
+        cartoes.ModuloEscolhido += (_, modulo) => AbrirModuloEscolhido(modulo);
+        MostrarNoConteudo(cartoes);
+    }
+
+    /// <summary>Abre o destino do cartao escolhido - a mesma regra que o menu antigo usava.</summary>
+    private void AbrirModuloEscolhido(ModuloFugaTes modulo)
+    {
+        // ACM e SD tem submenu proprio. Eles nao passam pelo delegate porque nao sao destinos: sao
+        // outros menus. So o MM abre uma tela direto.
+        if (modulo == ModuloFugaTes.Acm)
+        {
+            using var acm = new FrmModuloAcm(AbrirEntradaAcm);
+            acm.ShowDialog(this);
+            return;
+        }
+
+        if (modulo == ModuloFugaTes.Sd)
+        {
+            using var sd = new FrmModuloSd(demo is null);
+            sd.ShowDialog(this);
+            return;
+        }
+
+        using var destino = AbrirModulo(modulo);
+        if (destino is not null)
+        {
+            destino.ShowDialog(this);
+            return;
+        }
+
+        MessageBox.Show(this, $"Módulo {FrmModulos.NomeModulo(modulo)}: destino ainda não definido.",
+            "Módulos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    /// <summary>
+    /// Poe uma tela na area de conteudo, tirando a anterior; nulo devolve a area aos rotulos.
+    /// </summary>
+    /// <remarks>
+    /// O controle anterior e DESCARTADO, e nao so removido: ele carrega fontes e pinceis proprios,
+    /// e um painel que fosse e voltasse ao menu de modulos a tarde inteira deixaria uma pilha deles
+    /// viva ate o programa fechar.
+    /// </remarks>
+    private void MostrarNoConteudo(Control? tela)
+    {
+        if (vistaDoConteudo is not null)
+        {
+            PnlConteudo.Controls.Remove(vistaDoConteudo);
+            vistaDoConteudo.Dispose();
+            vistaDoConteudo = null;
+        }
+
+        if (tela is null)
+        {
+            LblTituloConteudo.Visible = true;
+            LblResumoConteudo.Visible = true;
+            return;
+        }
+
+        vistaDoConteudo = tela;
+        PnlConteudo.Controls.Add(tela);
+        tela.BringToFront();
+    }
+
+    private Control? vistaDoConteudo;
+
+    /// <summary>
+    /// F1, F2 e F3 chegam aos cartoes de modulo mesmo com o foco no menu lateral.
+    /// </summary>
+    /// <remarks>
+    /// Sem isto o atalho escrito no cartao so funcionaria depois de clicar dentro da area de
+    /// conteudo, que e justamente o clique que o atalho existe para evitar.
+    /// </remarks>
+    protected override bool ProcessCmdKey(ref Message mensagem, Keys tecla)
+    {
+        if (vistaDoConteudo is Modulos.TelaModulosEmCartoes cartoes && cartoes.TentarAtalho(tecla))
+            return true;
+        return base.ProcessCmdKey(ref mensagem, tecla);
     }
 
     // Abre o menu de seguranca (Usuarios, e Perfis e permissoes). Linha por linha
@@ -449,6 +539,10 @@ public partial class PainelInicialForm : Form
 
     private void SelecionarBotaoMenu(Button botaoSelecionado)
     {
+        // SAIR DO MODULO TIRA OS CARTOES, aqui e nao em cada clique: todos os botoes do menu
+        // passam por este metodo, e espalhar a limpeza por eles deixaria a tela de cartoes por
+        // baixo da proxima em qualquer handler que alguem esquecesse de atualizar.
+        if (botaoSelecionado != BtnModulo && vistaDoConteudo is not null) MostrarNoConteudo(null);
         menuSelecionado = botaoSelecionado;
         foreach (var botao in PnlMenuLateral.Controls.OfType<Button>())
         {

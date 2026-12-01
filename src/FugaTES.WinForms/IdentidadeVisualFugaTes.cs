@@ -141,6 +141,17 @@ internal static class IdentidadeVisualFugaTes
         }
     }
 
+    /// <summary>
+    /// A mesma cor lavada em branco, para fundo de selo e de quadro de icone.
+    /// </summary>
+    /// <remarks>
+    /// O tom claro NASCE DA COR DA MARCA, em vez de ser um pastel escolhido a parte: assim o
+    /// quadro do icone e a cor do icone sao a mesma tinta em duas forcas, e mudar o verde ou o
+    /// ambar em um lugar so acerta os dois.
+    /// </remarks>
+    /// <param name="quanto">0 devolve a cor como esta; 1 devolve branco.</param>
+    internal static Color Clarear(Color cor, float quanto) => Misturar(cor, Color.White, quanto);
+
     private static Color Misturar(Color de, Color para, float t)
     {
         t = Math.Clamp(t, 0f, 1f);
