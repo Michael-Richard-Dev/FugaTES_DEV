@@ -74,7 +74,8 @@ public partial class FrmUsuarios : Form
 
     private async Task SalvarAsync()
     {
-        var escolhido = new UsuarioSistema(login.Text.Trim(), nome.Text.Trim(), ativo.Checked);
+        var escolhido = new UsuarioSistema(login.Text.Trim(), nome.Text.Trim(), ativo.Checked,
+            perfil.SelectedItem as string ?? string.Empty);
         Ocupado(true);
         situacao.Text = "Gravando...";
         try
@@ -115,6 +116,7 @@ public partial class FrmUsuarios : Form
         login.Text = escolhido.Login;
         nome.Text = escolhido.Nome;
         ativo.Checked = escolhido.Ativo;
+        perfil.SelectedItem = escolhido.Perfil;
         senha.Text = string.Empty;   // nunca ha senha para mostrar; ver o comentario da classe
     }
 
@@ -124,6 +126,9 @@ public partial class FrmUsuarios : Form
         nome.Clear();
         senha.Clear();
         ativo.Checked = true;
+        // ADMIN nao e o padrao do formulario vazio: o mais poderoso nunca deve ser o que sai por
+        // descuido. Quem precisa de ADMIN escolhe ADMIN.
+        perfil.SelectedItem = FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Acm;
         login.Focus();
     }
 }

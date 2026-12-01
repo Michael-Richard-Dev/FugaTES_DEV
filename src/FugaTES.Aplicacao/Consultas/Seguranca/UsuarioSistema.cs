@@ -8,14 +8,15 @@ namespace FugaTES.Aplicacao.Consultas.Seguranca;
 /// entrar no sistema; o SAP tem credencial propria, por outro caminho, e nada aqui a toca.
 ///
 /// NAO HA SENHA NESTE REGISTRO, e a ausencia e o ponto. A coluna <c>senha_texto</c> existe no
-/// banco, mas ela nao atravessa a API nem chega ao desktop: quem confere senha e o servidor, no
-/// login, e o que volta de la e um veredito. Uma tela de cadastro que listasse senhas as poria na
-/// memoria de toda estacao que abrisse a lista, e bastaria uma captura de tela para vazar todas.
+/// banco e o select que alimenta este registro NAO a nomeia. Uma tela que listasse senhas as
+/// poria na memoria de toda estacao que abrisse a lista, e bastaria uma captura de tela para
+/// vazar todas. O campo Senha da tela serve para DEFINIR uma nova, nunca para mostrar a atual.
 /// </remarks>
 /// <param name="Login">O que se digita na tela de acesso.</param>
 /// <param name="Nome">Nome de exibicao.</param>
 /// <param name="Ativo">Falso impede a entrada mesmo com a senha certa.</param>
-public sealed record UsuarioSistema(string Login, string Nome, bool Ativo);
+/// <param name="Perfil">Um dos quatro de <see cref="PerfisAcesso"/>. Decide o que ele ve no menu.</param>
+public sealed record UsuarioSistema(string Login, string Nome, bool Ativo, string Perfil);
 
 /// <summary>A lista de usuarios de um ambiente, com a contagem que o servidor viu.</summary>
 /// <param name="Total">Quantos existem na tabela. Igual a <c>Usuarios.Count</c> hoje; fica

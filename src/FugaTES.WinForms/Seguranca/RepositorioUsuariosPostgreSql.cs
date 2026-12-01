@@ -21,11 +21,11 @@ public sealed class RepositorioUsuariosPostgreSql
         if (aberta.Motivo is not null) throw new InvalidOperationException(aberta.Motivo);
         using var posse = aberta.Posse;
         await using var comando = aberta.Fonte!.CreateCommand(
-            "select login_usuario, nome_usuario, ativo from fugates.usuario order by lower(login_usuario)");
+            "select login_usuario, nome_usuario, ativo, perfil from fugates.usuario order by lower(login_usuario)");
         await using var leitor = await comando.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var lista = new List<UsuarioSistema>();
         while (await leitor.ReadAsync(ct).ConfigureAwait(false))
-            lista.Add(new(leitor.GetString(0), leitor.GetString(1), leitor.GetBoolean(2)));
+            lista.Add(new(leitor.GetString(0), leitor.GetString(1), leitor.GetBoolean(2), leitor.GetString(3)));
         return new(lista.Count, lista);
     }
 
@@ -44,6 +44,15 @@ public sealed class RepositorioUsuariosPostgreSql
         if (login.Length == 0) throw new ArgumentException("Informe o login.");
         if (usuario.Nome.Trim().Length == 0) throw new ArgumentException("Informe o nome.");
 
+        // O PERFIL E CONFERIDO AQUI TAMBEM, e nao so pela restricao do banco. A restricao protege
+        // o dado; esta linha protege o OPERADOR: um valor fora da lista voltaria do PostgreSQL
+        // como "new row violates check constraint usuario_perfil_conhecido", que diz o nome da
+        // restricao e nao o que fazer. Aqui ele vira "Perfil invalido: X", com a lista junto.
+        if (!PerfisAcesso.Conhecido(usuario.Perfil))
+            throw new ArgumentException(
+                "Perfil inválido: " + (usuario.Perfil ?? "(vazio)") +
+                ". Use um de: " + string.Join(", ", PerfisAcesso.Todos) + ".");
+
         var aberta = await ConexaoUsuariosPostgreSql.AbrirAsync(ct).ConfigureAwait(false);
         if (aberta.Motivo is not null) throw new InvalidOperationException(aberta.Motivo);
         using var posse = aberta.Posse;
@@ -57,17 +66,18 @@ public sealed class RepositorioUsuariosPostgreSql
         await using (var atualizar = new NpgsqlCommand(
             senhaNova.Length == 0
                 ? """
-                  update fugates.usuario set nome_usuario=@nome, ativo=@ativo
+                  update fugates.usuario set nome_usuario=@nome, ativo=@ativo, perfil=@perfil
                   where lower(login_usuario)=lower(@login)
                   """
                 : """
-                  update fugates.usuario set nome_usuario=@nome, ativo=@ativo, senha_texto=@senha
+                  update fugates.usuario set nome_usuario=@nome, ativo=@ativo, perfil=@perfil, senha_texto=@senha
                   where lower(login_usuario)=lower(@login)
                   """, conexao, tx))
         {
             atualizar.Parameters.AddWithValue("login", login);
             atualizar.Parameters.AddWithValue("nome", usuario.Nome.Trim());
             atualizar.Parameters.AddWithValue("ativo", usuario.Ativo);
+            atualizar.Parameters.AddWithValue("perfil", usuario.Perfil);
             if (senhaNova.Length > 0) atualizar.Parameters.AddWithValue("senha", senhaNova);
             if (await atualizar.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0)
             {
@@ -86,13 +96,14 @@ public sealed class RepositorioUsuariosPostgreSql
 
         await using (var inserir = new NpgsqlCommand(
             """
-            insert into fugates.usuario (login_usuario, nome_usuario, ativo, senha_texto)
-            values (@login, @nome, @ativo, @senha)
+            insert into fugates.usuario (login_usuario, nome_usuario, ativo, perfil, senha_texto)
+            values (@login, @nome, @ativo, @perfil, @senha)
             """, conexao, tx))
         {
             inserir.Parameters.AddWithValue("login", login);
             inserir.Parameters.AddWithValue("nome", usuario.Nome.Trim());
             inserir.Parameters.AddWithValue("ativo", usuario.Ativo);
+            inserir.Parameters.AddWithValue("perfil", usuario.Perfil);
             inserir.Parameters.AddWithValue("senha", senhaNova);
             await inserir.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -134,7 +145,7 @@ public sealed class AutenticadorUsuarioBanco : IAutenticadorUsuario
 
             await using var comando = aberta.Fonte!.CreateCommand(
                 """
-                select nome_usuario, ativo, senha_texto
+                select nome_usuario, ativo, senha_texto, perfil
                 from fugates.usuario
                 where lower(login_usuario) = lower(@login)
                 """);
@@ -147,6 +158,7 @@ public sealed class AutenticadorUsuarioBanco : IAutenticadorUsuario
             var nome = leitor.GetString(0);
             var ativo = leitor.GetBoolean(1);
             var gravada = leitor.GetString(2);
+            var perfil = leitor.GetString(3);
 
             // Comparacao direta porque a coluna e texto puro. Quando ela virar hash, e ESTA linha
             // que muda - e a do servidor, em DevUnifiedLoginStore, que tem a mesma nota.
@@ -156,7 +168,7 @@ public sealed class AutenticadorUsuarioBanco : IAutenticadorUsuario
             if (!ativo)
                 return new(false, "Usuário inativo. Procure o administrador.");
 
-            return new(true, string.Empty, nome);
+            return new(true, string.Empty, nome, perfil);
         }
         catch (Exception erro)
         {

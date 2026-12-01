@@ -9,13 +9,19 @@ public partial class PainelInicialForm : Form
     private readonly Transportadoras.SafeDemoReadOnlySessionR50? demo;
     private bool carrierStopping,carrierStopped;
     private readonly Monitor.UnifiedDesktopSession? unified;
+    private readonly string? perfil;
     private readonly System.Windows.Forms.Timer connectionTimer=new(){Interval=10000};
     private readonly Label connectionStatus=new(){Name="PhysicalConnectionStatus",AutoSize=false,Height=100,
         Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right,ForeColor=Color.DarkRed};
-    public PainelInicialForm(Transportadoras.CarrierDesktopLifecycle? carrier=null,Transportadoras.SafeDemoReadOnlySessionR50? demo=null,Monitor.UnifiedDesktopSession? unified=null)
+    /// <param name="perfil">
+    /// O perfil de quem entrou, de <see cref="FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso"/>.
+    /// Nulo ou desconhecido deixa o menu no minimo - ver <see cref="AplicarPerfil"/>.
+    /// </param>
+    public PainelInicialForm(Transportadoras.CarrierDesktopLifecycle? carrier=null,Transportadoras.SafeDemoReadOnlySessionR50? demo=null,Monitor.UnifiedDesktopSession? unified=null,string? perfil=null)
     {
-        this.carrier=carrier;this.demo=demo;this.unified=unified;
+        this.carrier=carrier;this.demo=demo;this.unified=unified;this.perfil=perfil;
         InitializeComponent();
+        AplicarPerfil();
         Text=Runtime.AmbienteDesktop.Titulo("v"+typeof(PainelInicialForm).Assembly.GetName().Version?.ToString(3));
         SelecionarBotaoMenu(BtnInicio);
         if(unified is not null)
@@ -115,7 +121,8 @@ public partial class PainelInicialForm : Form
 
         // sdDisponivel espelha o que Integracoes fazia: os botoes de SD ficavam desabilitados em
         // sessao de demonstracao.
-        using var menu = new FrmModulos(AbrirModulo, AbrirEntradaAcm, sdDisponivel: demo is null);
+        using var menu = new FrmModulos(AbrirModulo, AbrirEntradaAcm, sdDisponivel: demo is null,
+            areas: FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil));
         menu.ShowDialog(this);
     }
 
@@ -126,6 +133,43 @@ public partial class PainelInicialForm : Form
     // Usuarios ja tem destino; Perfis e Sessoes ainda nao, e FrmSeguranca ANUNCIA isso no clique
     // em vez de ficar muda. E por isso que o delegate devolve Form? e nao Form: o nulo E a
     // resposta "esta area ainda nao existe", e nao um esquecimento.
+    /// <summary>
+    /// Esconde do menu lateral as areas que o perfil nao alcanca.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ESCONDE, e nao desabilita. Botao cinza anuncia que existe algo ali e convida a pedir acesso
+    /// a quem talvez nao devesse nem saber que a area existe. Esconder diz menos, que e o certo
+    /// para quem nao tem o direito de ver.
+    /// </para>
+    /// <para>
+    /// O Inicio NUNCA some: ele e a tela de estado, e um painel sem nenhuma entrada abriria vazio
+    /// e pareceria defeito. Perfil desconhecido - nulo, vazio ou fora da lista - fica so com ele.
+    /// </para>
+    /// <para>
+    /// ISTO NAO E A UNICA TRANCA, e nao deveria ser: esconder botao e conforto de interface. O que
+    /// de fato limita o que cada papel faz no banco sao os GRANTS do PostgreSQL, por fluxo. Quem
+    /// quisesse burlar o menu nao ganharia privilegio nenhum com isso.
+    /// </para>
+    /// </remarks>
+    private void AplicarPerfil()
+    {
+        var areas = FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil);
+        bool pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso a) => (areas & a) == a;
+
+        BtnConfiguracoes.Visible = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Configuracoes);
+        BtnCadastro.Visible      = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Cadastro);
+        BtnSeguranca.Visible     = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Seguranca);
+
+        // O Modulo aparece se o perfil alcanca ALGUM dos tres. Quais deles ele abre e decidido
+        // dentro do FrmModulos, que recebe as areas - senao um perfil de MM veria o menu de
+        // modulos com ACM e SD e descobriria pelo clique.
+        BtnModulo.Visible =
+            pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloAcm) ||
+            pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloMm) ||
+            pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloSd);
+    }
+
     private void BtnSeguranca_Click(object? sender, EventArgs e)
     {
         SelecionarBotaoMenu(BtnSeguranca);
@@ -145,7 +189,12 @@ public partial class PainelInicialForm : Form
     /// errado do que abrir uma lista vazia que pareceria um ambiente sem usuarios.
     /// </remarks>
     private Form? AbrirAreaSeguranca(AreaSeguranca area)
-        => area == AreaSeguranca.Usuarios ? unified?.CreateUsuarios() : null;
+        => area switch
+        {
+            AreaSeguranca.Usuarios => unified?.CreateUsuarios(),
+            AreaSeguranca.Perfis   => new FrmPerfis(),
+            _ => null,   // Sessoes ainda nao existe: o nulo E a resposta, e FrmSeguranca a anuncia
+        };
 
     /// <summary>
     /// Destinos dos modulos. Retornar null significa "sem destino" e faz a tela avisar.

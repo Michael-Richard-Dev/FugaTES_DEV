@@ -38,6 +38,14 @@ public sealed class FrmLogin : Form
     /// <summary>Nome do usuario que entrou. Vazio enquanto ninguem entrou.</summary>
     public string UsuarioAutenticado { get; private set; } = string.Empty;
 
+    /// <summary>Perfil de quem entrou. Vazio enquanto ninguem entrou.</summary>
+    /// <remarks>
+    /// E o que o painel usa para montar o menu. Vazio nao e "tudo liberado": PerfisAcesso.Areas
+    /// devolve Nenhuma para perfil desconhecido, e o painel entao nao mostra area nenhuma alem do
+    /// Inicio. Abrir menos e o desfecho certo quando nao se sabe quem entrou.
+    /// </remarks>
+    public string PerfilAutenticado { get; private set; } = string.Empty;
+
     /// <param name="autenticador">
     /// Quem confere a senha. NULO significa que esta estacao nao tem caminho de consulta aos
     /// usuarios — a tela diz isso com todas as letras em vez de deixar entrar sem conferir.
@@ -369,6 +377,7 @@ public sealed class FrmLogin : Form
             }
 
             UsuarioAutenticado = resultado.NomeUsuario ?? usuario.Text;
+            PerfilAutenticado = resultado.Perfil ?? string.Empty;
             DialogResult = DialogResult.OK;
             Close();
         }

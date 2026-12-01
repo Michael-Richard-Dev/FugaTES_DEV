@@ -19,9 +19,24 @@ public partial class FrmModulos : Form
     private readonly Func<EntradaAcm,Form?>? abrirEntradaAcm;
     private readonly bool sdDisponivel;
 
-    public FrmModulos(Func<ModuloFugaTes,Form?>? abrirModulo=null,Func<EntradaAcm,Form?>? abrirEntradaAcm=null,bool sdDisponivel=true)
+    /// <param name="areas">
+    /// O que o perfil de quem entrou alcanca. O padrao abre os tres, para quem ja chamava isto
+    /// sem perfil continuar recebendo o que recebia.
+    /// </param>
+    public FrmModulos(Func<ModuloFugaTes,Form?>? abrirModulo=null,Func<EntradaAcm,Form?>? abrirEntradaAcm=null,bool sdDisponivel=true,
+        FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso areas=
+            FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloAcm|
+            FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloMm|
+            FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloSd)
     {
         InitializeComponent();
+
+        // ESCONDE o que o perfil nao alcanca, em vez de desabilitar: botao cinza anuncia que o
+        // modulo existe a quem nao deveria nem saber disso. O painel ja nao mostra o botao Modulo
+        // quando o perfil nao alcanca nenhum dos tres, entao aqui sempre sobra ao menos um.
+        acm.Visible=(areas&FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloAcm)!=0;
+        mm.Visible =(areas&FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloMm )!=0;
+        sd.Visible =(areas&FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloSd )!=0;
         this.abrirModulo=abrirModulo;
         this.abrirEntradaAcm=abrirEntradaAcm;
         this.sdDisponivel=sdDisponivel;

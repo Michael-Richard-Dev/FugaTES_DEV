@@ -34,8 +34,31 @@ public static class UnifiedDesktopStartup
         try
         {
             using var session=UnifiedDesktopSession.Load(AppContext.BaseDirectory);
-            using var shell=new PainelInicialForm(unified:session);
-            if(args.Length==2 && args[0]=="--validate-ui" && Path.IsPathFullyQualified(args[1]))
+            // A CONFERENCIA DE UI NAO PASSA PELO LOGIN, e isso nao e conveniencia: ela roda sem
+            // ninguem na frente da tela, com --validate-ui, e existe para provar que o painel abre.
+            // Uma tela modal esperando senha a transformaria em espera eterna, e o relatorio diria
+            // "o painel nao abriu" sobre um painel que esta correto.
+            var conferenciaDeUi=args.Length==2&&args[0]=="--validate-ui"&&Path.IsPathFullyQualified(args[1]);
+            // O PERFIL ATRAVESSA O BLOCO DO LOGIN, porque e la que ele e conhecido e o painel vem
+            // depois. Vazio NAO e "tudo liberado": PerfisAcesso.Areas devolve Nenhuma para perfil
+            // desconhecido, e o painel mostra so o Inicio - abrir menos e o desfecho certo quando
+            // nao se sabe quem entrou.
+            //
+            // NA CONFERENCIA DE UI ELE E ADMIN, e nao vazio. Aquele modo nao passa pelo login e
+            // existe para provar que o painel abre INTEIRO; com o menu minimo, ela passaria a
+            // provar menos do que prova hoje, e a regressao apareceria como "conferencia ok".
+            // Nao ha brecha nova nisso: o --validate-ui ja pula o login.
+            var perfil=conferenciaDeUi?FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Admin:string.Empty;
+            if(!conferenciaDeUi)
+            {
+                // O LOGIN VEM ANTES DO PAINEL, e a desistencia encerra em vez de seguir: um painel
+                // aberto depois de "Sair" seria a mesma janela que o login tentou proteger.
+                using var login=new FrmLogin(session.CriarAutenticador());
+                if(login.ShowDialog()!=DialogResult.OK)return;
+                perfil=login.PerfilAutenticado;
+            }
+            using var shell=new PainelInicialForm(unified:session,perfil:perfil);
+            if(conferenciaDeUi)
                 shell.Shown+=async(_,_)=>await UnifiedDesktopVisualCheck.RunAsync(shell,session,args[1]);
             Application.Run(shell);
         }

@@ -132,7 +132,7 @@ public static class DevUnifiedReadApi
         app.MapGet("/dev/read/identity",async(CancellationToken ct)=>await store.IdentityAsync(ct));
         app.MapGet("/dev/read/{resource}",async(string resource,string? selector,CancellationToken ct)=>
         {
-            if(resource is not("contracts" or "monitor" or "detail" or "protocol" or "masterdata" or "usuarios" or "toledo" or "toledo-json" or "toledo-sap-json"))return Results.NotFound();
+            if(resource is not("contracts" or "monitor" or "detail" or "protocol" or "masterdata" or "toledo" or "toledo-json" or "toledo-sap-json"))return Results.NotFound();
             if(selector?.Length>200||selector?.Any(char.IsControl)==true)return Results.BadRequest(new{code="UNIFIED_DEV_FILTER_INVALID"});
             try{return Results.Json(await store.ReadAsync(resource,selector,ct));}
             catch(KeyNotFoundException){return Results.NotFound(new{code="UNIFIED_DEV_RECORD_NOT_FOUND"});}

@@ -7,7 +7,8 @@ namespace FugaTES.WinForms.Autenticacao;
 /// <param name="Sucesso">Verdadeiro so quando usuario e senha conferem e o usuario esta ativo.</param>
 /// <param name="Mensagem">Texto para o operador. Nunca distingue "usuario inexistente" de "senha errada".</param>
 /// <param name="NomeUsuario">Nome de exibicao, quando houve sucesso.</param>
-public sealed record ResultadoLogin(bool Sucesso, string Mensagem, string? NomeUsuario = null);
+/// <param name="Perfil">Qual dos quatro perfis ele tem. E o que o painel usa para montar o menu.</param>
+public sealed record ResultadoLogin(bool Sucesso, string Mensagem, string? NomeUsuario = null, string? Perfil = null);
 
 /// <summary>Quem sabe conferir usuario e senha.</summary>
 public interface IAutenticadorUsuario
