@@ -25,6 +25,7 @@ public partial class PainelInicialForm : Form
         this.carrier=carrier;this.demo=demo;this.unified=unified;this.perfil=perfil;this.usuarioAutenticado=usuario;
         InitializeComponent();
         MontarLateral();
+        MontarBotoesJanela();
         PnlConteudo.Paint += PintarMarcaDagua;
         AplicarPerfil();
         Text=Runtime.AmbienteDesktop.Titulo("v"+typeof(PainelInicialForm).Assembly.GetName().Version?.ToString(3));
@@ -95,7 +96,12 @@ public partial class PainelInicialForm : Form
         LblTituloConteudo.Text = "Configurações";
         // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
         // atrapalha a leitura em vez de ajudar.
-        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
+        LblTituloConteudo.Visible = true; LblResumoConteudo.Visible = true;
+        mostrarMarcaDagua = false; PnlConteudo.Invalidate();
+        // O ESTADO DA CONEXAO E O BOTAO DE RECONECTAR MORAM AQUI desde 01/12/2026, a pedido do
+        // operador: o Inicio ficou sendo o logotipo. Abaixo do resumo, que e o texto que explica
+        // o que aquele botao vai refazer.
+        MostrarConexao(unified is not null, LblResumoConteudo.Bottom + 16);
         if(unified is not null){LblResumoConteudo.Text=unified.Summary+"\r\nPerfis e credenciais anteriores preservados; nenhum worker ou envio habilitado.";return;}
         if(demo is not null){MostrarDemo();return;}
         LblResumoConteudo.Text = Runtime.DesktopRuntime.Connected ? "Configuração HML validada; segredos protegidos pelo Windows." : Runtime.DesktopRuntime.FailureText;
@@ -378,9 +384,10 @@ public partial class PainelInicialForm : Form
         LblTituloConteudo.Visible=false;
         LblResumoConteudo.Visible=false;
         mostrarMarcaDagua=true;PnlConteudo.Invalidate();
-        connectionStatus.Location=new Point(28,24);
-        if(PnlConteudo.Controls.Cast<Control>().FirstOrDefault(c=>c.Name=="ReconnectPhysicalRead") is Button reconectar)
-            reconectar.Location=new Point(28,connectionStatus.Bottom+12);
+        // O ESTADO DA CONEXAO E O BOTAO DE RECONECTAR FORAM PARA CONFIGURACOES. O Inicio e o
+        // logotipo, como no FugaPET, e o estado continua visivel no rodape - "PostgreSQL 5433:
+        // CONECTADO" -, que e onde o FugaPET tambem o mostra.
+        MostrarConexao(false,0);
         if(!PnlConteudo.Controls.Cast<Control>().Any(c=>c.Name=="UnifiedModules"))
         {
             var grid=new DataGridView{Name="UnifiedModules",Dock=DockStyle.Bottom,Height=230,ReadOnly=true,AllowUserToAddRows=false,
@@ -512,6 +519,93 @@ public partial class PainelInicialForm : Form
         };
         PnlMenuLateral.Controls.Add(quem);
         PnlMenuLateral.Controls.Add(papel);
+    }
+
+    /// <summary>
+    /// Mostra ou esconde o estado da conexao e o botao de reconectar, e os posiciona.
+    /// </summary>
+    /// <remarks>
+    /// OS DOIS ANDAM JUNTOS, de proposito: um botao "Conectar" sem o estado ao lado obriga quem
+    /// clicou a adivinhar se funcionou. Eles vivem em Configuracoes desde 01/12/2026, a pedido do
+    /// operador - o Inicio e o logotipo. O estado tambem continua no rodape, resumido.
+    /// </remarks>
+    private void MostrarConexao(bool visivel, int topo)
+    {
+        connectionStatus.Visible = visivel;
+        if (visivel) connectionStatus.Location = new Point(28, topo);
+
+        if (PnlConteudo.Controls.Cast<Control>().FirstOrDefault(c => c.Name == "ReconnectPhysicalRead") is not Button reconectar) return;
+        reconectar.Visible = visivel;
+        if (visivel) reconectar.Location = new Point(28, connectionStatus.Bottom + 12);
+    }
+
+    private Button? btnRestaurar;
+
+    /// <summary>
+    /// Minimizar, maximizar/restaurar e fechar, dentro do cabecalho - como no FugaPET.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A JANELA PERDE A BORDA e abre ocupando o monitor inteiro, e por isso estes botoes existem:
+    /// sem barra de titulo nao ha o X do Windows. A ORDEM IMPORTA, e e a mesma licao da tela de
+    /// login: o FormBorderStyle vem ANTES do WindowState, porque os limites do maximizado saem do
+    /// estilo da janela. Trocar depois prende a janela a area de trabalho e deixa uma faixa onde
+    /// estava a barra de tarefas.
+    /// </para>
+    /// <para>
+    /// O FECHAR TEM REALCE VERMELHO no passar do mouse, e os outros dois nao. E a convencao do
+    /// proprio Windows, e aqui ela vale mais do que em qualquer app: fechar o painel encerra a
+    /// sessao de quem entrou.
+    /// </para>
+    /// </remarks>
+    private void MontarBotoesJanela()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        WindowState = FormWindowState.Maximized;
+
+        Button Criar(string glifo, int ordem, Color realce, EventHandler aoClicar)
+        {
+            var botao = new Button
+            {
+                Text = glifo,
+                Font = new Font("Segoe MDL2 Assets", 9F),
+                ForeColor = Color.White,
+                BackColor = IdentidadeVisualFugaTes.Verde,
+                FlatStyle = FlatStyle.Flat,
+                Size = new Size(46, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                TabStop = false,
+            };
+            botao.FlatAppearance.BorderSize = 0;
+            botao.FlatAppearance.MouseOverBackColor = realce;
+            botao.Location = new Point(PnlCabecalho.ClientSize.Width - 46 * ordem, 0);
+            botao.Click += aoClicar;
+            PnlCabecalho.Controls.Add(botao);
+            botao.BringToFront();
+            return botao;
+        }
+
+        Criar("", 1, Color.FromArgb(0xC4, 0x2B, 0x1C), (_, _) => Close());
+        btnRestaurar = Criar("", 2, IdentidadeVisualFugaTes.VerdeEscuro, (_, _) =>
+        {
+            WindowState = WindowState == FormWindowState.Maximized
+                ? FormWindowState.Normal
+                : FormWindowState.Maximized;
+            AtualizarGlifoRestaurar();
+        });
+        Criar("", 3, IdentidadeVisualFugaTes.VerdeEscuro, (_, _) => WindowState = FormWindowState.Minimized);
+        AtualizarGlifoRestaurar();
+    }
+
+    /// <summary>O glifo alterna com o estado: quadrado para maximizar, duplo para restaurar.</summary>
+    /// <remarks>
+    /// Um glifo fixo mentiria metade do tempo - e e o tipo de mentira que ninguem reporta como
+    /// defeito, so acha o programa estranho.
+    /// </remarks>
+    private void AtualizarGlifoRestaurar()
+    {
+        if (btnRestaurar is null) return;
+        btnRestaurar.Text = WindowState == FormWindowState.Maximized ? "" : "";
     }
 
     private Image? logotipo;
