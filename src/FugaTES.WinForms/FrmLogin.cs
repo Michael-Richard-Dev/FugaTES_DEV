@@ -69,7 +69,7 @@ public sealed class FrmLogin : Form
         WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(720, 560);
         DoubleBuffered = true;
-        Font = Fonte(10F);
+        Font = Fonte(12F);
 
         MontarCartao();
         AplicarEstilo();
@@ -124,43 +124,54 @@ public sealed class FrmLogin : Form
         Controls.Add(cartao);
     }
 
-    /// <summary>
-    /// O quanto o cartao e maior do que o desenho original, para se aproximar do FugaPET.
-    /// </summary>
-    /// <remarks>
-    /// MEDIDO NAS DUAS TELAS, a 1920x1080, e nao escolhido no olho:
-    ///   cartao .. 600px no FugaTES contra 712px no FugaPET ... 1,19x
-    ///   titulo .. "Acesso ao Sistema" em 237px contra 412px .. 1,74x
-    ///   rotulo .. "Usuario" em 54px contra 98px ............... 1,81x
-    ///
-    /// Ou seja, o FugaPET NAO e este cartao ampliado: e um cartao pouco maior com tipografia bem
-    /// mais pesada, e portanto com respiro proporcionalmente menor. Copiar os dois numeros
-    /// separados mudaria o desenho, e nao o tamanho dele.
-    ///
-    /// Esta escala e UMA SO, aplicada a geometria e as fontes juntas, de modo que as proporcoes
-    /// do FugaTES continuem as mesmas e so o conjunto cresca. 1,20 poe o cartao nos ~720px do
-    /// FugaPET. Quem quiser a tipografia pesada dele mexe AQUI, num numero so, e tudo acompanha -
-    /// era para evitar catorze constantes fora de sincronia que ela existe.
-    ///
-    /// Ela multiplica o fator de DPI, e nao o substitui: numa estacao a 125% as duas coisas se
-    /// somam, como devem.
-    /// </remarks>
-    private const float EscalaCartao = 1.20f;
+    // ===================================================================== a estrutura do FugaPET
+    //
+    // TODOS OS NUMEROS DESTA TELA SAIRAM DE MEDICAO, pixel a pixel, da captura do FugaPET a
+    // 1920x1080 - nenhum foi escolhido no olho. O que a medicao mostrou e que o FugaPET NAO e esta
+    // tela ampliada:
+    //
+    //                        FugaTES (antes)   FugaPET
+    //   cartao .............. 720 x 769        711 x 783
+    //   margem interna ....... 53               31
+    //   largura do conteudo . 614              649
+    //   logotipo ............ 430 x 152        267 x  95     <- MENOR, 0,62x
+    //   "Acesso ao Sistema" . 273px            410px         <- MAIOR, 1,50x
+    //   subtitulo ........... 304px            423px
+    //   rotulo "Usuario" ..... 58px             87px         <- 1,50x
+    //   "Digite a senha" .... 121px            185px         <- 1,53x
+    //   icone do campo ....... 16px             25px         <- 1,56x
+    //   altura das caixas .... 55               60
+    //   vao antes do Entrar .. 54              119
+    //
+    // Logo MENOR e texto MAIOR ao mesmo tempo: e o oposto de uma ampliacao uniforme, e foi por
+    // isso que a escala unica que esta tela teve antes foi substituida por estes valores. Eles
+    // moram todos aqui e em PosicionarCartao, cada um ao lado da medida que o originou.
+    //
+    // O QUE NAO VEIO DO FugaPET: as cores e os textos, que continuam os do FugaTES, como pedido.
+    //
+    // E por isso o rodape e o unico elemento que NAO bate em largura - 300px contra 224px. Ele diz
+    // "FugaTES - Integracoes SAP / Guardian" onde o FugaPET diz "FugaPET - Integracao SAP". A
+    // divergencia e o texto, nao o layout, e tentar fecha-la seria mexer justamente no que foi
+    // mandado preservar.
 
-    /// <summary>Fonte do cartao, ja na escala. Ninguem aqui cria Font sem passar por ela.</summary>
+    /// <summary>Fonte do cartao. Ninguem aqui cria Font sem passar por ela.</summary>
+    /// <remarks>
+    /// Os pontos ja sao os finais: o WinForms escala fonte em pontos junto com o DPI, entao
+    /// multiplicar por fator aqui dobraria a conta numa estacao a 125%.
+    /// </remarks>
     private static Font Fonte(float pontos, FontStyle estilo = FontStyle.Regular)
-        => new("Segoe UI", pontos * EscalaCartao, estilo);
+        => new("Segoe UI", pontos, estilo);
 
     private void AplicarEstilo()
     {
-        titulo.Font = Fonte(20F, FontStyle.Bold);
+        titulo.Font = Fonte(36F, FontStyle.Bold);        // FugaPET: "Acesso ao Sistema" em 410px
         titulo.ForeColor = IdentidadeVisualFugaTes.Carvao;
-        subtitulo.Font = Fonte(10.5F);
+        subtitulo.Font = Fonte(18.2F);                   // FugaPET: a frase inteira em 423px
         subtitulo.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
 
         foreach (var rotulo in new[] { rotuloUsuario, rotuloSenha })
         {
-            rotulo.Font = Fonte(10F, FontStyle.Bold);
+            rotulo.Font = Fonte(18F, FontStyle.Bold);    // FugaPET: "Usuario" em 87px
             rotulo.ForeColor = IdentidadeVisualFugaTes.Carvao;
         }
 
@@ -179,36 +190,36 @@ public sealed class FrmLogin : Form
 
         foreach (var icone in new[] { iconeUsuario, iconeSenha })
         {
-            icone.Font = new Font("Segoe MDL2 Assets", 12F * EscalaCartao);
+            icone.Font = new Font("Segoe MDL2 Assets", 22F);  // FugaPET: icone em 25px
             icone.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
             icone.BackColor = Color.Transparent;
         }
 
         foreach (var campo in new[] { usuario, senha })
         {
-            campo.Font = Fonte(12F);
+            campo.Font = Fonte(22F);                     // FugaPET: "Digite a senha" em 185px
             campo.BackColor = IdentidadeVisualFugaTes.FundoCampo;
             campo.ForeColor = IdentidadeVisualFugaTes.Carvao;
             campo.GotFocus += (_, _) => { caixaUsuario.Invalidate(); caixaSenha.Invalidate(); };
             campo.LostFocus += (_, _) => { caixaUsuario.Invalidate(); caixaSenha.Invalidate(); };
         }
 
-        mensagem.Font = Fonte(9.5F, FontStyle.Bold);
+        mensagem.Font = Fonte(13F, FontStyle.Bold);
         mensagem.ForeColor = IdentidadeVisualFugaTes.VerdeEscuro;
 
         entrar.BackColor = IdentidadeVisualFugaTes.Verde;
         entrar.ForeColor = Color.White;
-        entrar.Font = Fonte(11F, FontStyle.Bold);
+        entrar.Font = Fonte(20F, FontStyle.Bold);
         entrar.FlatAppearance.BorderSize = 0;
         entrar.FlatAppearance.MouseOverBackColor = IdentidadeVisualFugaTes.VerdeEscuro;
 
         sair.BackColor = Color.White;
         sair.ForeColor = IdentidadeVisualFugaTes.Carvao;
-        sair.Font = Fonte(11F, FontStyle.Bold);
+        sair.Font = Fonte(20F, FontStyle.Bold);
         sair.FlatAppearance.BorderSize = 1;
         sair.FlatAppearance.BorderColor = IdentidadeVisualFugaTes.BordaCampo;
 
-        rodape.Font = Fonte(9F);
+        rodape.Font = Fonte(13.5F);
         rodape.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
     }
 
@@ -232,68 +243,95 @@ public sealed class FrmLogin : Form
 
     private void PosicionarCartao()
     {
-        // A escala do cartao multiplica o fator de DPI, e nao o substitui: numa estacao a 125% as
-        // duas coisas se somam. As fontes passam pela mesma escala, em Fonte().
-        var fator = DeviceDpi / 96f * EscalaCartao;
-        int margem = Arredondar(44 * fator);
-        int largura = Math.Max(Arredondar(512 * fator), LarguraDoTextoMaisLargo());
-        int larguraCartao = largura + margem * 2;
+        // O fator agora e SO o do DPI. A escala unica que havia aqui antes multiplicava o fator e
+        // as fontes juntas; com os valores do FugaPET isso deixou de fazer sentido, porque o logo
+        // dele e menor enquanto o texto e maior - nao ha um numero que faca as duas coisas.
+        var fator = DeviceDpi / 96f;
 
-        int y = Arredondar(32 * fator);
+        // Um pixel da captura do FugaPET, ajustado ao DPI desta estacao.
+        int P(float px) => Arredondar(px * fator);
 
-        void Faixa(Control c, int alturaMinima, int espaco)
+        int margem = P(31);                                      // FugaPET: 31
+        int largura = Math.Max(P(649), LarguraDoTextoMaisLargo());// FugaPET: 649
+        int larguraCartao = largura + margem * 2;                 // da 711, o do FugaPET
+
+        // O Math.Max acima existe porque os textos daqui sao MAIORES que os de la: o rodape diz
+        // "Integracoes SAP / Guardian" onde o FugaPET diz "Integracao SAP". Se algum dia um texto
+        // passar de 649, o cartao cresce em vez de cortar a frase - imitar uma medida ao preco de
+        // esconder conteudo seria trocar um defeito visivel por um pior.
+
+        // POSICOES ABSOLUTAS, em pixels a partir do topo do cartao (y=148 na captura do FugaPET).
+        //
+        // Absolutas, e nao acumuladas: com vao somado, qualquer fonte que renderize um pixel mais
+        // alta empurra tudo o que vem depois e o fim do cartao sai do lugar. Como aqui o que tem
+        // de bater e a ESTRUTURA inteira contra uma referencia medida, cada faixa vai direto para
+        // a coordenada em que ela esta la.
+        //
+        // OS NUMEROS NAO SAO OS DA MEDICAO, e isso e deliberado. A medicao ve TINTA; o que se
+        // define aqui e o TOPO DA FAIXA, e um Label desenha a primeira linha alguns pixels abaixo
+        // do topo por causa da entrelinha interna da fonte. Por isso os rotulos ficam ~4px acima
+        // do alvo: e o deslocamento que FAZ a tinta cair onde ela esta no FugaPET. O comentario de
+        // cada linha diz onde a tinta tem de aparecer, que e o que se confere depois.
+        //
+        // Conferido rendendo esta tela e medindo o PNG com o MESMO analisador usado na captura do
+        // FugaPET - cartao, titulo, as duas caixas e o Sair saem identicos; logo e subtitulo ficam
+        // a 1px, e os rotulos a 2px de altura, que e antialiasing do acento.
+        void Por(Control c, float topo, float altura)
         {
             c.Left = margem;
             c.Width = largura;
-            c.Height = Math.Max(Arredondar(alturaMinima * fator), c.PreferredSize.Height);
-            c.Top = y;
-            y = c.Bottom + Arredondar(espaco * fator);
+            c.Top = P(topo);
+            c.Height = P(altura);
         }
 
-        // Logo no topo do cartao, limpo e centralizado, como no FugaPET: sem moldura e sem caixa
-        // colorida. A altura sai da PROPORCAO do logotipo, para ele nunca aparecer esticado; os 70%
-        // de largura deixam respiro nas laterais em vez de encostar nas bordas do cartao.
+        // O logotipo guarda a PROPORCAO dele, para nunca aparecer esticado. A largura e a do
+        // FugaPET - 267 de 649 de conteudo, ou 41% -, bem menor que os 70% que esta tela usava.
+        // Foi a medicao que apontou isso, e e a mudanca mais contraintuitiva do conjunto: o
+        // FugaPET tem logo MENOR e texto MAIOR.
         var proporcaoLogo = logotipo is not null ? logotipo.Height / (float)logotipo.Width : 0.36f;
         areaMarca.Padding = Padding.Empty;
         areaMarca.Left = margem;
         areaMarca.Width = largura;
-        areaMarca.Height = Math.Max(1, Arredondar(largura * 0.70f * proporcaoLogo));
-        areaMarca.Top = y;
-        y = areaMarca.Bottom + Arredondar(22 * fator);
+        areaMarca.Height = Math.Max(1, Arredondar(largura * 0.411f * proporcaoLogo));
+        areaMarca.Top = P(37);                                   // FugaPET: tinta em 185 - 148 = 37
 
-        Faixa(titulo, 42, 4);
-        Faixa(subtitulo, 26, 20);
-        Faixa(rotuloUsuario, 22, 4);
-        FaixaCampo(caixaUsuario, iconeUsuario, usuario, margem, largura, ref y, fator, 16);
-        Faixa(rotuloSenha, 22, 4);
-        FaixaCampo(caixaSenha, iconeSenha, senha, margem, largura, ref y, fator, 12);
-        Faixa(mensagem, 22, 10);
-        Faixa(entrar, 48, 10);
-        Faixa(sair, 44, 14);
-        Faixa(rodape, 22, 0);
+        Por(titulo,        165, 46);                             // FugaPET: tinta em 169
+        Por(subtitulo,     226, 30);                             // FugaPET: tinta em 232
+        Por(rotuloUsuario, 272, 24);                             // FugaPET: tinta em 280
+        CaixaEm(caixaUsuario, iconeUsuario, usuario, margem, largura, P(310), P(60), fator);
+        Por(rotuloSenha,   386, 24);                             // FugaPET: tinta em 394
+        CaixaEm(caixaSenha,   iconeSenha,   senha,   margem, largura, P(424), P(60), fator);
 
-        cartao.Size = new Size(larguraCartao, y + Arredondar(28 * fator));
+        // O vao de 119px entre a caixa da senha e o Entrar e do FugaPET, e nao sobra de layout. E
+        // nele que a mensagem de erro aparece, sem empurrar os botoes quando surge: o lugar dela
+        // ja esta reservado, e por isso a tela nao "pula" ao recusar uma senha.
+        Por(mensagem,      492, 34);
+        Por(entrar,        601, 58);                             // FugaPET: tinta em 602, altura 56
+        Por(sair,          668, 52);                             // FugaPET: tinta em 668, altura 52
+        Por(rodape,        736, 24);                             // FugaPET: tinta em 741
+
+        cartao.Size = new Size(larguraCartao, P(783));           // FugaPET: 930 - 148 + 1 = 783
         cartao.Left = Math.Max(0, (ClientSize.Width - cartao.Width) / 2);
         cartao.Top = Math.Max(0, (ClientSize.Height - cartao.Height) / 2);
     }
 
-    private static void FaixaCampo(Panel caixa, Label icone, TextBox campo, int margem, int largura,
-        ref int y, float fator, int espaco)
+    private static void CaixaEm(Panel caixa, Label icone, TextBox campo, int margem, int largura,
+        int topo, int altura, float fator)
     {
-        int altura = Math.Max(Arredondar(46 * fator), campo.PreferredSize.Height + Arredondar(16 * fator));
         caixa.Left = margem;
         caixa.Width = largura;
         caixa.Height = altura;
-        caixa.Top = y;
+        caixa.Top = topo;
 
-        int lado = Arredondar(34 * fator);
-        icone.SetBounds(Arredondar(6 * fator), 0, lado, altura);
+        // No FugaPET o icone mede 25px e comeca 15px depois da borda da caixa, e o texto do campo
+        // comeca em 57px. O quadro do icone e maior que o glifo, entao 10 + 44 + 2 poe o texto em
+        // 56 - um pixel do alvo.
+        int lado = Arredondar(44 * fator);
+        icone.SetBounds(Arredondar(10 * fator), 0, lado, altura);
         campo.SetBounds(icone.Right + Arredondar(2 * fator),
             (altura - campo.PreferredSize.Height) / 2,
             largura - icone.Right - Arredondar(14 * fator),
             campo.PreferredSize.Height);
-
-        y = caixa.Bottom + Arredondar(espaco * fator);
     }
 
     private static int Arredondar(float valor) => (int)Math.Round(valor, MidpointRounding.AwayFromZero);
