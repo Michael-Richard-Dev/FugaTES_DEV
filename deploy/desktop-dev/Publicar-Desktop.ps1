@@ -99,7 +99,23 @@ $marcadores = @(
     # Este vive no assembly do Guardian, e nao no da Aplicacao: marcador procurado no arquivo
     # errado da AUSENTE num binario correto, e foi assim que uma guarda da VM quase recusou um
     # pacote bom hoje.
-    @{ Arquivo = 'FugaTES.Integracao.Guardian.dll'; Marca = 'GuardianContractRejected'; Porque = 'a recusa do contrato no SOAP tem codigo e mensagem' }
+    @{ Arquivo = 'FugaTES.Integracao.Guardian.dll'; Marca = 'GuardianContractRejected'; Porque = 'a recusa do contrato no SOAP tem codigo e mensagem' },
+    # A FRENTE DO LOGIN E DO PAINEL POR MODULOS, que estava solta desde 18/11/2026 e nunca teve
+    # marcador nenhum aqui. Em 01/12/2026, ao publicar a tela no DEV110 e no QAS130, isso apareceu:
+    # a publicacao levaria a tela e a verificacao final NAO a provaria - vinte e seis marcadores
+    # OK e nada dizendo se o login chegou. E a mesma lacuna que o comentario do QAS110 descreve,
+    # vinte linhas acima, por outro motivo.
+    #
+    # O ASSEMBLY E FugaTES.dll, e nao FugaTES.WinForms.dll: o projeto do desktop tem AssemblyName
+    # "FugaTES", e o .exe ao lado e so o lancador. Procurar pelo nome do projeto nao acha nada, e
+    # nao achar nada aqui se le como "desktop atrasado".
+    #
+    # OS TRES FORAM VALIDADOS contra C:\FugaTES_QAS110\FugaTES.dll, que sabidamente tem a tela,
+    # ANTES de entrarem nesta lista - marcador que nunca casa e falha permanente, e "quem confere
+    # tambem precisa ser conferido" vale para quem escreve o conferidor.
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'AutenticadorUsuarioApiPrivada'; Porque = 'o login vai pela API privada de leitura, e nao por conferencia local' },
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'AutenticadorIndisponivel';  Porque = 'estacao sem consulta DIZ isso, em vez de responder invalido a tudo' },
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'FrmModulos';                Porque = 'o painel abre por modulo, e nao por lista de botoes' }
 )
 
 # Procura nas DUAS codificacoes: nome de tipo e de membro ficam em UTF-8 no assembly, literal de
