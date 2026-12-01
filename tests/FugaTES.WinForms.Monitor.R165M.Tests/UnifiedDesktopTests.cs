@@ -66,8 +66,25 @@ public sealed class UnifiedDesktopTests
             Assert.DoesNotContain(texts,t=>t.Contains("DESKTOP_NOT_INITIALIZED"));
         });
     }
+    /// <summary>
+    /// O INICIO NAO MOSTRA NEM O RESUMO NEM A GRADE DE MODULOS.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Ate 01/12/2026 este teste cobrava que um nao COBRISSE o outro - "summary.Bottom &lt;
+    /// grid.Top" -, porque os dois apareciam na tela ao mesmo tempo. Desde que o Inicio virou o
+    /// logotipo ao centro, no padrao do FugaPET, os dois saem de cena: a grade era texto fixo,
+    /// seis linhas escritas no codigo, e o resumo passou para Configuracoes.
+    /// </para>
+    /// <para>
+    /// A comparacao de posicao parou de provar o que prometia e passou a REPROVAR UMA TELA
+    /// CORRETA: controle invisivel nao e posicionado pelo layout, entao a grade escondida fica
+    /// com o Top do momento em que foi criada, e o resumo escondido cai depois dela. O que vale
+    /// conferir agora e o fato novo - que nenhum dos dois esta a vista -, e e isso que ficou.
+    /// </para>
+    /// </remarks>
     [Fact]
-    public void Unified_home_summary_does_not_cover_the_module_table()
+    public void Unified_home_shows_neither_summary_nor_module_table()
     {
         GuardianProtocolFormTests.OnSta(()=>
         {
@@ -75,9 +92,9 @@ public sealed class UnifiedDesktopTests
             form.ShowInTaskbar=false;form.StartPosition=System.Windows.Forms.FormStartPosition.Manual;form.Location=new(-20000,-20000);
             form.Show();System.Windows.Forms.Application.DoEvents();
             var controls=GuardianProtocolFormTests.Descendants(form).ToArray();
-            var summary=controls.Single(c=>c.Name=="LblResumoConteudo");
-            var grid=controls.Single(c=>c.Name=="UnifiedModules");
-            Assert.True(summary.Bottom<grid.Top);form.Close();
+            Assert.False(controls.Single(c=>c.Name=="LblResumoConteudo").Visible);
+            Assert.False(controls.Single(c=>c.Name=="UnifiedModules").Visible);
+            form.Close();
         });
     }
     [Fact]
