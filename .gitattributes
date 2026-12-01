@@ -13,3 +13,17 @@
 
 # .ps1 roda no Windows: CRLF e o natural ali.
 *.ps1 text eol=crlf
+
+# Patch NUNCA pode sair do Git com CRLF.
+#
+# POR QUE. Um .patch e lido pelo "git apply", que compara os bytes das linhas de contexto.
+# Com CRLF no arquivo e LF no codigo-fonte, ele recusa com "corrupt patch at line N" - um
+# erro que fala do PATCH e nao da conversao, e manda quem o recebeu procurar defeito num
+# arquivo que esta intacto.
+#
+# Entrou em 01/12/2026, quando o primeiro .patch do repositorio foi commitado para outra
+# frente aplicar. O blob nasceu em LF, mas sem esta regra um clone novo no Windows, com
+# core.autocrlf=true, o receberia em CRLF - e o arquivo chegaria inutil a unica pessoa que
+# precisava dele.
+*.patch text eol=lf
+*.diff text eol=lf
