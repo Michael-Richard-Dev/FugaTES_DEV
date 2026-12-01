@@ -129,6 +129,111 @@ argv_de() {
     | sed -n 's/.*argv\[\]=\(.*\) ; ignore_errors.*/\1/p' | head -1
 }
 
+# >>> GUARDA_RELEASE_INICIO  (o testar-guarda-release.sh extrai deste marcador ao de fim)
+# ------------------------------------------------------------------ a release que DE FATO roda
+#
+# POR QUE ISTO EXISTE. Em 01/12/2026, no QAS130, este script reescreveu as duas unidades-base,
+# imprimiu as unidades novas na tela, reiniciou os servicos, conferiu que a rota respondia 200 e
+# declarou "Pronto: os DOIS servicos estao ativos e a rota responde". Tudo verdade. E o binario no
+# ar continuou o anterior.
+#
+# A causa: havia QUATRO drop-ins em /etc/systemd/system/<unidade>.service.d/, todos com
+# "ExecStart=" vazio seguido de um novo ExecStart, cada um apontando para a sua propria release. O
+# systemd aplica drop-in em ordem lexicografica do NOME, entao o de nome maior vence a
+# unidade-base - e os nomes tinham uma escalada de "z" justamente para se vencerem entre si.
+#
+# NENHUMA DAS PROVAS QUE ESTE SCRIPT TINHA OLHAVA PARA ISSO. WorkingDirectory e HTTP 200 nao
+# dizem qual DLL subiu: o primeiro e texto da unidade e o segundo responde igual com o binario
+# velho. A unica prova de que a release trocou e o /proc/<MainPID>/cmdline do processo no ar.
+#
+# ESTA DUPLICADO no instalar-leitura-qas.sh, de proposito: o escopo desta rodada foram os dois
+# instaladores, e nao um terceiro arquivo. Se um dia consolidar, o lugar e o ambiente-qas.sh, que
+# os dois ja carregam - e enquanto houver duas copias, elas mudam JUNTAS.
+REL_RAIZ="${REL_RAIZ:-/opt/fugates/releases}"
+# O /proc vai por variavel pelo mesmo motivo que UNIDADES e ENV_QAS vao: para o ensaio poder
+# apontar para uma arvore falsa. Em producao ninguem a define.
+PROC_RAIZ="${PROC_RAIZ:-/proc}"
+
+# O caminho que IDENTIFICA a release dentro de uma linha de comando: a primeira palavra sob o
+# diretorio de releases. Cobre as duas formas - "dotnet <...>/X.dll --urls ..." do receptor e o
+# executavel nativo "<...>/FugaTES.HostIntegracao" do motor.
+#
+# SO ESTE CAMINHO SAI DAQUI, e nunca a linha inteira: argumento de processo pode levar coisa que
+# nao se imprime.
+binario_da_release() {
+  printf '%s\n' "$1" | tr ' \t' '\n\n' | grep -m1 -E "^$REL_RAIZ/" || true
+}
+
+# O ExecStart EFETIVO da unidade - unidade-base MAIS drop-ins, como o systemd a entende.
+#
+# E A MESMA LEITURA QUE O argv_de FAZ, e esta aqui de proposito em vez de chamar aquele: este
+# bloco e duplicado no instalar-leitura-qas.sh, e as duas copias tem de ser IDENTICAS para poderem
+# ser comparadas. Depender de uma funcao que existe so num dos arquivos foi o que o
+# testar-guarda-release.sh acusou na primeira corrida - o bloco nao era autocontido, e blocos
+# duplicados que divergem sao o defeito que esta guarda inteira existe para evitar.
+argv_efetivo() {
+  systemctl show "$1" -p ExecStart --value 2>/dev/null \
+    | sed -n 's/.*argv\[\]=\(.*\) ; ignore_errors.*/\1/p' | head -1
+}
+
+# Qual drop-in manda no ExecStart: o ULTIMO da lista que redefine a diretiva. A ordem que o
+# systemd devolve em DropInPaths ja e a de aplicacao.
+dropin_que_vence() {
+  venc=""
+  for f in $(systemctl show "$1" -p DropInPaths --value 2>/dev/null); do
+    if grep -qE '^[[:space:]]*ExecStart=' "$f" 2>/dev/null; then venc="$f"; fi
+  done
+  printf '%s' "$venc"
+}
+
+# ANTES de reiniciar: a unidade carregada vai subir a release que este script pretende?
+# Exige daemon-reload antes - sem ele o argv_de devolve a definicao velha, que foi metade do
+# engano de 01/12.
+conferir_release_efetiva() {   # $1=unidade  $2=argv pretendido
+  esperado="$(binario_da_release "$2")"
+  efetivo="$(binario_da_release "$(argv_efetivo "$1")")"
+  if [ -z "$esperado" ]; then
+    echo "   $1: nao consegui identificar a release pretendida - nao reinicio sem saber."
+    return 1
+  fi
+  [ "$efetivo" = "$esperado" ] && return 0
+  echo "   $1 NAO subiria a release pretendida:"
+  echo "      pretendida .. $esperado"
+  echo "      efetiva ..... ${efetivo:-<nao identificada>}"
+  venceu="$(dropin_que_vence "$1")"
+  if [ -n "$venceu" ]; then
+    echo "      vence ....... $venceu"
+    echo "      Este drop-in redefine o ExecStart e prevalece sobre a unidade-base. Reescrever a"
+    echo "      unidade-base NAO troca o binario: quem decide qual release roda e ele."
+  else
+    echo "      Nenhum drop-in redefine ExecStart - a divergencia vem de outro lugar."
+  fi
+  return 1
+}
+
+# DEPOIS de reiniciar: o processo no ar e a release pretendida? Lido do MainPID, que e o unico
+# lugar que nao mente.
+provar_release_em_execucao() {   # $1=unidade  $2=argv pretendido
+  esperado="$(binario_da_release "$2")"
+  pid="$(systemctl show "$1" -p MainPID --value 2>/dev/null)"
+  case "${pid:-0}" in ''|0|*[!0-9]*)
+    echo "   $1: sem MainPID - nao ha como provar qual release subiu."; return 1 ;;
+  esac
+  if [ ! -r "$PROC_RAIZ/$pid/cmdline" ]; then
+    echo "   $1: nao consigo ler $PROC_RAIZ/$pid/cmdline - sem prova de troca."; return 1
+  fi
+  rodando="$(binario_da_release "$(tr '\0' ' ' < "$PROC_RAIZ/$pid/cmdline")")"
+  if [ "$rodando" != "$esperado" ]; then
+    echo "   $1: o processo no ar NAO e a release pretendida."
+    echo "      pretendida .. $esperado"
+    echo "      em execucao . ${rodando:-<nao identificada>}"
+    return 1
+  fi
+  echo "   $1: em execucao $rodando"
+  return 0
+}
+# <<< GUARDA_RELEASE_FIM
+
 # Type= e WorkingDirectory= da unidade do DEV, para o QAS nascer igual.
 #
 # NAO ADIVINHAR AQUI. Se o receptor do DEV e Type=simple e eu escrever notify, o systemd espera
@@ -956,6 +1061,16 @@ aplicar)
       | sed "s|$REL_CB/[^/ ]*|$REL_CB/$MARCA|g; s|$REL_MT/[^/ ]*|$REL_MT/$MARCA|g"
   }
 
+  # CÓPIA DAS UNIDADES-BASE ANTES DE ESCREVER, para a guarda de release poder DESFAZER.
+  #
+  # A guarda roda depois do daemon-reload, quando as unidades novas ja estao no disco - e se ela
+  # recusar, deixar a unidade-base reescrita seria mentir no disco: ela declararia uma release que
+  # o drop-in nao deixa subir. Quem olhasse o arquivo depois leria a release nova e concluiria que
+  # ela esta no ar.
+  SELO_UNIDADE="$(date -u +%Y%m%dT%H%M%SZ)"
+  for u in "$QAS_CB" "$QAS_MT"; do
+    [ -f "$UNIDADES/$u.service" ] && cp -p "$UNIDADES/$u.service" "$UNIDADES/$u.service.antes-$SELO_UNIDADE"
+  done
   echo "== escrevendo as unidades do QAS"
 
   # Argumentos do DEV com o release e a porta trocados. Vale para as duas unidades: derivar o
@@ -1086,6 +1201,38 @@ aplicar)
   echo
 
   systemctl daemon-reload
+
+  # A GUARDA DE RELEASE, ANTES DE REINICIAR. Ver as funcoes no alto do arquivo.
+  #
+  # O daemon-reload acima e o que faz o argv_de devolver a definicao EFETIVA - unidade-base mais
+  # drop-ins. Reload nao reinicia nada, entao conferir aqui nao mexe em servico nenhum: se a
+  # release nao for a pretendida, nada subiu e nada muda.
+  echo "== a release pretendida e a que vai subir?"
+  DIVERGIU=0
+  conferir_release_efetiva "$QAS_CB" "$ARGV_CB" || DIVERGIU=1
+  conferir_release_efetiva "$QAS_MT" "$ARGV_MT" || DIVERGIU=1
+  if [ "$DIVERGIU" != 0 ]; then
+    echo
+    echo "NAO VOU REINICIAR. Trocar a release por aqui nao teria efeito, e o 'Pronto' seria falso."
+    echo "Devolvendo as unidades-base ao que estavam:"
+    for u in "$QAS_CB" "$QAS_MT"; do
+      if [ -f "$UNIDADES/$u.service.antes-$SELO_UNIDADE" ]; then
+        mv -f "$UNIDADES/$u.service.antes-$SELO_UNIDADE" "$UNIDADES/$u.service"
+        echo "   devolvida $UNIDADES/$u.service"
+      else
+        rm -f "$UNIDADES/$u.service"
+        echo "   removida $UNIDADES/$u.service (nao existia antes desta corrida)"
+      fi
+    done
+    systemctl daemon-reload
+    echo
+    echo "Os servicos continuam como estavam, com a release que ja rodava. Para trocar de verdade,"
+    echo "decida o que fazer com o drop-in que prevalece - este script nao o altera de proposito."
+    CONCLUIDO=1; exit 1
+  fi
+  echo "   as duas unidades sobem a release $MARCA"
+  for u in "$QAS_CB" "$QAS_MT"; do rm -f "$UNIDADES/$u.service.antes-$SELO_UNIDADE"; done
+
   echo "== subindo"
   # ENGOLIR O ERRO DE SUBIDA FOI O QUE DEIXOU O MOTOR PARADO SEM NINGUEM SABER.
   #
@@ -1134,8 +1281,18 @@ aplicar)
     echo "   sudo journalctl -u $QAS_CB -n 40 --no-pager"
     PARADO=1
   fi
+
+  # A PROVA DA TROCA, LIDA DO PROCESSO. Rota respondendo e servico ativo nao provam qual binario
+  # subiu: em 01/12/2026 os dois disseram sim sobre a release anterior. O /proc/<MainPID>/cmdline
+  # e o unico lugar que nao mente, e e por isso que o veredito depende dele.
+  echo
+  echo "== qual release esta REALMENTE em execucao?"
+  provar_release_em_execucao "$QAS_CB" "$ARGV_CB" || PARADO=1
+  provar_release_em_execucao "$QAS_MT" "$ARGV_MT" || PARADO=1
+
   [ "$PARADO" = 0 ] || { CONCLUIDO=1; exit 1; }
-  echo "Pronto: os DOIS servicos do $NOME estao ativos e a rota responde."
+  echo "Pronto: os DOIS servicos do $NOME estao ativos, a rota responde e o processo no ar e a"
+  echo "release $MARCA - conferido no /proc do MainPID, e nao pelo texto da unidade."
   echo "Falta a rota no nginx, se ainda nao: sudo ./instalar-rotas-qas.sh aplicar"
   CONCLUIDO=1
   ;;

@@ -85,10 +85,92 @@ ativo() { systemctl is-active "$1" 2>/dev/null || true; }
 porta_livre() { ! ss -lnt 2>/dev/null | grep -q ":$1 "; }
 
 # O release do receptor que o QAS ja usa: a API de leitura e o MESMO binario, com outro argumento.
+#
+# LE A DEFINICAO EFETIVA, e isso e deliberado: o systemctl show devolve unidade-base MAIS drop-ins,
+# e e o binario que o receptor REALMENTE roda que a leitura tem de acompanhar. Seguir a
+# unidade-base poria os dois em binarios diferentes.
 release_do_qas() {
   systemctl show "$QAS_CB" -p ExecStart --value 2>/dev/null \
     | sed -n "s#.*\($REL_CB/[^/ ]*\)/FugaTES.Callback.Http.dll.*#\1#p" | head -1
 }
+
+# >>> GUARDA_RELEASE_INICIO  (o testar-guarda-release.sh extrai deste marcador ao de fim)
+# ------------------------------------------------------------------ a release que DE FATO roda
+#
+# POR QUE ISTO EXISTE. Em 01/12/2026, no QAS130, o instalar-servicos reescreveu a unidade-base do
+# receptor, reiniciou, conferiu a rota e declarou pronto - e o binario no ar continuou o anterior,
+# porque havia QUATRO drop-ins redefinindo ExecStart e o de nome maior em ordem lexicografica
+# vence a unidade-base. Este script, lendo a definicao efetiva do receptor, seguiu corretamente o
+# que estava no ar; o que faltou foi DIZER que aquele valor vinha de um drop-in, e nao da
+# unidade-base. A mensagem que ele imprimia - "o receptor e que ainda nao trocou" - era falsa:
+# tinha trocado, e o drop-in venceu.
+#
+# ESTA DUPLICADO no instalar-servicos-qas.sh, de proposito: o escopo desta rodada foram os dois
+# instaladores, e nao um terceiro arquivo. Se um dia consolidar, o lugar e o ambiente-qas.sh, que
+# os dois ja carregam - e enquanto houver duas copias, elas mudam JUNTAS.
+REL_RAIZ="${REL_RAIZ:-/opt/fugates/releases}"
+# O /proc vai por variavel pelo mesmo motivo que UNIDADES e ENV_QAS vao: para o ensaio poder
+# apontar para uma arvore falsa. Em producao ninguem a define.
+PROC_RAIZ="${PROC_RAIZ:-/proc}"
+
+# SO O CAMINHO DA RELEASE SAI DAQUI, e nunca a linha de comando inteira: argumento de processo
+# pode levar coisa que nao se imprime.
+binario_da_release() {
+  printf '%s\n' "$1" | tr ' \t' '\n\n' | grep -m1 -E "^$REL_RAIZ/" || true
+}
+
+argv_efetivo() {
+  systemctl show "$1" -p ExecStart --value 2>/dev/null \
+    | sed -n 's/.*argv\[\]=\(.*\) ; ignore_errors.*/\1/p' | head -1
+}
+
+# O ULTIMO drop-in que redefine ExecStart - o que prevalece. A ordem de DropInPaths ja e a de
+# aplicacao.
+dropin_que_vence() {
+  venc=""
+  for f in $(systemctl show "$1" -p DropInPaths --value 2>/dev/null); do
+    if grep -qE '^[[:space:]]*ExecStart=' "$f" 2>/dev/null; then venc="$f"; fi
+  done
+  printf '%s' "$venc"
+}
+
+# DE ONDE VEIO A RELEASE QUE ESTE SCRIPT VAI USAR. Requisito explicito: quem le precisa saber se o
+# valor saiu da unidade-base do receptor ou de um drop-in dele, porque a conduta e diferente - no
+# segundo caso, rodar o instalar-servicos nao muda nada.
+dizer_origem_da_release() {   # $1=release escolhida
+  venceu="$(dropin_que_vence "$QAS_CB")"
+  echo "   a release acima foi DERIVADA do $QAS_CB em execucao, e nao escolhida aqui:"
+  if [ -n "$venceu" ]; then
+    echo "      ela vem do DROP-IN  $venceu"
+    echo "      Esse drop-in redefine o ExecStart do receptor e prevalece sobre a unidade-base."
+    echo "      Enquanto ele existir, rodar o instalar-servicos-qas.sh nao troca esta release."
+  else
+    echo "      ela vem da unidade-base $UNIDADES/$QAS_CB.service (nenhum drop-in redefine ExecStart)"
+    echo "      Para troca-la, o caminho e o instalar-servicos-qas.sh aplicar MARCA=... AMB=$NOME"
+  fi
+}
+
+# DEPOIS de reiniciar: o processo no ar e a release pretendida? Lido do MainPID, que e o unico
+# lugar que nao mente. Porta servida e servico ativo nao provam qual binario subiu.
+provar_release_em_execucao() {   # $1=unidade  $2=dll esperada
+  pid="$(systemctl show "$1" -p MainPID --value 2>/dev/null)"
+  case "${pid:-0}" in ''|0|*[!0-9]*)
+    echo "   $1: sem MainPID - nao ha como provar qual release subiu."; return 1 ;;
+  esac
+  if [ ! -r "$PROC_RAIZ/$pid/cmdline" ]; then
+    echo "   $1: nao consigo ler $PROC_RAIZ/$pid/cmdline - sem prova de troca."; return 1
+  fi
+  rodando="$(binario_da_release "$(tr '\0' ' ' < "$PROC_RAIZ/$pid/cmdline")")"
+  if [ "$rodando" != "$2" ]; then
+    echo "   $1: o processo no ar NAO e a release pretendida."
+    echo "      pretendida .. $2"
+    echo "      em execucao . ${rodando:-<nao identificada>}"
+    return 1
+  fi
+  echo "   $1: em execucao $rodando"
+  return 0
+}
+# <<< GUARDA_RELEASE_FIM
 
 # DE ONDE A LEITURA ESTA RODANDO AGORA - o PROCESSO, e nao o arquivo da unidade.
 #
@@ -144,8 +226,20 @@ avisa_release_mais_novo() {
   echo "   vai usar ..... $atual"
   echo "                  (vem do ExecStart do $QAS_CB - a leitura segue o receptor)"
   echo "   mais novo .... $REL_CB/$novo"
-  echo "   Se voce acabou de publicar, o receptor e que ainda nao trocou. Rode primeiro:"
-  echo "     sudo $(dirname "$0")/instalar-servicos-qas.sh aplicar MARCA=$novo AMB=$NOME"
+  # A CONDUTA DEPENDE DE QUEM DECIDE A RELEASE DO RECEPTOR, e ate 01/12/2026 esta mensagem
+  # supunha que fosse sempre a unidade-base. No QAS130 nao era: um drop-in prevalecia, a
+  # unidade-base ja apontava para a release nova, e a instrucao abaixo nao resolveria nada -
+  # mandava rodar um aplicar que seria inocuo. Instrucao que nao funciona e pior do que
+  # instrucao nenhuma, porque consome um ciclo antes de alguem desconfiar.
+  if [ -n "$(dropin_que_vence "$QAS_CB")" ]; then
+    echo "   E NAO basta publicar: um drop-in do $QAS_CB redefine o ExecStart dele e prevalece"
+    echo "   sobre a unidade-base. Enquanto ele existir, o instalar-servicos-qas.sh nao troca a"
+    echo "   release do receptor - e, por consequencia, nem a desta leitura."
+    echo "     o que decide:  $(dropin_que_vence "$QAS_CB")"
+  else
+    echo "   Se voce acabou de publicar, o receptor e que ainda nao trocou. Rode primeiro:"
+    echo "     sudo $(dirname "$0")/instalar-servicos-qas.sh aplicar MARCA=$novo AMB=$NOME"
+  fi
 }
 
 case "${1:-}" in
@@ -196,7 +290,14 @@ aplicar)
   [ -n "$REL" ] || { echo "Nao achei o release do $QAS_CB. Ele esta no ar?"; CONCLUIDO=1; exit 1; }
   [ -f "$REL/FugaTES.Callback.Http.dll" ] || { echo "Binario ausente: $REL/FugaTES.Callback.Http.dll"; CONCLUIDO=1; exit 1; }
   echo "== binario: $REL/FugaTES.Callback.Http.dll"
+  dizer_origem_da_release "$REL"
   avisa_release_mais_novo "$REL"
+
+  # CÓPIA DA UNIDADE-BASE ANTES DE ESCREVER, para a guarda de release poder DESFAZER. Se ela
+  # recusar, deixar a unidade-base reescrita seria mentir no disco: ela declararia uma release que
+  # o drop-in nao deixa subir, e quem lesse o arquivo depois concluiria que ela esta no ar.
+  SELO_UNIDADE="$(date -u +%Y%m%dT%H%M%SZ)"
+  [ -f "$UNIDADES/$UNIDADE.service" ] && cp -p "$UNIDADES/$UNIDADE.service" "$UNIDADES/$UNIDADE.service.antes-$SELO_UNIDADE"
 
   # A PORTA, CONFERIDA ANTES. 18763 parecia livre e e do fugates-acm-manual-retry; sem esta
   # conferencia a unidade subiria e morreria em "address already in use", que ninguem le como
@@ -300,6 +401,48 @@ EOF
   sed 's/^/      /' "$UNIDADES/$UNIDADE.service"
 
   systemctl daemon-reload
+
+  # A GUARDA DE RELEASE, ANTES DE REINICIAR.
+  #
+  # O daemon-reload acima e o que faz o ExecStart efetivo valer - unidade-base mais drop-ins.
+  # Reload nao reinicia nada, entao conferir aqui nao mexe em servico: se a release nao for a
+  # pretendida, nada subiu e nada muda.
+  #
+  # ISTO NAO ATRAPALHA ROLLBACK. A comparacao e entre o que este script PRETENDE e o que vai
+  # subir de fato; voltar de proposito para uma release anterior passa, porque as duas coincidem.
+  # O que ela barra e outra coisa: escrever uma release e subir outra sem ninguem notar.
+  echo "== a release pretendida e a que vai subir?"
+  esperada="$REL/FugaTES.Callback.Http.dll"
+  efetiva="$(binario_da_release "$(argv_efetivo "$UNIDADE")")"
+  if [ "$efetiva" != "$esperada" ]; then
+    echo "   $UNIDADE NAO subiria a release pretendida:"
+    echo "      pretendida .. $esperada"
+    echo "      efetiva ..... ${efetiva:-<nao identificada>}"
+    venceu="$(dropin_que_vence "$UNIDADE")"
+    if [ -n "$venceu" ]; then
+      echo "      vence ....... $venceu"
+      echo "      Este drop-in redefine o ExecStart desta unidade e prevalece sobre a unidade-base."
+      echo "      Reescrever a unidade-base NAO troca o binario: quem decide a release e ele."
+    else
+      echo "      Nenhum drop-in desta unidade redefine ExecStart - a divergencia vem de outro lugar."
+    fi
+    echo
+    echo "NAO VOU REINICIAR. A troca nao teria efeito, e o veredito seria falso."
+    if [ -f "$UNIDADES/$UNIDADE.service.antes-$SELO_UNIDADE" ]; then
+      mv -f "$UNIDADES/$UNIDADE.service.antes-$SELO_UNIDADE" "$UNIDADES/$UNIDADE.service"
+      echo "   unidade-base devolvida ao que estava: $UNIDADES/$UNIDADE.service"
+    else
+      rm -f "$UNIDADES/$UNIDADE.service"
+      echo "   unidade-base removida (nao existia antes desta corrida)"
+    fi
+    systemctl daemon-reload
+    echo "   o servico continua como estava, com a release que ja rodava."
+    echo "   Este script NAO altera drop-in de proposito - a decisao sobre ele e de quem o criou."
+    CONCLUIDO=1; exit 1
+  fi
+  echo "   vai subir $esperada"
+  rm -f "$UNIDADES/$UNIDADE.service.antes-$SELO_UNIDADE"
+
   systemctl enable "$UNIDADE" >/dev/null 2>&1 || true
   systemctl restart "$UNIDADE" || echo "   o systemd recusou subir $UNIDADE"
   sleep 4
@@ -313,6 +456,16 @@ EOF
     CONCLUIDO=1; exit 1
   fi
   ss -lntp 2>/dev/null | awk -v P=":$PORTA_QAS$" '$4 ~ P' | sed 's/^/   /'
+
+  # A PROVA DA TROCA, LIDA DO PROCESSO. Porta servida nao prova qual binario a serve: em
+  # 01/12/2026 a porta 18765 respondia enquanto o binario era o anterior. O /proc/<MainPID>/cmdline
+  # e o unico lugar que nao mente.
+  echo "== qual release esta REALMENTE em execucao?"
+  if ! provar_release_em_execucao "$UNIDADE" "$esperada"; then
+    echo "   A porta responde, mas por um binario que nao e o pretendido. Isto NAO e sucesso."
+    echo "   Veja o porque:  sudo journalctl -u $UNIDADE -n 40 --no-pager"
+    CONCLUIDO=1; exit 1
+  fi
   echo
   echo "== a leitura do DEV continua intocada?"
   if porta_livre "$PORTA_DEV"; then echo "   a $PORTA_DEV nao esta servida (ela ja estava assim?)"
