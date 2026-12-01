@@ -46,8 +46,26 @@ public sealed class FrmLogin : Form
     {
         this.autenticador = autenticador;
 
+        // O Text continua sendo definido mesmo sem barra de titulo: ele e o que aparece no botao
+        // da barra de tarefas e no Alt+Tab, e e por ele que se sabe QUAL ambiente esta na tela.
         Text = Runtime.AmbienteDesktop.Titulo("Acesso");
         StartPosition = FormStartPosition.CenterScreen;
+
+        // TELA CHEIA DE VERDADE, cobrindo a barra de tarefas.
+        //
+        // A tela ja era Maximized, e so isso nao bastava: com borda, o maximizar respeita a area
+        // de TRABALHO, entao sobrava a barra de titulo em cima e a barra de tarefas embaixo. Quem
+        // tira as duas e o FormBorderStyle.None - uma janela sem borda, maximizada, ocupa o
+        // retangulo inteiro do monitor.
+        //
+        // A ORDEM IMPORTA. O FormBorderStyle vem ANTES do WindowState porque os limites do
+        // maximizado sao calculados a partir do estilo da janela. Trocar o estilo depois de ela ja
+        // estar maximizada deixa a janela presa ao tamanho da area de trabalho - a borda some e a
+        // faixa da barra de tarefas fica preta.
+        //
+        // SAIR CONTINUA POSSIVEL sem barra de titulo: o botao Sair esta na tela e e o CancelButton,
+        // entao o Esc tambem fecha. Sem isso, uma janela sem borda seria uma janela sem saida.
+        FormBorderStyle = FormBorderStyle.None;
         WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(720, 560);
         DoubleBuffered = true;
