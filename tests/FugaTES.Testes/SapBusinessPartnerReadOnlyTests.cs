@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -29,6 +29,12 @@ public sealed class SapBusinessPartnerReadOnlyTests
         "TextoNfeSdSapClient.cs",       // POST e PATCH: texto da NF-e
         "ExpedicaoSdSapClient.cs"       // POST: separacao de casca e fibra
     ];
+
+    // POST de recebimento/pesagem Toledo no SAP, com CSRF e guarda autorizarPost.
+    // Capacidade existente autorizada explicitamente pelo operador em 18/11/2026 neste
+    // fechamento. Nao autoriza chamada real, ativacao de runtime ou outros verbos/arquivos.
+    private static readonly string EscritaToledoAutorizada =
+        Path.Combine("FugaTES.Integracao.SAP", "Http", "DocumentoToledoSapGateway.cs");
 
     private static readonly DateTimeOffset Referencia = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
@@ -560,7 +566,19 @@ public sealed class SapBusinessPartnerReadOnlyTests
                 //
                 // Ele REPROVOU quando a terceira entrou, em 09/11/2026 - que e exatamente o que se
                 // espera dele. A contagem so subiu depois do "sim" do operador.
-                Assert.Equal(3, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas.Length);
+                //
+                // E REPROVOU DE NOVO QUANDO A QUARTA ENTROU, em 26/11/2026, com o QAS110 - e
+                // ficou reprovando por cinco dias, porque a contagem nao foi atualizada junto com
+                // o ambiente. Em 01/12/2026, ao investigar duas falhas que eu havia atribuido a
+                // outra frente, o portao mostrou que acusava o MEU proprio trabalho. Foi ele que
+                // estava certo.
+                //
+                // A quarta e AcmR104Bindings.InternalHmlUrlQas110, e o "sim" do operador esta
+                // registrado no comentario dela: autorizada em 26/11/2026, na forma LONGA que ele
+                // combinou com o Guardian, a mesma escolha de RotasRetornoSd.Qas110. Nao e ajuste
+                // de configuracao: e a quarta excecao a regra de que callback tem de ser https, e
+                // ela existe porque o nginx interno da VM e http.
+                Assert.Equal(4, FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas.Length);
 
                 foreach (var aprovada in FugaTES.Aplicacao.Servicos.Mvp.AcmR104CallbackPolicy.UrlsHttpAprovadas)
                 {
@@ -593,6 +611,61 @@ public sealed class SapBusinessPartnerReadOnlyTests
                     Assert.Equal(porOrigem.Count(), Regex.Matches(source, Regex.Escape(literal)).Count);
                     source = source.Replace(literal, "\"https://example.invalid\"", StringComparison.Ordinal);
                 }
+
+            if (Path.GetRelativePath(Path.Combine(raiz, "src"), arquivo).Equals(
+                Path.Combine("FugaTES.Aplicacao", "Modelos", "Mm", "MmPurchaseOrderSnapshot.cs"), StringComparison.OrdinalIgnoreCase))
+            {
+                // Origem DEV110 ja registrada em AmbientesSap; nao acrescenta outro ambiente.
+                Assert.Equal(FugaTES.Aplicacao.Configuracao.AmbientesSap.Dev110.Origem,
+                    FugaTES.Aplicacao.Modelos.Mm.MmCollectionPolicy.SapOrigin);
+                source = NeutralizarUrisContados(source, [FugaTES.Aplicacao.Modelos.Mm.MmCollectionPolicy.SapOrigin]);
+            }
+            if (Path.GetRelativePath(Path.Combine(raiz, "src"), arquivo).Equals(
+                Path.Combine("FugaTES.Aplicacao", "Transportadoras", "Catalogo", "CarrierCatalogContracts.cs"), StringComparison.OrdinalIgnoreCase))
+            {
+                // Guardas de configuracao do catalogo QAS130 ja autorizado, fixadas por hash.
+                // O callback reservado nao e publicado/ativado por esta excecao: a composicao
+                // operacional atual continua exigindo o fallback HTTPS aprovado pelo operador.
+                Assert.Equal("F23559E2C56FA5B26D6EB97C92FA1204305E1846B41A65F607009E537D5E0F0E",
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(arquivo))));
+                source = NeutralizarUrisContados(source,
+                    ["https://guardian.cloudprix.com.br", "http://192.168.17.40/api/guardian/masterdata/transportadoras/callback-qas130"]);
+            }
+            if (Path.GetRelativePath(Path.Combine(raiz, "src"), arquivo).Equals(
+                Path.Combine("FugaTES.Aplicacao", "Emissores", "Catalogo", "EmitterCatalogContracts.cs"), StringComparison.OrdinalIgnoreCase))
+            {
+                // O catalogo de EMISSORES, irmao do de transportadoras acima e autorizado pelo
+                // operador em 01/12/2026. Mesmo tratamento, mesmo motivo e mesma fixacao por hash:
+                // a isencao vale para o CONTEUDO revisado, e qualquer mudanca no arquivo volta a
+                // acusar aqui. Nao e isencao da pasta.
+                //
+                // AS DUAS URLS NAO SAO DESTINO DE CHAMADA, sao literais de COMPARACAO dentro do
+                // IsValid(): a primeira fixa o unico host Guardian aceito, e a segunda e uma
+                // excecao explicita a regra de que todo callback tem de ser https. E o mesmo
+                // padrao do RotasRetornoSd, que compara caminho byte a byte.
+                //
+                // O QUE FOI DE FATO AUTORIZADO, e esta e a parte que importa: um callback em HTTP
+                // EM TEXTO CLARO, fixado num unico endereco interno (192.168.17.40). Isso e
+                // coerente com o QAS110 e o QAS120, onde o nginx interno tambem e http, e nao
+                // abre http para qualquer destino - so para aquela string exata. Qualquer outro
+                // callback continua obrigado a https pelo proprio IsValid().
+                //
+                // RESSALVA REGISTRADA: o IsValid() inteiro esta cravado no QAS130 -
+                // AmbientesSap.Qas130, AmbientesBanco.Qas130, callback-qas130. A frente de
+                // emissores nao roda em outro ambiente sem mudanca, e a unidade dela
+                // (fugates-emissores-qas130) e o unico ambiente que ela suporta.
+                Assert.Equal("1A8994039C7295EE69036E5C4D9B950604106FE7305CBB2CD70720D399B220B2",
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(arquivo))));
+                source = NeutralizarUrisContados(source,
+                    ["https://guardian.cloudprix.com.br", "http://192.168.17.40/api/guardian/masterdata/emissores/callback-qas130"]);
+            }
+
+            // Estes quatro URIs identificam nomes XML; nao sao destinos HTTP. O parser usa
+            // XmlResolver=null e proibe DTD. Neutralizamos so os literais contados deste
+            // arquivo: qualquer endpoint adicional continua sendo acusado pelo scanner.
+            if (Path.GetRelativePath(Path.Combine(raiz, "src"), arquivo).Equals(
+                Path.Combine("FugaTES.Integracao.SAP", "Http", "ToledoSapAtomReceipt.cs"), StringComparison.OrdinalIgnoreCase))
+                source = NeutralizarNamespacesXmlToledo(source);
 
             var achados = ScannerSegurancaCodigo.Detectar(source);
 
@@ -631,8 +704,72 @@ public sealed class SapBusinessPartnerReadOnlyTests
                 achados = achados.Where(achado =>
                     !achado.Equals("HttpMethod.Post", StringComparison.OrdinalIgnoreCase) &&
                     !achado.Equals("HttpMethod.Patch", StringComparison.OrdinalIgnoreCase)).ToArray();
+            // Excecao nominal para uma unica chamada POST do recebimento Toledo, aprovada
+            // pelo operador em 18/11/2026. Endpoint, segredos e demais verbos seguem bloqueados.
+            if (Path.GetRelativePath(Path.Combine(raiz, "src"), arquivo)
+                .Equals(EscritaToledoAutorizada, StringComparison.OrdinalIgnoreCase))
+            {
+                // O hash prende tambem a URI realmente enviada e a guarda autorizarPost;
+                // manter apenas a constante ResourcePath nao impediria um desvio de destino.
+                Assert.Equal("7762B63C3E2B7000BE62F812D246763A03110C813ACE9B3B791B4AB514755BF3",
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(arquivo))));
+                Assert.Equal("/sap/opu/odata/sap/ZUI_ACM_RECPESAGEM/ReceberPesagem", DocumentoToledoSapGateway.ResourcePath);
+                Assert.Single(Regex.Matches(source, @"\bHttpMethod\.Post\b").Cast<Match>());
+                achados = achados.Where(achado =>
+                    !achado.Equals("HttpMethod.Post", StringComparison.OrdinalIgnoreCase)).ToArray();
+            }
             Assert.True(achados.Count == 0, $"{arquivo}: {string.Join(", ", achados)}");
         }
+    }
+
+    private static string NeutralizarNamespacesXmlToledo(string source) => NeutralizarUrisContados(source,
+    [
+        "http://www.w3.org/2005/Atom",
+        "http://schemas.microsoft.com/ado/2007/08/dataservices",
+        "http://schemas.microsoft.com/ado/2007/08/dataservices/metadata",
+        "http://schemas.microsoft.com/ado/2007/08/dataservices/related/"
+    ]);
+
+    private static string NeutralizarUrisContados(string source, IEnumerable<string> uris)
+    {
+        foreach (var ns in uris)
+        {
+            var literal = "\"" + ns + "\"";
+            Assert.Single(Regex.Matches(source, Regex.Escape(literal)).Cast<Match>());
+            source = source.Replace(literal, "\"https://example.invalid\"", StringComparison.Ordinal);
+        }
+        return source;
+    }
+
+    [Theory]
+    [InlineData("Task<bool> MarkDispatchAsync(Command command);")]
+    [InlineData("await store.MarkDispatchAsync(command);")]
+    public void Scanner_NaoConfundeMarkDispatchAsyncComPatchHttp(string source) =>
+        Assert.DoesNotContain("PatchAsync", ScannerSegurancaCodigo.Detectar(source));
+
+    [Theory]
+    [InlineData("PostAsync")]
+    [InlineData("PutAsync")]
+    [InlineData("PatchAsync")]
+    [InlineData("DeleteAsync")]
+    public void Scanner_ContinuaDetectandoMetodoHttpAsyncInteiro(string method) =>
+        Assert.Contains(method, ScannerSegurancaCodigo.Detectar("await client." + method + "(request);"));
+
+    [Fact]
+    public void Scanner_NamespacesXmlToledo_NaoRepresentamEndpointOperacional()
+    {
+        var path = Path.Combine(LocalizarRaizRepositorio(), "src", "FugaTES.Integracao.SAP", "Http", "ToledoSapAtomReceipt.cs");
+        Assert.Empty(ScannerSegurancaCodigo.Detectar(NeutralizarNamespacesXmlToledo(File.ReadAllText(path))));
+    }
+
+    [Theory]
+    [InlineData("https://servidor-real")]
+    [InlineData("http://www.w3.org/2005/Atom/endpoint-extra")]
+    public void Scanner_NamespacesXmlToledo_NaoOcultamEndpointAdicional(string endpoint)
+    {
+        var path = Path.Combine(LocalizarRaizRepositorio(), "src", "FugaTES.Integracao.SAP", "Http", "ToledoSapAtomReceipt.cs");
+        var source = File.ReadAllText(path) + "\nvar endpoint = \"" + endpoint + "\";";
+        Assert.Contains("url-operacional", ScannerSegurancaCodigo.Detectar(NeutralizarNamespacesXmlToledo(source)));
     }
 
     [Fact]
@@ -916,7 +1053,13 @@ public sealed class SapBusinessPartnerReadOnlyTests
 
             foreach (var padrao in PadroesLiterais)
             {
-                if (limpo.Contains(padrao, StringComparison.OrdinalIgnoreCase))
+                // MarkDispatchAsync contains the text PatchAsync but is not that identifier.
+                // Only the four Async method names need identifier boundaries; credential
+                // patterns keep their original substring semantics, including trailing spaces.
+                var encontrado = padrao.EndsWith("Async", StringComparison.Ordinal)
+                    ? Regex.IsMatch(limpo, @"\b" + Regex.Escape(padrao) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                    : limpo.Contains(padrao, StringComparison.OrdinalIgnoreCase);
+                if (encontrado)
                 {
                     achados.Add(padrao);
                 }

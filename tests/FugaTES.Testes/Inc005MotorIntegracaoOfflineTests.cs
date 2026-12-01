@@ -379,16 +379,85 @@ public sealed class Inc005MotorIntegracaoOfflineTests
                 || arquivo.Contains("HostIntegracao", StringComparison.OrdinalIgnoreCase))
             .Where(arquivo => !arquivo.Contains(Path.Combine("FugaTES.Persistencia", "MotorIntegracao"), StringComparison.OrdinalIgnoreCase))
             .Where(arquivo => !FontesCarrierR3Autorizadas.Contains(Path.GetRelativePath(raiz, arquivo)));
-        // These operational entrypoints predate this reconciliation. Pin the approved source,
-        // rather than allowing arbitrary future transport/credential code by filename.
+        // Reviewed operational sources are pinned by exact content, never exempted by folder.
+        // A future transport/credential change must return to this approval gate.
         var operacionais = new Dictionary<string, string>
         {
-            ["Program.cs"] = "FE7715B0604F47BF22D126D55333CFCFE422AE303C4550A0DA5F9E27C06E572B",
+            // CarrierCatalog also sanitizes startup/configuration failures on Windows for offline
+            // validation, exiting with code 1 without printing exception payloads. This is not
+            // permission to run business operations there: CarrierCatalogRuntime.CreateAsync
+            // still requires Linux, the approved VM, QAS130 and its exact credential scope.
+            ["Program.cs"] = "6F699E378ACEC3CE0A821AF77CB5E7C8CD4C6CA52D7082413F3FFFBEC4E5540A",
             ["GuardianProtocolCommandService.cs"] = "F8B5F062BC81ED7776E40A9BA48E0FA0F85A42159BF494D00D95991595B058C6",
-            ["CarrierSystemdCredentials.cs"] = "5F56079161364A136C8DAAD32CC1A27D6D1D21908E7D0A2B77C8F986B5DF6DA3",
+            // QAS130 catalog opt-in recognizes systemd 0440 only in its exact protected runtime
+            // directory. The prior two-argument constructor and default strict policy remain.
+            // Reviewed with CarrierCatalogCredentialTests; no secret values are authorized.
+            //
+            // RE-PINNED 01/12/2026, for the emitter catalog opt-in, authorized by the operator.
+            // What was reviewed before re-pinning, and what the approval does NOT cover:
+            //
+            //   The widening is narrow and closed by default. Each policy fixes ONE directory and
+            //   requires the running process CREDENTIALS_DIRECTORY to be exactly that unit's, with
+            //   no symlinks and with file, folder and parent mode checks - the same shape as the
+            //   pre-existing IsApprovedMmRuntimeDirectory guard. Arbitrary paths are not accepted.
+            //   Both flags default to false: the two-argument constructor passes false, and
+            //   EmitterCatalogScopeApproved is an init property that starts false.
+            //
+            //   TWO RESERVATIONS, recorded because they are the shape of defects this repository
+            //   has already paid for:
+            //
+            //   1. BOTH DIRECTORIES ARE HARDCODED TO qas130 - fugates-carriers-qas130.service and
+            //      fugates-emissores-qas130.service. Run either catalog in QAS110 or DEV110 and
+            //      the guard refuses, with an error that speaks of permission and never names the
+            //      environment. It is the "DEV110-or-else" ternary again, which cost four refused
+            //      startups and is why MmRetryPolicyFile carries a table instead of a conditional.
+            //   2. THE TWO FLAGS USE DIFFERENT MECHANICS for the same kind of decision:
+            //      catalogScopeApproved is a positional constructor parameter, so every
+            //      construction must state it, while EmitterCatalogScopeApproved is an init
+            //      property, which can be omitted in silence. One of them is forgettable.
+            ["CarrierSystemdCredentials.cs"] = "19F1B5A5C6CA5C1CF9545194EAFCC27A6843D854F9E038EA88BE5E8C5EC8A83E",
             ["CarrierLinuxRuntimeBootstrap.cs"] = "F52E404D326073DBACF4D13EA1B7FD1C1E35D6C861DAA61B77F9190EEBA1C794",
             ["AcmR104OneShotEntrypoint.cs"] = "612425BD3DB1BCE6F924FD7DC70AC6B12E963535C1AE99080F5DF20455EDA1A7",
-            ["AcmProviderReadOnlyEntrypoint.cs"] = "0D13E78ECA380321151FAFE15D1221C8AD4364E35EBDE92D3DF612B12136E0A1"
+            ["AcmProviderReadOnlyEntrypoint.cs"] = "0D13E78ECA380321151FAFE15D1221C8AD4364E35EBDE92D3DF612B12136E0A1",
+            // Existing SD systemd credential reader: approved process directory and fixed IDs,
+            // Linux permissions and approved SAP HTTPS authority. No capability is added here.
+            ["MotorSdCredenciais.cs"] = "5896A026B908BD9D070F829275A409C990F78FE2188F90AF87D496EA177E21FF",
+            // Existing Linux SD composition: environment-bound DB, guarded SAP GET/POST/PATCH
+            // and Guardian token/protocol routes. Reviewed source is unchanged against HEAD.
+            ["SdProtocoloComposition.cs"] = "494177CF58CABFEF5ED70E1C94AE95B5A3195C227606DCAAA69AADEAF32B29F6",
+            // Existing MM runtime: inert when disabled; Linux/VM/systemd/provider checks,
+            // lease, SAP GET-only, guarded Guardian POST and policy-gated retry.
+            //
+            // RE-PINNED 01/12/2026 for the MM_GUARDIAN_FALHA diagnostic (commit 7c87fa4). What the
+            // change does: wraps MmLinuxRuntime.ProcessarAsync in a try/catch that writes the
+            // exception type and message chain to stderr and RETHROWS. Behaviour is unchanged -
+            // the collector still records MM_GUARDIAN_INDISPONIVEL and nothing in the flow moves.
+            // No transport, credential or capability is added; the guards listed above all remain.
+            //
+            // WHY IT WAS WORTH RE-PINNING. The first line that catch printed was
+            // "42501: permission denied for table protocolo_mm_pedido_compra", and it ended an
+            // investigation that had already consumed three hours on wrong hypotheses. The MM role
+            // in all three QAS environments lacked the column-level UPDATE that MIGRATION_007M1
+            // grants to DEV110, so the engine posted to the Guardian, the protocol was created,
+            // and the UPDATE that would record it was refused inside a mute catch - leaving twenty
+            // rows asserting "Reservado antes do POST" about results that existed. See
+            // AMBIENTE_QAS110.md.
+            [Path.Combine("Mm", "MmLinuxComposition.cs")] = "A87FB7D96603FDAD4B579FAE82DF55E416B2939D0E0B220299BB85795F064D8B",
+            // Existing MM scope validation: environment/DB/role/state binding and fixed
+            // collection policy; enabled mode requires cutover references and HTTPS callback.
+            [Path.Combine("Mm", "MmLinuxOptions.cs")] = "6D382FB173004E9E6E9CEABE38191671A3007EAC555A7755F674A3A3D213D618",
+            // Operator-authorized QAS130 carrier catalog: existing adapters/provider, exact
+            // QAS130/130/5433 binding, disabled-mode isolation and nonzero safe failure exit.
+            [Path.Combine("Transportadoras", "CarrierCatalogComposition.cs")] = "B988C7C274133B8A5E331B67E834E15ED982B38A3412F9281E8C967B39C5CC71",
+            // Only fixed systemd credential IDs and private metadata; never a literal secret.
+            [Path.Combine("Transportadoras", "CarrierCatalogCredentialPolicy.cs")] = "82F82074D4CD28BCD504A46DA7419BD7D6CE76901D8E55E8D0899A51723311CB",
+            // Read-only identity/schema/ACL preflight and exclusive advisory lease, no DDL.
+            [Path.Combine("Transportadoras", "CarrierCatalogDatabase.cs")] = "BD7C1A367FAC23C805EFD095F979B8D27EFEE06712EEF7A1A198BC61F10C7AC3",
+            // Per-BP CREATE authorization: proven absence, durable journal and live lease;
+            // no update or automatic retry after an indeterminate dispatched operation.
+            [Path.Combine("Transportadoras", "CarrierCatalogDispatcher.cs")] = "EC42EE05AD0735AF7715FA3F5298549BC2DDF49859E701C8A7853E43656151B5",
+            // SAP GET-only/client130; Guardian token/read routes and guarded carrier CREATE.
+            [Path.Combine("Transportadoras", "CarrierCatalogHttpGuards.cs")] = "32B907459AB5543937AE4B4A69B69E8A67C70BB65AE41D9A6975A66115AD6F5B"
         }.ToDictionary(pair => Path.Combine(raiz,"src","FugaTES.HostIntegracao",pair.Key), pair => pair.Value);
         foreach (var (arquivo, hash) in operacionais)
             Assert.Equal(hash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(arquivo))));
@@ -416,7 +485,7 @@ public sealed class Inc005MotorIntegracaoOfflineTests
             var conteudo = File.ReadAllText(arquivo);
             foreach (var proibido in proibidos)
             {
-                Assert.DoesNotContain(proibido, conteudo, StringComparison.OrdinalIgnoreCase);
+                Assert.False(conteudo.Contains(proibido, StringComparison.OrdinalIgnoreCase), $"{arquivo}: {proibido}");
             }
         }
         var empty = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
