@@ -455,36 +455,52 @@ public partial class PainelInicialForm : Form
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A MARCA E ESCRITA, e nao o arquivo do logotipo. O PNG distribuido tem o texto em carvao
-    /// (#3C3C3B), que some sobre o verde-escuro da lateral; o FugaPET usa uma versao BRANCA do
-    /// logo dele, e nos nao temos esse arquivo. Escrever "Fuga" em branco e "TES" em ambar usa as
-    /// duas cores da marca, le em qualquer monitor e nao inventa um recurso que ninguem produziu.
-    /// Havendo um PNG claro do logotipo, troca-se isto por ele em duas linhas.
+    /// O LOGOTIPO VEM DO ARQUIVO, na versao clara - ver
+    /// <see cref="IdentidadeVisualFugaTes.CarregarLogoClaro"/>. Ate 01/12/2026 a marca era
+    /// ESCRITA aqui ("Fuga" branco + "TES" ambar) porque o PNG distribuido tem o texto em carvao
+    /// (#3E4140), que some sobre o verde-escuro da lateral, e nao havia um PNG claro. Repintar so
+    /// os pixels de carvao resolveu isso sem arquivo novo, e a marca de verdade subiu para o topo.
     /// </para>
     /// <para>
-    /// O logotipo de verdade continua aparecendo no centro do conteudo, sobre branco, onde o
-    /// carvao le bem.
+    /// O BLOCO TEM O TAMANHO DO FugaPET: 41px de altura, a 22px do topo, medidos na tela dele. A
+    /// largura sai da proporcao do logotipo (900x318), o que da 116px - um pixel do bloco de la.
+    /// </para>
+    /// <para>
+    /// A ESCRITA CONTINUA COMO RESERVA, para quando o PNG nao tiver sido distribuido:
+    /// <c>CarregarLogoClaro</c> devolve nulo nesse caso, e uma lateral sem marca e melhor que um
+    /// painel que nao abre por falta de uma imagem.
     /// </para>
     /// </remarks>
     private void MontarLateral()
     {
+        var logotipoClaro = IdentidadeVisualFugaTes.CarregarLogoClaro();
+        const int alturaMarca = 41;
         var marca = new Label
         {
             AutoSize = false,
-            Location = new Point(26, 30),
-            Size = new Size(PnlMenuLateral.Width - 40, 44),
+            Location = new Point(26, logotipoClaro is null ? 30 : 22),
+            Size = logotipoClaro is null
+                ? new Size(PnlMenuLateral.Width - 40, 44)
+                : new Size((int)Math.Round(alturaMarca * logotipoClaro.Width / (float)logotipoClaro.Height), alturaMarca),
             Font = new Font("Segoe UI", 19F, FontStyle.Bold),
             ForeColor = Color.White,
             BackColor = Color.Transparent,
             TextAlign = ContentAlignment.MiddleLeft,
             Text = "FugaTES",
         };
-        // O "TES" em ambar, pintado por cima do rotulo branco: dois Labels encostados mudariam de
-        // lugar com a fonte do sistema, e um UseCompatibleTextRendering diferente separaria as
-        // duas metades. Pintar e o unico jeito de a juncao nao depender de medida.
+        // Na reserva, o "TES" em ambar e pintado por cima do rotulo branco: dois Labels encostados
+        // mudariam de lugar com a fonte do sistema, e um UseCompatibleTextRendering diferente
+        // separaria as duas metades. Pintar e o unico jeito de a juncao nao depender de medida.
         marca.Paint += (_, e) =>
         {
             e.Graphics.Clear(IdentidadeVisualFugaTes.VerdeEscuro);
+            if (logotipoClaro is not null)
+            {
+                e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                e.Graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                e.Graphics.DrawImage(logotipoClaro, new Rectangle(0, 0, marca.Width, marca.Height));
+                return;
+            }
             var largura = TextRenderer.MeasureText(e.Graphics, "Fuga", marca.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
             TextRenderer.DrawText(e.Graphics, "Fuga", marca.Font, new Point(0, 8), Color.White, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(e.Graphics, "TES", marca.Font, new Point(largura, 8), IdentidadeVisualFugaTes.Ambar, TextFormatFlags.NoPadding);

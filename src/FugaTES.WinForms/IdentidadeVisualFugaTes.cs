@@ -57,6 +57,57 @@ internal static class IdentidadeVisualFugaTes
     }
 
     /// <summary>
+    /// O MESMO logotipo, com o texto em branco: a versao para fundo escuro.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// NAO E UM ARQUIVO NOVO, e sim o PNG distribuido com os pixels de CARVAO repintados. So eles:
+    /// o teste exige cinza (R, G e B a menos de 24 de distancia um do outro) e escuro (R abaixo de
+    /// 150), o que descreve o texto #3E4140 e nenhuma das duas cores da marca - a oliva #848C59
+    /// tem 51 de diferenca entre G e B, e o ambar #E0A03B tem R=224. As laminas saem intactas.
+    /// </para>
+    /// <para>
+    /// A transparencia do pixel e preservada, e por isso a borda do texto continua suave: repintar
+    /// so o RGB de um ARGB nao premultiplicado mantem o antisserrilhado que o arquivo ja traz.
+    /// </para>
+    /// <para>
+    /// Uma copia por processo. A conversao varre 900x318 pixels, e refazer isso a cada Paint da
+    /// lateral seria pagar a varredura em todo redesenho da janela.
+    /// </para>
+    /// </remarks>
+    internal static Image? CarregarLogoClaro()
+    {
+        if (logoClaro is not null) return logoClaro;
+        if (CarregarLogo() is not Bitmap mapa) return null;
+
+        var area = new Rectangle(0, 0, mapa.Width, mapa.Height);
+        var dados = mapa.LockBits(area, System.Drawing.Imaging.ImageLockMode.ReadWrite,
+            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            var bytes = new byte[Math.Abs(dados.Stride) * dados.Height];
+            System.Runtime.InteropServices.Marshal.Copy(dados.Scan0, bytes, 0, bytes.Length);
+            for (var i = 0; i + 3 < bytes.Length; i += 4)
+            {
+                // BGRA, nessa ordem, e o alfa fica onde esta.
+                int azul = bytes[i], verde = bytes[i + 1], vermelho = bytes[i + 2], alfa = bytes[i + 3];
+                if (alfa == 0) continue;
+                if (Math.Abs(vermelho - verde) >= 24 || Math.Abs(verde - azul) >= 24 || vermelho >= 150) continue;
+                bytes[i] = bytes[i + 1] = bytes[i + 2] = 255;
+            }
+            System.Runtime.InteropServices.Marshal.Copy(bytes, 0, dados.Scan0, bytes.Length);
+        }
+        finally
+        {
+            mapa.UnlockBits(dados);
+        }
+
+        return logoClaro = mapa;
+    }
+
+    private static Image? logoClaro;
+
+    /// <summary>
     /// Fundo bisado: aneis retangulares concentricos, escuros na borda e quentes no centro.
     /// <para>
     /// As DUAS cores da marca entram aqui: o verde domina as bordas e o ambar aquece o nucleo,
