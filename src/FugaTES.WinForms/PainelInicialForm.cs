@@ -119,6 +119,23 @@ public partial class PainelInicialForm : Form
         menu.ShowDialog(this);
     }
 
+    // Abre o menu de seguranca (Usuarios, Perfis e permissoes, Sessoes ativas). Linha por linha
+    // igual ao BtnModulo_Click acima, e de proposito: os dois sao menus abertos do painel, e um
+    // deles marcar o botao lateral enquanto o outro nao marcasse apareceria como defeito.
+    //
+    // Nao passo delegate porque nenhuma das tres areas tem destino hoje; FrmSeguranca ANUNCIA isso
+    // no clique, em vez de ficar muda. O dia em que a primeira tiver destino, ela entra aqui como
+    // o AbrirModulo entrou na de cima.
+    private void BtnSeguranca_Click(object? sender, EventArgs e)
+    {
+        SelecionarBotaoMenu(BtnSeguranca);
+        LblTituloConteudo.Text = "Segurança";
+        LblResumoConteudo.Text = "Usuários, perfis e permissões, sessões ativas.";
+
+        using var menu = new FrmSeguranca();
+        menu.ShowDialog(this);
+    }
+
     /// <summary>
     /// Destinos dos modulos. Retornar null significa "sem destino" e faz a tela avisar.
     /// <para>

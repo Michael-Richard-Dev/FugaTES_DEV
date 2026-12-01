@@ -11,6 +11,7 @@ partial class PainelInicialForm
     private Button BtnConfiguracoes;
     private Button BtnCadastro;
     private Button BtnModulo;
+    private Button BtnSeguranca;
     private Button BtnSair;
     private Label LblTituloSistema;
     private Label LblSubtituloSistema;
@@ -39,6 +40,7 @@ partial class PainelInicialForm
         BtnSair = new Button();
         BtnCadastro = new Button();
         BtnModulo = new Button();
+        BtnSeguranca = new Button();
         BtnConfiguracoes = new Button();
         BtnInicio = new Button();
         PnlCabecalho = new Panel();
@@ -61,6 +63,7 @@ partial class PainelInicialForm
         PnlMenuLateral.BackColor = Color.FromArgb(38, 43, 51);
         PnlMenuLateral.Controls.Add(BtnSair);
         PnlMenuLateral.Controls.Add(BtnModulo);
+        PnlMenuLateral.Controls.Add(BtnSeguranca);
         PnlMenuLateral.Controls.Add(BtnCadastro);
         PnlMenuLateral.Controls.Add(BtnConfiguracoes);
         PnlMenuLateral.Controls.Add(BtnInicio);
@@ -77,7 +80,7 @@ partial class PainelInicialForm
         BtnSair.Location = new Point(0, 505);
         BtnSair.Name = "BtnSair";
         BtnSair.Size = new Size(184, 40);
-        BtnSair.TabIndex = 4;
+        BtnSair.TabIndex = 5;   // passou a 5 quando Seguranca entrou com o 4
         BtnSair.Text = "Sair";
         BtnSair.UseVisualStyleBackColor = false;
         BtnSair.Click += BtnSair_Click;
@@ -114,6 +117,19 @@ partial class PainelInicialForm
         BtnModulo.Text = "Módulo";
         BtnModulo.UseVisualStyleBackColor = false;
         BtnModulo.Click += BtnModulo_Click;
+        // Segue os quatro de cima: mesma cor, mesma largura, e 40px abaixo do Modulo (74, 114, 154,
+        // 194, 234). O menu e posicionado em pixels, entao um item novo entra pela Location.
+        BtnSeguranca.BackColor = Color.FromArgb(38, 43, 51);
+        BtnSeguranca.FlatAppearance.BorderSize = 0;
+        BtnSeguranca.FlatStyle = FlatStyle.Flat;
+        BtnSeguranca.ForeColor = Color.White;
+        BtnSeguranca.Location = new Point(0, 234);
+        BtnSeguranca.Name = "BtnSeguranca";
+        BtnSeguranca.Size = new Size(184, 40);
+        BtnSeguranca.TabIndex = 4;
+        BtnSeguranca.Text = "Segurança";
+        BtnSeguranca.UseVisualStyleBackColor = false;
+        BtnSeguranca.Click += BtnSeguranca_Click;
         BtnInicio.BackColor = Color.FromArgb(38, 43, 51);
         BtnInicio.FlatAppearance.BorderSize = 0;
         BtnInicio.FlatStyle = FlatStyle.Flat;
