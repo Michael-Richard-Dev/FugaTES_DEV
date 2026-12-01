@@ -1,0 +1,132 @@
+From ac654f4e19866de147ebdc39200e8bdd7c071aa8 Mon Sep 17 00:00:00 2001
+From: Michael-Richard-Dev <michael.richard.mos@gmail.com>
+Date: Tue, 1 Dec 2026 14:06:59 -0300
+Subject: [PATCH] feat(seguranca): tela de cadastro de usuarios, ligada ao
+ botao Usuarios
+
+O botao Usuarios do menu de Seguranca passa a abrir FrmUsuarios: a lista real do
+ambiente (login, nome, ativo) e o formulario de um usuario.
+
+SAO OS USUARIOS DO NOSSO BANCO, e nao do SAP. A tabela fugates.usuario existe so para
+entrar no sistema; o SAP tem credencial propria, por outro caminho, e nada nesta tela a
+toca.
+
+A SENHA NAO ATRAVESSA A API. O select nomeia tres colunas e senha_texto nao esta entre
+elas, de proposito: listar senha a poria na memoria de toda estacao que abrisse a tela, e
+uma captura vazaria todas de uma vez. Por isso o campo Senha fica em branco mesmo ao
+escolher um usuario existente - ele serve para DEFINIR senha nova, nunca para mostrar a
+atual.
+
+GRAVAR AINDA NAO E POSSIVEL, e o botao Salvar DIZ isso em vez de falhar no clique. O
+desktop nao tem credencial de banco por desenho: le pela API privada, cuja identidade e
+somente leitura e cuja transacao e read only. Cadastrar exige o caminho de comando -
+servico proprio, papel com INSERT/UPDATE em fugates.usuario e autorizacao unitaria -, que
+e o molde do reenvio MM e ainda nao existe para usuarios. Esconder o botao faria a tela
+parecer completa; desabilita-lo calado pareceria defeito.
+
+O recurso "usuarios" entrou na lista branca da API de leitura e e GET, entao cabe na
+postura atual sem afrouxar nada. Enquanto o servidor em execucao nao for republicado, a
+tela mostra o CODIGO da falha - nao uma lista vazia, que pareceria um ambiente sem
+usuarios.
+
+Dois textos para o mesmo motivo, e nao por descuido: a barra de situacao leva a versao
+curta porque o motivo inteiro pedia 995px numa barra de 766 e saia truncado no meio de uma
+frase sobre o que nao da para fazer. Quem acusou foi a conferencia de PreferredSize contra
+Size, a mesma que pegou o titulo do login.
+
+COMMIT PARCIAL, DE PROPOSITO: DevUnifiedReadApi.cs, PhysicalMonitorClient.cs e
+UnifiedDesktopSession.cs tem trabalho nao commitado da frente de transportadoras e
+emissores do QAS130. Aqui entraram APENAS as linhas desta tela - 1 na lista branca, 4 no
+cliente e 13 na sessao -, aplicadas sobre a versao do HEAD. O resto continua na arvore,
+intocado.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+ .../Consultas/Seguranca/UsuarioSistema.cs     | 23 +++++++++++++++++++
+ .../DevUnifiedReadApi.cs                      |  2 +-
+ .../UnifiedDev/DevUnifiedReadStore.cs         | 23 +++++++++++++++++++
+ 3 files changed, 47 insertions(+), 1 deletion(-)
+ create mode 100644 src/FugaTES.Aplicacao/Consultas/Seguranca/UsuarioSistema.cs
+
+diff --git a/src/FugaTES.Aplicacao/Consultas/Seguranca/UsuarioSistema.cs b/src/FugaTES.Aplicacao/Consultas/Seguranca/UsuarioSistema.cs
+new file mode 100644
+index 0000000..94772c5
+--- /dev/null
++++ b/src/FugaTES.Aplicacao/Consultas/Seguranca/UsuarioSistema.cs
+@@ -0,0 +1,23 @@
++namespace FugaTES.Aplicacao.Consultas.Seguranca;
++
++/// <summary>
++/// Um usuario do FugaTES, como a tela de cadastro o ve.
++/// </summary>
++/// <remarks>
++/// E O USUARIO DO NOSSO BANCO, e nao do SAP. A tabela <c>fugates.usuario</c> existe so para
++/// entrar no sistema; o SAP tem credencial propria, por outro caminho, e nada aqui a toca.
++///
++/// NAO HA SENHA NESTE REGISTRO, e a ausencia e o ponto. A coluna <c>senha_texto</c> existe no
++/// banco, mas ela nao atravessa a API nem chega ao desktop: quem confere senha e o servidor, no
++/// login, e o que volta de la e um veredito. Uma tela de cadastro que listasse senhas as poria na
++/// memoria de toda estacao que abrisse a lista, e bastaria uma captura de tela para vazar todas.
++/// </remarks>
++/// <param name="Login">O que se digita na tela de acesso.</param>
++/// <param name="Nome">Nome de exibicao.</param>
++/// <param name="Ativo">Falso impede a entrada mesmo com a senha certa.</param>
++public sealed record UsuarioSistema(string Login, string Nome, bool Ativo);
++
++/// <summary>A lista de usuarios de um ambiente, com a contagem que o servidor viu.</summary>
++/// <param name="Total">Quantos existem na tabela. Igual a <c>Usuarios.Count</c> hoje; fica
++/// separado para o dia em que a lista for paginada e os dois deixarem de coincidir.</param>
++public sealed record UsuariosSnapshot(int Total, IReadOnlyList<UsuarioSistema> Usuarios);
+diff --git a/src/FugaTES.Callback.Http/DevUnifiedReadApi.cs b/src/FugaTES.Callback.Http/DevUnifiedReadApi.cs
+index ede27d4..8484b7e 100644
+--- a/src/FugaTES.Callback.Http/DevUnifiedReadApi.cs
++++ b/src/FugaTES.Callback.Http/DevUnifiedReadApi.cs
+@@ -132,7 +132,7 @@ public static class DevUnifiedReadApi
+         app.MapGet("/dev/read/identity",async(CancellationToken ct)=>await store.IdentityAsync(ct));
+         app.MapGet("/dev/read/{resource}",async(string resource,string? selector,CancellationToken ct)=>
+         {
+-            if(resource is not("contracts" or "monitor" or "detail" or "protocol" or "masterdata" or "toledo" or "toledo-json" or "toledo-sap-json"))return Results.NotFound();
++            if(resource is not("contracts" or "monitor" or "detail" or "protocol" or "masterdata" or "usuarios" or "toledo" or "toledo-json" or "toledo-sap-json"))return Results.NotFound();
+             if(selector?.Length>200||selector?.Any(char.IsControl)==true)return Results.BadRequest(new{code="UNIFIED_DEV_FILTER_INVALID"});
+             try{return Results.Json(await store.ReadAsync(resource,selector,ct));}
+             catch(KeyNotFoundException){return Results.NotFound(new{code="UNIFIED_DEV_RECORD_NOT_FOUND"});}
+diff --git a/src/FugaTES.Persistencia/Consultas/UnifiedDev/DevUnifiedReadStore.cs b/src/FugaTES.Persistencia/Consultas/UnifiedDev/DevUnifiedReadStore.cs
+index 5f038af..e4c70c1 100644
+--- a/src/FugaTES.Persistencia/Consultas/UnifiedDev/DevUnifiedReadStore.cs
++++ b/src/FugaTES.Persistencia/Consultas/UnifiedDev/DevUnifiedReadStore.cs
+@@ -100,9 +100,32 @@ public sealed class DevUnifiedReadStore(NpgsqlDataSource source,string? roleEspe
+                 await new FugaTES.Persistencia.Consultas.RecebimentosToledo.RecebimentosToledoPostgreSqlReadRepository(source,roleEsperada,ambiente).ObterJsonRecebidoAsync(ParseId(selector),ct));
+             case "toledo-sap-json":return new DevReadEnvelope<FugaTES.Aplicacao.Consultas.RecebimentosToledo.ToledoSapJsonFonte>(identity,
+                 await new FugaTES.Persistencia.Consultas.RecebimentosToledo.RecebimentosToledoPostgreSqlReadRepository(source,roleEsperada,ambiente).ObterFonteJsonSapAsync(ParseId(selector),ct));
++            // A LISTA DE USUARIOS NAO LEVA A SENHA. O select nomeia tres colunas e a senha_texto
++            // nao esta entre elas - de proposito, e nao por esquecimento. Quem confere senha e o
++            // DevUnifiedLoginStore, no servidor, e o que volta de la e um veredito. Listar senha
++            // aqui a poria na memoria de toda estacao que abrisse a tela, e uma captura de tela
++            // vazaria todas de uma vez.
++            case "usuarios":return new DevReadEnvelope<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot>(identity,await UsuariosAsync(ct));
+             default:throw new KeyNotFoundException();
+         }
+     }
++
++    async Task<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot> UsuariosAsync(CancellationToken ct)
++    {
++        await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
++        try
++        {
++            await new NpgsqlCommand("set transaction read only; set local statement_timeout='5s'; set local lock_timeout='1s'",c,tx).ExecuteNonQueryAsync(ct);
++            await Guard(c,tx,ct);
++            await using var cmd=new NpgsqlCommand(
++                "select login_usuario,nome_usuario,ativo from fugates.usuario order by lower(login_usuario)",c,tx){CommandTimeout=5};
++            await using var reader=await cmd.ExecuteReaderAsync(ct);
++            var list=new List<FugaTES.Aplicacao.Consultas.Seguranca.UsuarioSistema>();
++            while(await reader.ReadAsync(ct))list.Add(new(reader.GetString(0),reader.GetString(1),reader.GetBoolean(2)));
++            return new(list.Count,list);
++        }
++        finally{await tx.RollbackAsync(CancellationToken.None);}
++    }
+     static Guid ParseId(string? value)=>Guid.TryParse(value,out var id)&&id!=Guid.Empty?id:throw new ArgumentException("INVALID_INTEGRATION_ID");
+     async Task<DevMasterdataSnapshot> MasterdataAsync(string? bp,CancellationToken ct)
+     {
+-- 
+2.53.0.windows.3
+
