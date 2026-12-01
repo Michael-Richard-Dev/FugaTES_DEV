@@ -60,7 +60,38 @@ public sealed class ConciliacaoProtocoloMm(
     public const int EstadoConciliavel=843;
     private readonly TimeProvider tempo=relogio??TimeProvider.System;
 
-    public async Task<ResultadoConciliacaoMm> ConciliarAsync(string pedido,string item,long protocoloId,CancellationToken ct)
+    /// <summary>
+    /// A PREVIA. Roda as quatro conferencias e NAO grava nada - e o GET do endpoint.
+    ///
+    /// O codigo de sucesso dela e MM_CONCILIACAO_PRONTA, e nao MM_CONCILIACAO_GRAVADA, de
+    /// proposito: "passaria" nao e "gravado". Um unico codigo para os dois casos faria a tela
+    /// dizer que conciliou quando so conferiu - e afirmar o que nao aconteceu e o defeito que
+    /// este incremento inteiro existe para corrigir.
+    /// </summary>
+    public Task<ResultadoConciliacaoMm> ConferirAsync(string pedido,string item,long protocoloId,CancellationToken ct,string? operador=null)
+        =>ExecutarAsync(pedido,item,protocoloId,gravar:false,operador,ct);
+
+    /// <summary>
+    /// Confere e, SO se as quatro passarem, grava. E o POST do endpoint.
+    ///
+    /// O OPERADOR ENTRA NA MENSAGEM quando informado, e isso nao e enfeite. Esta gravacao afirma
+    /// algo sobre o mundo EXTERNO - "existe o protocolo N la" - com base numa leitura que ninguem
+    /// mais viu. O caminho de reenvio registra quem pediu numa linha de comando propria; a
+    /// conciliacao nao tem linha de comando, entao sem isto a afirmacao ficaria sem autor. Quem
+    /// abrir a linha meses depois precisa poder perguntar a alguem.
+    /// </summary>
+    public Task<ResultadoConciliacaoMm> ConciliarAsync(string pedido,string item,long protocoloId,CancellationToken ct,string? operador=null)
+        =>ExecutarAsync(pedido,item,protocoloId,gravar:true,operador,ct);
+
+    /// <summary>
+    /// UM CAMINHO SO PARA PREVIA E GRAVACAO, e nao dois parecidos.
+    ///
+    /// Se a previa e a gravacao tivessem corpos separados, elas poderiam DIVERGIR - e uma previa
+    /// que aprova o que a gravacao recusa (ou o contrario) e pior que nao ter previa, porque o
+    /// operador decide com base nela. O unico efeito do "gravar" e o UPDATE no fim; tudo o que
+    /// decide e identico por construcao.
+    /// </summary>
+    private async Task<ResultadoConciliacaoMm> ExecutarAsync(string pedido,string item,long protocoloId,bool gravar,string? operador,CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if(protocoloId<=0)return new(false,"MM_CONCILIACAO_PROTOCOLO_INVALIDO","O id do protocolo tem de ser maior que zero.");
@@ -113,6 +144,8 @@ public sealed class ConciliacaoProtocoloMm(
             return new(false,"MM_CONCILIACAO_ESTADO_NAO_CONCILIAVEL",$"O protocolo {protocoloId} esta em estado {lido.EstadoProtocolo}, e a conciliacao exige {EstadoConciliavel}.");
 
         var mensagem=$"Conciliado pela leitura do protocolo {protocoloId} no Guardian em {tempo.GetUtcNow():yyyy-MM-dd}; HTTP nao observado.";
+        if(!string.IsNullOrWhiteSpace(operador)&&operador.Length<=120&&!operador.Any(char.IsControl))mensagem+=" Operador: "+operador+".";
+        if(!gravar)return new(true,"MM_CONCILIACAO_PRONTA",mensagem);
         await registro.ConciliarAsync(alvo.Chave,protocoloId,mensagem,ct);
         return new(true,"MM_CONCILIACAO_GRAVADA",mensagem);
     }

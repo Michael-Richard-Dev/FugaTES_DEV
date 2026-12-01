@@ -225,6 +225,68 @@ public class MmConciliacaoTests
     }
 
     [Fact]
+    public async Task Preview_runs_the_four_checks_and_writes_nothing()
+    {
+        var (registro,caso)=Montar(id=>Protocolo(id,"4500000014","10"),Presa("4500000014","10"));
+        var r=await caso.ConferirAsync("4500000014","10",143,default);
+        Assert.True(r.Conciliado);
+        // "PRONTA" e nao "GRAVADA": passaria nao e gravado. Um codigo so para os dois faria a tela
+        // dizer que conciliou quando so conferiu.
+        Assert.Equal("MM_CONCILIACAO_PRONTA",r.Codigo);
+        Assert.Equal(0,registro.Conciliacoes);
+        Assert.Equal(EstadoProtocoloMm.Indeterminado,registro.Linhas["3000/4500000014/10"].Estado);
+    }
+
+    [Theory]
+    // Cada caso e uma recusa real. O que este teste prova nao e a recusa - os outros ja provam -,
+    // e que a PREVIA e a GRAVACAO chegam a MESMA conclusao. Previa que aprova o que a gravacao
+    // recusa, ou o contrario, e pior que nao ter previa: o operador decide com base nela.
+    [InlineData("QAS120","10",843,"MM_CONCILIACAO_AMBIENTE_DIVERGENTE")]
+    [InlineData("QAS130","20",843,"MM_CONCILIACAO_ITEM_DIVERGENTE")]
+    [InlineData("QAS130","10",900,"MM_CONCILIACAO_ESTADO_NAO_CONCILIAVEL")]
+    public async Task Preview_and_write_never_disagree(string ambienteProtocolo,string itemProtocolo,int estado,string esperado)
+    {
+        ProtocoloMmLido Responder(long id)=>new(id,MapeadorProtocoloMm.Referencia("4500000014"),ambienteProtocolo,itemProtocolo,estado);
+        var (r1,previa)=Montar(Responder,Presa("4500000014","10"));
+        var (r2,gravacao)=Montar(Responder,Presa("4500000014","10"));
+        var a=await previa.ConferirAsync("4500000014","10",143,default);
+        var b=await gravacao.ConciliarAsync("4500000014","10",143,default);
+        Assert.Equal(esperado,a.Codigo);
+        Assert.Equal(a.Codigo,b.Codigo);
+        Assert.Equal(a.Mensagem,b.Mensagem);
+        Assert.False(a.Conciliado);
+        Assert.False(b.Conciliado);
+        Assert.Equal(0,r1.Conciliacoes);
+        Assert.Equal(0,r2.Conciliacoes);
+    }
+
+    [Fact]
+    public async Task The_operator_is_recorded_because_the_line_asserts_something_nobody_else_saw()
+    {
+        var (registro,caso)=Montar(id=>Protocolo(id,"4500000014","10"),Presa("4500000014","10"));
+        const string sid="S-1-5-21-1111111111-2222222222-3333333333-1001";
+        var r=await caso.ConciliarAsync("4500000014","10",143,default,sid);
+        Assert.True(r.Conciliado);
+        Assert.Contains("Operador: "+sid,registro.Linhas["3000/4500000014/10"].Mensagem);
+        Assert.Contains("HTTP nao observado",registro.Linhas["3000/4500000014/10"].Mensagem);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("com\nquebra")]
+    public async Task An_unusable_operator_is_left_out_instead_of_written_into_the_record(string operador)
+    {
+        // Operador vazio, em branco ou com caractere de controle NAO entra. A mensagem e um campo
+        // conferido pelo banco (<=400, sem controle); e um registro sem autor e melhor que um
+        // registro com autor ilegivel, que pareceria identificar alguem.
+        var (registro,caso)=Montar(id=>Protocolo(id,"4500000014","10"),Presa("4500000014","10"));
+        var r=await caso.ConciliarAsync("4500000014","10",143,default,operador);
+        Assert.True(r.Conciliado);
+        Assert.DoesNotContain("Operador:",registro.Linhas["3000/4500000014/10"].Mensagem);
+    }
+
+    [Fact]
     public void The_identity_fields_are_the_ones_the_sending_path_writes()
     {
         // A MESMA REGRA EM DUAS COPIAS E O JEITO CONHECIDO DE UMA FICAR PARA TRAS. Este teste

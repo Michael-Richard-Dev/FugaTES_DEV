@@ -24,6 +24,17 @@ public static class MmRetryCommandComposition
   // particular: este e o caminho do botao Reenviar, que mostra ao operador o retrato do MM antes
   // de ele decidir. Ele decidiria sobre o retrato do ambiente errado, com dado valido na tela.
   services.AddScoped(sp=>new MmRetryService(sp.GetRequiredService<IMmRetryStore>(),async ct=>(await new MmSnapshotReadSource(MmRetryPolicyFile.ObservationDirectoryFor(ambiente),AmbientesSap.Aprovados.Single(a=>a.Nome==ambiente.Nome)).ReadAsync(ct)).Snapshot,sp.GetRequiredService<MmRetryCommandRuntime>().Gate,options,TimeProvider.System));
+  // A CONCILIACAO VAI JUNTO DO REENVIO, por decisao do operador em 01/12/2026 - e a consequencia
+  // esta nas linhas acima: se o "enabled" da politica for false, este Configure ja retornou
+  // false, e nem o reenvio nem a conciliacao existem naquele ambiente. Nos tres QAS o enabled
+  // esta false de proposito desde 30/11/2026, porque true exige os atestados do operador.
+  //
+  // O REGISTRO E O MESMO BANCO E O MESMO PAPEL do reenvio - vem do MmRetryCommandRuntime, que
+  // valida o par (banco, papel) antes de abrir conexao. E a leitura de protocolo usa o MESMO
+  // token do portao de masterdata, por um transporte que so consegue fazer aquele GET.
+  services.AddScoped<IRegistroProtocolosMm>(sp=>new RegistroProtocolosMmPostgreSql(sp.GetRequiredService<MmRetryCommandRuntime>().Database,ambiente));
+  services.AddScoped(sp=>new ConciliacaoProtocoloMm(sp.GetRequiredService<IRegistroProtocolosMm>(),
+      sp.GetRequiredService<MmRetryCommandRuntime>().LeituraProtocolo,ambiente.Nome));
   return true;
  }
 }
@@ -33,6 +44,9 @@ public sealed class MmRetryCommandRuntime:IAsyncDisposable
  public NpgsqlDataSource Database{get;}
  public IMmMasterdataGate Gate{get;}
  readonly HttpClient auth;readonly GuardianEmitterReadTransport emitters;readonly GuardianMaterialReadTransport materials;
+ readonly GuardianLeituraProtocoloMmAdapter.SomenteLeitura protocolos;
+ /// <summary>A leitura de protocolo por id, para a conciliacao. Mesmo token e mesmas opcoes do portao.</summary>
+ public ILeituraProtocoloMmGuardian LeituraProtocolo{get;}
  public MmRetryCommandRuntime(AcmManualRetryCommandProfile profile,MmRetryOptions options,AmbienteBanco? ambiente=null)
  {
   ambiente??=AmbientesBanco.Dev110;
@@ -42,7 +56,8 @@ public sealed class MmRetryCommandRuntime:IAsyncDisposable
   var config=new ConfigurationBuilder().AddInMemoryCollection(AcmManualRetryCommandHost.LerCredenciaisGuardian(profile).Select(x=>new KeyValuePair<string,string?>("Guardian:"+x.Nome,x.Valor))).Build();
   var guardian=new GuardianHttpOptions{BaseUrl=new("https://guardian.cloudprix.com.br"),Timeout=TimeSpan.FromSeconds(20)};
   auth=new(new TokenOnly(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=false})){Timeout=TimeSpan.FromSeconds(6)};
-  var token=new GuardianTokenClient(auth,guardian,new GuardianRuntimeCredenciaisProvider(config));emitters=new();materials=new();
+  var token=new GuardianTokenClient(auth,guardian,new GuardianRuntimeCredenciaisProvider(config));emitters=new();materials=new();protocolos=new();
+  LeituraProtocolo=new GuardianLeituraProtocoloMmAdapter(protocolos.Client,guardian,token,options.GuardianSignatureId);
   Gate=new MmMasterdataGate(new GuardianEmitterReadAdapter(emitters.Client,guardian,token,options.GuardianSignatureId),new GuardianMaterialReadAdapter(materials.Client,guardian,token,options.GuardianSignatureId),options.GuardianSignatureId);
  }
  public static NpgsqlConnectionStringBuilder BuildConnection(JsonElement d,AmbienteBanco ambiente)
@@ -51,7 +66,7 @@ public sealed class MmRetryCommandRuntime:IAsyncDisposable
   if(!d.TryGetProperty("password",out var password)||password.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(password.GetString())||password.GetString()!.Any(char.IsControl))throw new InvalidOperationException("MM_RETRY_DATABASE_PROVIDER_INVALID");
   return new NpgsqlConnectionStringBuilder{Host="127.0.0.1",Port=5433,Database=ambiente.Banco,SearchPath="fugates",Username=ambiente.PapelMm,Password=password.GetString(),IncludeErrorDetail=false,ApplicationName="FugaTES.MM.Retry.Command",Timeout=5,CommandTimeout=8};
  }
- public async ValueTask DisposeAsync(){auth.Dispose();emitters.Dispose();materials.Dispose();await Database.DisposeAsync();}
+ public async ValueTask DisposeAsync(){auth.Dispose();emitters.Dispose();materials.Dispose();protocolos.Dispose();await Database.DisposeAsync();}
  sealed class TokenOnly(HttpMessageHandler inner):DelegatingHandler(inner)
  {protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct){if(r.Method!=HttpMethod.Post||r.RequestUri?.AbsoluteUri!="https://guardian.cloudprix.com.br/api/v2/CreateToken")throw new InvalidOperationException("MM_RETRY_TOKEN_ROUTE_REJECTED");return base.SendAsync(r,ct);}}
 }

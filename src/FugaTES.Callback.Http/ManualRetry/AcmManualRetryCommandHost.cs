@@ -77,14 +77,22 @@ public static class AcmManualRetryCommandHost
         }
         else builder.Services.AddScoped<IAcmManualRetryStore, UnapprovedStore>();
         builder.Services.AddScoped<AcmManualRetryService>();
+        var guardianReconciliation=AcmGuardianReconciliationComposition.Configure(builder.Services,profile);
         var toledoRetry=ToledoSapCommandComposition.Configure(builder.Services,profile);
         var mmRetry=MmRetryCommandComposition.Configure(builder.Services,profile);
         await using var app = builder.Build();
         app.UseAuthentication(); app.UseAuthorization();
         AcmManualRetryEndpoint.MapCandidate(app);
+        if(guardianReconciliation)AcmGuardianReconciliationEndpoint.Map(app);
         if(toledoRetry)ToledoSapRetryEndpoint.MapCandidate(app);
+        // A MESMA CONDICAO, de proposito: a conciliacao do MM vai junto do reenvio (decisao do
+        // operador em 01/12/2026). Se o MmRetryCommandComposition nao se compos - politica com
+        // "enabled": false, como nos tres QAS -, nenhuma das duas rotas existe. Mapear a
+        // conciliacao fora deste "if" a exporia sem os servicos registrados, e ela responderia
+        // erro de injecao em vez de dizer que o ambiente nao a habilitou.
         if(mmRetry)MmRetryEndpoint.MapCandidate(app);
-        app.MapGet("/health", () => Results.Json(new { service = "ACM_MANUAL_RETRY_COMMAND", approvals = approvals.Length, scopedWorker = approvals.Length == 1 }))
+        if(mmRetry)MmConciliacaoEndpoint.MapCandidate(app);
+        app.MapGet("/health", () => Results.Json(new { service = "ACM_MANUAL_RETRY_COMMAND", approvals = approvals.Length, scopedWorker = approvals.Length == 1,guardianReconciliation }))
             .RequireAuthorization(AcmManualRetryEndpoint.Policy);
         await app.RunAsync();
     }
