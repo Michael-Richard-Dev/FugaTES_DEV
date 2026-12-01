@@ -77,8 +77,8 @@ PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
 # tabelas de ambiente vivem no binario, entao um servico daquele ambiente subiria com aqueles
 # pacotes e recusaria toda requisicao - para ele o QAS110 nao existe. A lista de arquivos dos dois
 # pacotes continua identica a dos anteriores, conferida entrada por entrada.
-SHA_CB='2c27c0f82bc897deff2d78c55599949c3ba4887f3a00f11223705ddfac8787e7'
-SHA_MT='95a2d2287af5b106364ddbc98e452150815fa6f44ea95ec81e4b700ede85294b'
+SHA_CB='495bbc904543e7846c91c6c61abaf374dcb09c3056105074d08c9a7897da1b44'
+SHA_MT='cf61ea53292dac4d1fbdd01a76a9cf2d93e985f37d6cce50acad5ce5b5c4c6ff'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo

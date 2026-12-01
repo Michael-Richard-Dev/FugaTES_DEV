@@ -672,3 +672,58 @@ Sobram cinco linhas `INDETERMINADO` no `fugates_qas`, do QAS120 aposentado. Com 
 desligadas nada as processa. Se aquele ambiente voltar, o `triar-presos-mm-qas.sh`, o
 `varrer-protocolos-guardian.sh` e o `conciliar-preso-mm-qas.sh` resolvem as cinco pelo mesmo
 caminho que resolveu as treze.
+
+## 01/12/2026 — tela de usuários, e o QAS110 inteiro numa release só
+
+A tela de cadastro de usuários (Segurança → Usuários) precisa de um recurso novo na API
+privada de leitura, `usuarios`, que é GET e cabe na postura somente-leitura. Para ele
+existir no ar, o QAS110 foi para a release `QAS110_20261201_172811Z`.
+
+**O alcance foi maior do que "publicar a API de leitura", e isso é do desenho.** A unidade
+de leitura deriva a release do receptor — de propósito, para os dois nunca rodarem
+binários diferentes —, então trocar a leitura obriga a trocar o receptor, e o instalador
+que faz isso governa também o motor. Três serviços, não um.
+
+Os pacotes foram montados à mão, porque não há script que os gere:
+
+```
+fugates-callback.tgz  495bbc90…  2.209.273 bytes  30 arquivos
+fugates-motor.tgz     cf61ea53…  2.004.615 bytes  25 arquivos
+```
+
+As duas listas foram comparadas com as dos pacotes anteriores antes do envio, e a
+comparação pegou duas coisas que a leitura do código não pegaria: o build trazia um
+`appsettings.Development.json` que o pacote do callback nunca teve (removido), e o pacote
+do **motor** sempre teve esse arquivo (reposto). A inconsistência entre os dois é do
+empacotamento anterior; num envio de risco, "corrigi-la" seria variável solta.
+
+O motor foi reconstruído junto, e não só o callback: deixá-lo no pacote anterior poria os
+dois serviços do QAS110 em binários de árvores diferentes.
+
+**Antes de enviar, uma conferência que quase barrou tudo.** O pacote carrega código não
+commitado da frente de transportadoras e emissores, que lança exceção na partida se
+`FUGATES_CARRIER_SNAPSHOT_DIRECTORY` ou `FUGATES_EMITTER_SNAPSHOT_DIRECTORY` estiverem
+definidas fora do QAS130. Nenhuma das seis unidades do QAS110 as tem — conferido antes do
+envio, e era o que decidia se a API subiria.
+
+Prova colhida em cada um dos três passos, no `/proc` do `MainPID` e não no texto da unidade:
+
+```
+fugates-callback-qas110     QAS110_20261201_172811Z
+fugates-sd-protocolo-qas110 QAS110_20261201_172811Z
+fugates-leitura-qas110      QAS110_20261201_172811Z   (estava em 20261127_114810Z)
+GET /dev/read/usuarios      http 200   "total":4
+```
+
+O `instalar-leitura-qas.sh` avisou, antes de aplicar, que a leitura estava atrasada em
+relação ao receptor e que até mover "serve dados por um binário diferente do que recebe os
+do Guardian". Esse aviso entrou hoje de manhã, junto com a guarda de release — e é a
+mesma guarda que, nas três aplicações, impediu qualquer declaração de sucesso sem prova.
+
+Os `.env`, o `pg.pass` e a `leitura.key` foram preservados; o DEV110 não foi tocado.
+
+**O que a tela ainda não faz:** gravar. O desktop lê pela API privada, que é somente
+leitura; cadastrar exige o caminho de comando, com papel próprio e autorização unitária.
+E há uma decisão pendente antes da primeira gravação: a senha é texto puro na coluna
+`senha_texto`, e uma tela de cadastro é o momento em que senhas passam a ser escritas em
+volume.
