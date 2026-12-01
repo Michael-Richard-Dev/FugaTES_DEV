@@ -373,7 +373,10 @@ echo "=============================================================="
   PORTA=18762; UNIDADE=fugates-leitura-dev110
 
   # $1=falhas $2=alvos $3=interrompe -> imprime a saida
-  v() { FALHAS_ANTES="$FALHAS"; FALHAS="$1" ALVOS="$2" INTERROMPE="$3" veredito_do_conferir 2>&1 || true; FALHAS="$FALHAS_ANTES"; }
+  # O quarto argumento e o SESSAO: quem esta na porta e um processo de sessao (1) ou a
+  # propria unidade (0). A frase sobre a volta depende dele desde 01/12/2026.
+  MARCA=MARCA_DE_ENSAIO
+  v() { FALHAS_ANTES="$FALHAS"; FALHAS="$1" ALVOS="$2" INTERROMPE="$3" SESSAO="${4:-0}" veredito_do_conferir 2>&1 || true; FALHAS="$FALHAS_ANTES"; }
 
   echo "-- com impedimento"
   s="$(v 1 0 0)"
@@ -392,9 +395,11 @@ echo "=============================================================="
     *) ok "nao manda nao aplicar" ;;
   esac
   case "$s" in *"Sem impedimentos"*) ok "diz que nao ha impedimento" ;; *) ruim "diz que nao ha impedimento" "disse: $s" ;; esac
-  case "$s" in *"aplicar AUTORIZO_INTERRUPCAO=sim"*) ok "da o comando do aplicar, por extenso" ;; *) ruim "da o comando do aplicar" "disse: $s" ;; esac
+  case "$s" in *"MARCA="*"aplicar"*|*"aplicar MARCA="*) ok "o comando impresso leva o MARCA" ;; *) ruim "o comando impresso leva o MARCA" "disse: $s" ;; esac
   case "$s" in *"fica fora"*) ok "avisa da interrupcao da porta" ;; *) ruim "avisa da interrupcao" "disse: $s" ;; esac
-  case "$s" in *"volta automatica"*) ok "avisa que nao ha volta automatica" ;; *) ruim "avisa que nao ha volta automatica" "disse: $s" ;; esac
+  s2="$(v 0 1 1 1)"
+  case "$s2" in *"volta automatica"*) ok "processo de sessao: avisa que nao ha volta automatica" ;; *) ruim "processo de sessao: avisa que nao ha volta automatica" "disse: $s2" ;; esac
+  case "$s" in *"propria unidade"*) ok "unidade: diz que o systemd a levanta de volta" ;; *) ruim "unidade: diz que o systemd a levanta de volta" "disse: $s" ;; esac
 
   echo "-- porta vazia: aplicar nao derruba nada"
   s="$(v 0 1 0)"

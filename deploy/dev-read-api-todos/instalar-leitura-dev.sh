@@ -52,10 +52,18 @@ set -euo pipefail
 # AMB= vale nos scripts do QAS: "sudo VAR=x ./script" depende da politica do sudo, que com
 # env_reset - o padrao - descarta o que nao estiver permitido. Se a variavel nao atravessar, o
 # aplicar recusaria por falta de uma autorizacao que o operador ACHA que deu.
+#
+# E O MESMO VALE PARA O MARCA, que ficou de fora na primeira versao deste bloco. O descuido era
+# pior do que o original: sem a autorizacao o script RECUSA, e quem rodou percebe na hora; sem a
+# marca ele SEGUE, caindo no valor padrao - a release de 04/11 - e apontando a unidade para o
+# binario velho com todas as mensagens de sucesso no lugar. Exatamente o engano que a guarda de
+# release existe para impedir, entrando pela porta dos argumentos.
 _ARGS=()
 for a in "$@"; do
   case "$a" in
     AUTORIZO_INTERRUPCAO=*) AUTORIZO_INTERRUPCAO="${a#*=}" ;;
+    MARCA=*)                MARCA="${a#*=}" ;;
+    REL_RAIZ=*)             REL_RAIZ="${a#*=}" ;;
     *) _ARGS+=("$a") ;;
   esac
 done
@@ -117,6 +125,11 @@ titulo() { echo; echo "== $*"; }
 # O aplicar derruba a 18762 por alguns segundos? So se houver alguem nela agora. Isto muda o aviso
 # que o conferir imprime, e nao a decisao.
 INTERROMPE=0
+
+# E o que esta na porta e um processo de SESSAO, que nao se reinicia sozinho, ou a propria
+# unidade, que o systemd levanta? A frase sobre a volta depende disso - e depois de 01/12 a
+# resposta mudou no DEV110, que deixou de ser sessao.
+SESSAO=0
 
 ativo()       { systemctl is-active "$1" 2>/dev/null || true; }
 porta_livre() { ! ss -lnt 2>/dev/null | grep -q ":$1 "; }
@@ -359,12 +372,26 @@ veredito_do_conferir() {
   # ~/instalar-leitura-dev.sh conferir", e o comando que ele imprimia comecava com "./" - que so
   # funciona se o diretorio atual for a home. Comando impresso para ser copiado tem de valer de
   # onde o operador esta, e nao de onde o autor imaginou que ele estivesse.
-  echo "   sudo $0 aplicar AUTORIZO_INTERRUPCAO=sim"
+  # O MARCA VAI NA LINHA IMPRESSA, SEMPRE. Sem ele, colar este comando faz o aplicar cair no
+  # valor padrao e reinstalar a release ANTIGA - com a guarda satisfeita, porque ela compara
+  # contra a mesma marca padrao, e com todas as mensagens de sucesso no lugar. E o mesmo engano
+  # que o bloco de argumentos ja evitava para a autorizacao, reaparecendo na dica: de nada adianta
+  # o script aceitar MARCA= se a linha que o operador copia nao o leva.
+  echo "   sudo $0 aplicar MARCA=$MARCA AUTORIZO_INTERRUPCAO=sim"
   echo
   if [ "$INTERROMPE" = 1 ]; then
-    echo "O aplicar PARA o processo que esta na $PORTA antes de subir a unidade. A porta fica fora"
-    echo "do ar por alguns segundos, e nesse intervalo as telas do desktop dizem indisponivel."
-    echo "Nao ha volta automatica: processo de sessao, uma vez parado, so se reinicia a mao."
+    echo "A $PORTA fica fora do ar por alguns segundos, e nesse intervalo as telas do desktop"
+    echo "dizem indisponivel."
+    # A FRASE SOBRE A VOLTA DEPENDE DE QUEM ESTA NA PORTA, e deixou de ser uma so em
+    # 01/12/2026: ate aquela manha era sempre um processo de sessao, e dizer "nao ha volta
+    # automatica" era verdade. Depois que o DEV110 virou servico, repetir aquilo seria
+    # assustar o operador com um risco que a propria mudanca tinha acabado de remover.
+    if [ "$SESSAO" = 1 ]; then
+      echo "Nao ha volta automatica: processo de sessao, uma vez parado, so se reinicia a mao."
+    else
+      echo "Quem esta na porta e a propria unidade: o aplicar a reinicia, e o systemd a levanta de"
+      echo "volta se ela cair. A release anterior continua extraida, entao voltar e apontar para ela."
+    fi
   else
     echo "Ninguem esta na $PORTA agora, entao o aplicar nao derruba nada."
   fi
@@ -394,6 +421,7 @@ conferir)
           ok "a $PORTA ja e atendida pela unidade $UNIDADE - nada a instalar" ;;
         *.scope)
           # ESTE E O CASO ESPERADO, e nao uma pendencia: e o defeito que o script conserta.
+          SESSAO=1
           alvo "a $PORTA e atendida por processo de SESSAO ($esc)"
           nota "e este o problema: morre no reboot, nao reinicia se cair, e termina com a sessao"
           nota "o aplicar para este processo e sobe a unidade no lugar dele" ;;
@@ -420,6 +448,33 @@ conferir)
   if [ -f "$UNIDADES/$UNIDADE.service" ]; then
     nota "ja existe - o aplicar faz backup antes de reescrever"
     nota "estado atual: $(ativo "$UNIDADE")"
+
+    # QUAL RELEASE ELA RODA, e nao apenas se ela atende a porta.
+    #
+    # ESTA COMPARACAO FALTAVA, e a falta se viu em 01/12/2026: a unidade existia e servia
+    # a 18762, entao a secao 1 dizia [ok] e o veredito fechava com "nada a fazer, aplicar
+    # so reescreveria a unidade com o mesmo conteudo" - enquanto a secao 5, logo acima,
+    # imprimia uma unidade apontando para OUTRA release. O conferir perguntava quem atende
+    # a porta e nunca perguntava o que ela executa.
+    #
+    # A pergunta certa e a mesma que o instalar-leitura-qas.sh ja fazia contra o receptor.
+    # A resposta sai do /proc do MainPID, que e o unico lugar que nao mente.
+    rodando=""
+    pid_u="$(systemctl show "$UNIDADE" -p MainPID --value 2>/dev/null)"
+    case "${pid_u:-0}" in ''|0|*[!0-9]*) ;; *)
+      [ -r "$PROC_RAIZ/$pid_u/cmdline" ] &&
+        rodando="$(binario_da_release "$(tr '\0' ' ' < "$PROC_RAIZ/$pid_u/cmdline")")" ;;
+    esac
+    if [ -z "$rodando" ]; then
+      nota "nao consegui ler do /proc qual release ela roda"
+    elif [ "$rodando" = "$DLL" ]; then
+      ok "ela ja roda a release pretendida"
+    else
+      alvo "ela roda OUTRA release"
+      nota "em execucao . $rodando"
+      nota "pretendida .. $DLL"
+      nota "o aplicar a move para a release pretendida"
+    fi
     venceu="$(dropin_que_vence "$UNIDADE")"
     if [ -n "$venceu" ]; then
       nao "ha drop-in redefinindo ExecStart: $venceu"
@@ -485,6 +540,16 @@ AVISO
   fi
   ok "sim"
 
+  # QUAL RELEASE ESTAVA NO AR ANTES. Lida agora, enquanto o processo antigo ainda existe, porque
+  # depois do restart nao ha mais a quem perguntar - e sem ela o fim do script nao sabe dizer se
+  # esta troca mudou alguma coisa.
+  ANTES=""
+  pid_antes="$(systemctl show "$UNIDADE" -p MainPID --value 2>/dev/null)"
+  case "${pid_antes:-0}" in ''|0|*[!0-9]*) ;; *)
+    [ -r "$PROC_RAIZ/$pid_antes/cmdline" ] &&
+      ANTES="$(binario_da_release "$(tr '\0' ' ' < "$PROC_RAIZ/$pid_antes/cmdline")")" ;;
+  esac
+
   titulo "parando o processo de sessao que ocupa a $PORTA"
   pid="$(quem_na_porta)"
   if [ -n "$pid" ] && [ "$(escopo_do_pid "$pid")" != "$UNIDADE.service" ]; then
@@ -525,9 +590,26 @@ AVISO
 
   echo
   if [ "$FALHAS" = 0 ]; then
-    echo "Pronto. A API de leitura do DEV110 agora e um servico: volta no reboot e reinicia se cair."
-    echo "A release NAO foi trocada - continua a $MARCA, conferida no /proc do MainPID, e nao pelo"
-    echo "texto da unidade."
+    # O FIM DIZ O QUE ACONTECEU, E NAO O QUE ACONTECEU DA PRIMEIRA VEZ.
+    #
+    # Este texto era fixo e afirmava "a release NAO foi trocada - continua a $MARCA". Fazia
+    # sentido na instalacao inicial, em que o ponto era justamente nao mexer no binario. Em
+    # 01/12/2026 o mesmo script moveu o DEV110 de 20261104 para 20261201 e imprimiu, logo abaixo
+    # da prova de que o binario era outro, que a release nao tinha sido trocada.
+    #
+    # Dizer o contrario do que a linha de cima acabou de provar e pior do que nao concluir nada:
+    # quem le a ultima linha sai com a informacao errada, e ela parece confirmada pelas anteriores.
+    echo "Pronto. A API de leitura do DEV110 e um servico: volta no reboot e reinicia se cair."
+    if [ -z "$ANTES" ]; then
+      echo "Release no ar: $MARCA, conferida no /proc do MainPID, e nao pelo texto da unidade."
+    elif [ "$ANTES" = "$DLL" ]; then
+      echo "A release NAO mudou - continua a $MARCA, conferida no /proc do MainPID."
+    else
+      echo "A release MUDOU, e a prova saiu do /proc do MainPID:"
+      echo "   antes ... $ANTES"
+      echo "   agora ... $DLL"
+      echo "A anterior continua extraida; voltar e aplicar de novo com o MARCA dela."
+    fi
   else
     echo "$FALHAS falha(s). A unidade esta escrita e o processo de sessao JA FOI PARADO, entao o"
     echo "caminho e para frente: veja o journal e corrija a unidade."
