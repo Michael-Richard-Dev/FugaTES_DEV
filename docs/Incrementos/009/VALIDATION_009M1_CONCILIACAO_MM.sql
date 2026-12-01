@@ -1,8 +1,19 @@
 -- FugaTES Incremento 009 Gate 009-M1 - VALIDACAO
--- So le. Roda em qualquer um dos quatro bancos, antes e depois da migracao.
+-- So le. Roda em qualquer um dos quatro bancos.
+--
+-- ANTES DA MIGRACAO, AS SECOES 4 A 7 DAO ERRO, e isso e esperado: elas citam a coluna
+-- conciliado_em, que ainda nao existe. O cabecalho dizia "roda antes e depois", o que era falso -
+-- e um erro previsto apresentado sem aviso se le como problema. Para a linha de base, valem as
+-- secoes 1 a 3: coluna f, os dois CHECK f, e UM check anonimo restante (o da 007M1, que a
+-- migracao substitui). Depois da migracao as sete rodam.
 --
 -- COMO LER: toda coluna de resultado e um booleano que TEM de vir t depois da migracao. A ultima
 -- consulta e a que mais importa - ela procura linha que CONTRADIGA o modelo, e tem de vir vazia.
+--
+-- APLICADA EM 01/12/2026 nos quatro bancos, nesta ordem e de proposito: fugates_qas primeiro,
+-- porque o QAS120 esta aposentado e com o banco parado - era o unico lugar onde um defeito na
+-- migracao nao quebraria nada. Depois fugates_qas130, fugates_qas110 e fugates_dev. Os quatro
+-- vereditos sairam iguais, e em cada um o grant foi para o papel MM DAQUELE banco.
 
 \echo '--- 1) a coluna existe?'
 SELECT EXISTS(
