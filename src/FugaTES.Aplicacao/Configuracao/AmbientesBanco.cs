@@ -12,10 +12,22 @@ public sealed record AmbienteBanco(
     string PapelLeitura,
     string PapelSapInbound,
     string PapelMm,
-    string PapelDesktop)
+    string PapelDesktop,
+    /// <summary>
+    /// Papel do cadastro de usuarios do FugaTES: le e GRAVA em fugates.usuario.
+    /// </summary>
+    /// <remarks>
+    /// PAPEL PROPRIO, e nao o de leitura nem o do desktop. O de leitura e GET-only por desenho
+    /// e serve a API privada; o do desktop carrega as outras telas. Misturar faria revogar um
+    /// revogar o outro - a mesma razao pela qual o fluxo SD ganhou o dele em 31/10/2026.
+    ///
+    /// A tabela e do FugaTES e so dela: usuario que entra no sistema. Nada aqui tem relacao com
+    /// credencial de SAP, que vive no servidor e por outro caminho.
+    /// </remarks>
+    string PapelUsuario)
 {
     /// <summary>Todos os papeis deste ambiente, para a conferencia do par.</summary>
-    public string[] Papeis => [PapelAcm, PapelSd, PapelLeitura, PapelSapInbound, PapelMm, PapelDesktop];
+    public string[] Papeis => [PapelAcm, PapelSd, PapelLeitura, PapelSapInbound, PapelMm, PapelDesktop, PapelUsuario];
 
     public bool TemPapel(string? papel)
         => papel is not null && Array.Exists(Papeis, p => string.Equals(p, papel, StringComparison.Ordinal));
@@ -50,7 +62,8 @@ public static class AmbientesBanco
         PapelLeitura: "fugates_dev_read_app",
         PapelSapInbound: "fugates_sap_inbound_app",
         PapelMm: "fugates_mm_app",
-        PapelDesktop: "fugates_dev_app");
+        PapelDesktop: "fugates_dev_app",
+        PapelUsuario: "fugates_usuario_app");
 
     /// <summary>
     /// Qualidade. Banco proprio, PAPEIS proprios - e isso e deliberado: papel no PostgreSQL e do
@@ -66,7 +79,8 @@ public static class AmbientesBanco
         PapelLeitura: "fugates_qas_read_app",
         PapelSapInbound: "fugates_qas_sap_inbound_app",
         PapelMm: "fugates_qas_mm_app",
-        PapelDesktop: "fugates_qas_app");
+        PapelDesktop: "fugates_qas_app",
+        PapelUsuario: "fugates_qas_usuario_app");
 
     /// <summary>
     /// Qualidade 130. Banco e papeis PROPRIOS, e aqui isso deixou de ser so higiene.
@@ -91,7 +105,8 @@ public static class AmbientesBanco
         PapelLeitura: "fugates_qas130_read_app",
         PapelSapInbound: "fugates_qas130_sap_inbound_app",
         PapelMm: "fugates_qas130_mm_app",
-        PapelDesktop: "fugates_qas130_app");
+        PapelDesktop: "fugates_qas130_app",
+        PapelUsuario: "fugates_qas130_usuario_app");
 
     /// <summary>
     /// Qualidade 110. Banco e papeis PROPRIOS, pela mesma razao do QAS130 - e aqui ha uma terceira.
@@ -117,7 +132,8 @@ public static class AmbientesBanco
         PapelLeitura: "fugates_qas110_read_app",
         PapelSapInbound: "fugates_qas110_sap_inbound_app",
         PapelMm: "fugates_qas110_mm_app",
-        PapelDesktop: "fugates_qas110_app");
+        PapelDesktop: "fugates_qas110_app",
+        PapelUsuario: "fugates_qas110_usuario_app");
 
     public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 

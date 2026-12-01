@@ -113,7 +113,8 @@ $marcadores = @(
     # OS TRES FORAM VALIDADOS contra C:\FugaTES_QAS110\FugaTES.dll, que sabidamente tem a tela,
     # ANTES de entrarem nesta lista - marcador que nunca casa e falha permanente, e "quem confere
     # tambem precisa ser conferido" vale para quem escreve o conferidor.
-    @{ Arquivo = 'FugaTES.dll';                Marca = 'AutenticadorUsuarioApiPrivada'; Porque = 'o login vai pela API privada de leitura, e nao por conferencia local' },
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'AutenticadorUsuarioBanco';      Porque = 'o login confere no banco do FugaTES, direto, e nao pela API de leitura' },
+    @{ Arquivo = 'FugaTES.dll';                Marca = 'ConexaoUsuariosPostgreSql';     Porque = 'a conexao de usuarios existe, com papel proprio e escrita' },
     @{ Arquivo = 'FugaTES.dll';                Marca = 'AutenticadorIndisponivel';  Porque = 'estacao sem consulta DIZ isso, em vez de responder invalido a tudo' },
     @{ Arquivo = 'FugaTES.dll';                Marca = 'FrmModulos';                Porque = 'o painel abre por modulo, e nao por lista de botoes' }
 )

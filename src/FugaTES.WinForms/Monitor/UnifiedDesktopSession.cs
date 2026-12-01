@@ -129,6 +129,43 @@ public sealed class UnifiedDesktopSession:IDisposable
     {
         try
         {
+    /// <summary>
+    /// Quem confere o login desta instalacao: o BANCO do FugaTES, direto.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A tabela <c>fugates.usuario</c> e do proprio FugaTES e existe so para alguem entrar no
+    /// sistema - nada nela tem relacao com credencial de SAP, que vive no servidor e por outro
+    /// caminho.
+    /// </para>
+    /// <para>
+    /// ATE 01/12/2026 ISTO IA PELA API PRIVADA DE LEITURA, e o texto aqui dizia que o login
+    /// herdava de graca a porta, a chave e a validacao de identidade daquele leitor. Era verdade,
+    /// e mesmo assim o caminho estava errado: aquela identidade e GET-only por desenho, entao o
+    /// cadastro de usuarios nunca poderia GRAVAR por ela. As telas de SD e MM ja alcancavam o
+    /// PostgreSQL com papel proprio, tunel e conferencia de identidade; o login passou a fazer o
+    /// mesmo, e agora ha um caminho so para o mesmo dado.
+    /// </para>
+    /// <para>
+    /// Perfil, credencial ou grant ausentes NAO deixam entrar: o autenticador devolve o MOTIVO na
+    /// mensagem - <c>USUARIO_PERFIL_BANCO_AUSENTE</c>, <c>USUARIO_PAPEL_INVALIDO</c>,
+    /// <c>USUARIO_BANCO_SQLSTATE_42501</c> -, porque as tres faltas tem solucoes diferentes e
+    /// "indisponivel" faria o operador trocar a propria senha para resolver falta de privilegio.
+    /// </para>
+    /// </remarks>
+    public Autenticacao.IAutenticadorUsuario CriarAutenticador()
+    {
+        // DIRETO NO BANCO DO FugaTES, desde 01/12/2026, e nao mais pela API privada de leitura.
+        //
+        // A tabela fugates.usuario e do proprio FugaTES e serve so para alguem entrar no sistema.
+        // As telas de SD e MM ja alcancavam o PostgreSQL assim - tunel, papel proprio, conferencia
+        // de identidade -, e o login passou a fazer o mesmo: um caminho so para o mesmo dado, e o
+        // cadastro de usuarios pode GRAVAR, o que pela API de leitura nunca seria possivel.
+        //
+        // Nao ha try/catch aqui porque o AutenticadorUsuarioBanco nao lanca: ele devolve o MOTIVO
+        // na mensagem, que e o que o operador precisa ler para saber o que falta.
+        return new Seguranca.AutenticadorUsuarioBanco();
+    }
             var current=GetReader();
             var form=new FrmMonitorMvp(new MonitorOperacionalConsulta(current),current.PreviewSource,lerAcm:current.DetalharAcmAsync,
                 leituraExportada:true,estadoFonte:()=>current.Connection.Display,protocolClient:current)
@@ -201,8 +238,11 @@ public sealed class UnifiedDesktopSession:IDisposable
     /// </remarks>
     public FrmUsuarios CreateUsuarios()
     {
-        try{var leitor=GetReader();return new FrmUsuarios(leitor.ReadUsuariosAsync);}
-        catch(Exception erro){return new FrmUsuarios(_=>Task.FromException<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot>(erro));}
+        // A tela abre SEMPRE, e sem try/catch: a conexao com o banco e aberta por operacao, pelo
+        // proprio repositorio, e o que der errado vira MOTIVO na barra de situacao. Uma tela que
+        // nao abre nao diz se falta perfil, credencial ou grant - e as tres tem solucoes
+        // diferentes.
+        return new FrmUsuarios();
     }
     private Mm.MmRetryController? mmRetryController;
     public FrmPedidosCompraMm CreateMm()
