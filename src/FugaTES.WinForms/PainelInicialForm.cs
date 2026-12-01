@@ -578,6 +578,9 @@ public partial class PainelInicialForm : Form
             };
             botao.FlatAppearance.BorderSize = 0;
             botao.FlatAppearance.MouseOverBackColor = realce;
+            // O CLIQUE TAMBEM, senao o padrao escurece por conta propria e desfaz o cuidado de
+            // cima: o realce do passar do mouse ficaria sutil e o do clique, um bloco preto.
+            botao.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(realce, 0.05f);
             botao.Location = new Point(PnlCabecalho.ClientSize.Width - 46 * ordem, 0);
             botao.Click += aoClicar;
             PnlCabecalho.Controls.Add(botao);
@@ -585,15 +588,26 @@ public partial class PainelInicialForm : Form
             return botao;
         }
 
+        // O REALCE DE MINIMIZAR E MAXIMIZAR E SUTIL, e nao o verde-escuro da lateral.
+        //
+        // Usar VerdeEscuro aqui foi erro meu: sobre o verde do cabecalho ele vira um bloco quase
+        // preto, que salta aos olhos e nao se parece nada com o FugaPET - onde o realce e apenas
+        // um tom do proprio cabecalho. Botao de janela nao deve chamar atencao: ele some no fundo
+        // ate a mao chegar nele.
+        //
+        // O FECHAR CONTINUA VERMELHO, e a assimetria e proposital: e a convencao do Windows, e
+        // aqui pesa mais, porque fechar o painel encerra a sessao de quem entrou.
+        var realceSuave = Color.FromArgb(0x76, 0x89, 0x52);   // o Verde #869A5F, um tom abaixo
+
         Criar("", 1, Color.FromArgb(0xC4, 0x2B, 0x1C), (_, _) => Close());
-        btnRestaurar = Criar("", 2, IdentidadeVisualFugaTes.VerdeEscuro, (_, _) =>
+        btnRestaurar = Criar("", 2, realceSuave, (_, _) =>
         {
             WindowState = WindowState == FormWindowState.Maximized
                 ? FormWindowState.Normal
                 : FormWindowState.Maximized;
             AtualizarGlifoRestaurar();
         });
-        Criar("", 3, IdentidadeVisualFugaTes.VerdeEscuro, (_, _) => WindowState = FormWindowState.Minimized);
+        Criar("", 3, realceSuave, (_, _) => WindowState = FormWindowState.Minimized);
         AtualizarGlifoRestaurar();
     }
 
