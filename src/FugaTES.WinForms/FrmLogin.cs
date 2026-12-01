@@ -281,7 +281,17 @@ public sealed class FrmLogin : Form
             c.Left = margem;
             c.Width = largura;
             c.Top = P(topo);
-            c.Height = P(altura);
+
+            // A FAIXA NUNCA FICA MENOR DO QUE O TEXTO PRECISA, e este Math.Max nao e zelo: na
+            // primeira versao destes valores o titulo de 36pt recebeu uma faixa de 46px e saiu
+            // CORTADO na tela. Pior, a conferencia por pixels nao viu - ela mede a tinta
+            // desenhada, e tinta que faltou nao aparece em captura nenhuma. Quem acusou foi a
+            // comparacao entre PreferredSize e Size, que e a unica que enxerga corte.
+            //
+            // Aqui a estacao e que decide: DPI, versao da fonte e preferencias de renderizacao
+            // mudam a altura de linha, e um valor fixo que cabe nesta maquina pode nao caber na
+            // de outra. Perder 2px de fidelidade e muito melhor do que cortar o texto.
+            c.Height = Math.Max(P(altura), c.PreferredSize.Height);
         }
 
         // O logotipo guarda a PROPORCAO dele, para nunca aparecer esticado. A largura e a do
@@ -295,11 +305,11 @@ public sealed class FrmLogin : Form
         areaMarca.Height = Math.Max(1, Arredondar(largura * 0.411f * proporcaoLogo));
         areaMarca.Top = P(37);                                   // FugaPET: tinta em 185 - 148 = 37
 
-        Por(titulo,        165, 46);                             // FugaPET: tinta em 169
-        Por(subtitulo,     226, 30);                             // FugaPET: tinta em 232
-        Por(rotuloUsuario, 272, 24);                             // FugaPET: tinta em 280
+        Por(titulo,        151, 74);                             // FugaPET: tinta em 169
+        Por(subtitulo,     223, 40);                             // FugaPET: tinta em 232
+        Por(rotuloUsuario, 272, 38);                             // FugaPET: tinta em 280
         CaixaEm(caixaUsuario, iconeUsuario, usuario, margem, largura, P(310), P(60), fator);
-        Por(rotuloSenha,   386, 24);                             // FugaPET: tinta em 394
+        Por(rotuloSenha,   386, 38);                             // FugaPET: tinta em 394
         CaixaEm(caixaSenha,   iconeSenha,   senha,   margem, largura, P(424), P(60), fator);
 
         // O vao de 119px entre a caixa da senha e o Entrar e do FugaPET, e nao sobra de layout. E
@@ -308,7 +318,7 @@ public sealed class FrmLogin : Form
         Por(mensagem,      492, 34);
         Por(entrar,        601, 58);                             // FugaPET: tinta em 602, altura 56
         Por(sair,          668, 52);                             // FugaPET: tinta em 668, altura 52
-        Por(rodape,        736, 24);                             // FugaPET: tinta em 741
+        Por(rodape,        733, 30);                             // FugaPET: tinta em 741
 
         cartao.Size = new Size(larguraCartao, P(783));           // FugaPET: 930 - 148 + 1 = 783
         cartao.Left = Math.Max(0, (ClientSize.Width - cartao.Width) / 2);
