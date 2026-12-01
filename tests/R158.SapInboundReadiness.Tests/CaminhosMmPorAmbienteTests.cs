@@ -99,7 +99,7 @@ public sealed class CaminhosMmPorAmbienteTests
     [Fact]
     public void Ambiente_desconhecido_recusa_em_vez_de_escolher_um()
     {
-        var estranho = new AmbienteBanco("QAS999", "fugates_qas999", "a", "b", "c", "d", "e", "f");
+        var estranho = new AmbienteBanco("QAS999", "fugates_qas999", "a", "b", "c", "d", "e", "f", "g");
 
         Assert.Equal("MM_RETRY_ENVIRONMENT_REJECTED",
             Assert.Throws<InvalidOperationException>(() => MmRetryPolicyFile.ConfigPathFor(estranho)).Message);
@@ -140,7 +140,7 @@ public sealed class CaminhosMmPorAmbienteTests
     [Fact]
     public void Ambiente_desconhecido_nao_tem_diretorio_de_observacao()
     {
-        var estranho = new AmbienteBanco("QAS999", "fugates_qas999", "a", "b", "c", "d", "e", "f");
+        var estranho = new AmbienteBanco("QAS999", "fugates_qas999", "a", "b", "c", "d", "e", "f", "g");
 
         Assert.Equal("MM_RETRY_ENVIRONMENT_REJECTED",
             Assert.Throws<InvalidOperationException>(
