@@ -2,10 +2,16 @@ namespace FugaTES.WinForms;
 
 public partial class PainelInicialForm : Form
 {
-    // AS CORES SAO AS DO LOGOTIPO, e nao escolhidas aqui: verde-escuro na lateral, branco no
-    // item ativo. Vivem em IdentidadeVisualFugaTes para a tela de login e esta nao divergirem.
-    private readonly Color corMenuAtivo = Color.White;
+    // AS CORES SAO AS DO LOGOTIPO, e nao escolhidas aqui: verde-escuro na lateral, ambar no item
+    // ativo. Vivem em IdentidadeVisualFugaTes para a tela de login e esta nao divergirem.
+    //
+    // O ATIVO ERA BRANCO ate 01/12/2026. O branco destacava, mas nao era da marca: o FugaPET usa
+    // um tom MAIS CLARO DA PROPRIA COR da lateral, e o equivalente aqui e o ambar do logotipo.
+    private readonly Color corMenuAtivo = IdentidadeVisualFugaTes.Ambar;
     private readonly Color corMenuPadrao = IdentidadeVisualFugaTes.VerdeEscuro;
+
+    /// <summary>Qual item do menu esta marcado agora - ver <see cref="AplicarPilula"/>.</summary>
+    private Button? menuSelecionado;
 
     private readonly Transportadoras.CarrierDesktopLifecycle? carrier;
     private readonly Transportadoras.SafeDemoReadOnlySessionR50? demo;
@@ -29,6 +35,12 @@ public partial class PainelInicialForm : Form
         PnlConteudo.Paint += PintarMarcaDagua;
         AplicarPerfil();
         Text=Runtime.AmbienteDesktop.Titulo("v"+typeof(PainelInicialForm).Assembly.GetName().Version?.ToString(3));
+        // A PILULA PRECISA REFAZER-SE QUANDO O BOTAO MUDA DE TAMANHO. Aqui, no construtor, os
+        // botoes ainda tem a largura do designer (300); a ancoragem so os ajusta a largura real da
+        // lateral quando a janela se dispoe. Sem este gancho, o recorte ficaria calculado sobre a
+        // largura errada e a pilula sairia cortada na direita.
+        foreach(var botaoDoMenu in PnlMenuLateral.Controls.OfType<Button>())
+            botaoDoMenu.SizeChanged+=(remetente,_)=>AplicarPilula((Button)remetente!,remetente==menuSelecionado);
         SelecionarBotaoMenu(BtnInicio);
         if(unified is not null)
         {
@@ -437,17 +449,76 @@ public partial class PainelInicialForm : Form
 
     private void SelecionarBotaoMenu(Button botaoSelecionado)
     {
+        menuSelecionado = botaoSelecionado;
         foreach (var botao in PnlMenuLateral.Controls.OfType<Button>())
         {
             var ativo = botao == botaoSelecionado;
             botao.BackColor = ativo ? corMenuAtivo : corMenuPadrao;
-            // O ITEM ATIVO INVERTE, e nao apenas escurece: fundo claro com texto verde, como no
+            // O ITEM ATIVO INVERTE, e nao apenas escurece: fundo da marca com texto verde, como no
             // padrao do FugaPET. Um realce so por tom de fundo some em monitor de baixo contraste,
             // que e o que ha no chao de fabrica.
             botao.ForeColor = ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White;
             botao.Font = new Font(botao.Font, ativo ? FontStyle.Bold : FontStyle.Regular);
             botao.Image = Glifo(IconeDoMenu(botao), ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White);
+            AplicarPilula(botao, ativo);
         }
+    }
+
+    /// <summary>
+    /// Recorta o botao marcado em forma de pilula, como a do FugaPET; os outros voltam inteiros.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// E UM RECORTE, e nao uma pintura por cima. Num <see cref="Button"/> o evento Paint corre
+    /// DEPOIS do desenho do proprio controle: o que fosse pintado ali cobriria o texto e o icone, e
+    /// redesenha-los a mao seria reescrever o alinhamento, a fonte em negrito e o espacamento que o
+    /// WinForms ja resolve. Recortando a regiao, o botao se pinta como sempre e os cantos passam a
+    /// mostrar o verde da lateral.
+    /// </para>
+    /// <para>
+    /// A REGIAO ANTERIOR E DESCARTADA. Cada <see cref="Region"/> segura um recurso do GDI, e o
+    /// WinForms nao libera a que estava ali: sem este descarte, cada clique no menu deixaria um
+    /// para tras pelo tempo em que a janela ficasse aberta.
+    /// </para>
+    /// </remarks>
+    private void AplicarPilula(Button botao, bool ativo)
+    {
+        var anterior = botao.Region;
+        if (ativo && botao.ClientSize.Width > 8 && botao.ClientSize.Height > 8)
+        {
+            using var caminho = CaminhoDaPilula(botao.ClientRectangle);
+            botao.Region = new Region(caminho);
+        }
+        else
+        {
+            botao.Region = null;
+        }
+        anterior?.Dispose();
+    }
+
+    /// <summary>O contorno da pilula do item marcado, nas proporcoes medidas no FugaPET.</summary>
+    /// <remarks>
+    /// Na tela do FugaPET a pilula mede 319x62 numa lateral de 337, numa linha de 78, com o canto
+    /// arredondado em cerca de 7px. Isso e 2,7% da largura de folga de cada lado, 10% da altura da
+    /// linha em cima e embaixo, e um raio de 12% da altura da pilula. Guardo a PROPORCAO e nao os
+    /// pixels: a nossa linha e menor (52 contra 78), e o WinForms ainda escala tudo pelo DPI da
+    /// estacao - 9 e 8 escritos aqui estariam certos so numa tela.
+    /// </remarks>
+    private static System.Drawing.Drawing2D.GraphicsPath CaminhoDaPilula(Rectangle area)
+    {
+        var folgaX = Math.Max(2, (int)Math.Round(area.Width * 0.027f));
+        var folgaY = Math.Max(2, (int)Math.Round(area.Height * 0.103f));
+        var corpo = Rectangle.Inflate(area, -folgaX, -folgaY);
+        var raio = Math.Max(2, Math.Min(corpo.Height / 2, (int)Math.Round(corpo.Height * 0.12f)));
+        var diametro = raio * 2;
+
+        var caminho = new System.Drawing.Drawing2D.GraphicsPath();
+        caminho.AddArc(corpo.Left, corpo.Top, diametro, diametro, 180, 90);
+        caminho.AddArc(corpo.Right - diametro, corpo.Top, diametro, diametro, 270, 90);
+        caminho.AddArc(corpo.Right - diametro, corpo.Bottom - diametro, diametro, diametro, 0, 90);
+        caminho.AddArc(corpo.Left, corpo.Bottom - diametro, diametro, diametro, 90, 90);
+        caminho.CloseFigure();
+        return caminho;
     }
 
     /// <summary>
