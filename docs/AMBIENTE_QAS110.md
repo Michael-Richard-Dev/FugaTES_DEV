@@ -569,3 +569,70 @@ provou a ausência foi a varredura. O ponteiro errado estava no meu próprio scr
 do motor, que depende de uma resposta HTTP que, nesses casos, não existe mais. O ACM ganhou o seu
 (`AcmGuardianReconciliation`); o MM não. Enquanto não houver, toda perda de desfecho no MM exige
 intervenção manual como esta — e é esse o problema, não as treze linhas.
+
+## 01/12/2026 — a conciliação do MM, e por que o comando dele não existe nos QAS
+
+A migração **009M1** foi aplicada nos quatro bancos. A ordem foi deliberada: `fugates_qas` primeiro,
+porque o QAS120 está aposentado e com o banco parado — o único lugar onde um defeito na migração
+não quebraria nada. Depois QAS130, QAS110 e DEV. Os quatro veredictos saíram iguais.
+
+Duas coisas se provaram no caminho e não eram dedutíveis:
+
+- o `CHECK` anônimo da 007M1 se chama **`protocolo_mm_pedido_compra_check1`** nos quatro bancos.
+  Nome gerado pelo PostgreSQL — se a migração o procurasse pelo nome, falharia em todos. Ela o
+  procura pela **definição**.
+- a seleção do papel por `has_schema_privilege` discriminou corretamente o papel MM de cada banco
+  entre os quatro que existem no cluster. Conceder ao papel errado é o mesmo que não conceder.
+
+As 11 linhas que o QAS130 teve conciliadas à mão em 30/11 continuam válidas pelo primeiro ramo do
+`CHECK` novo, e seguem distinguíveis das futuras: elas têm `http_status=200` **inferido** e
+`conciliado_em` nulo; as próximas terão `conciliado_em` e `http_status` nulo.
+
+### O caminho está no produto, e não está alcançável
+
+Por decisão do operador, a conciliação ficou **junto do reenvio**: rota
+`/api/v1/mm/manual-retry/{pedido}/{item}/guardian`, mesma política, `GET` confere e `POST` grava.
+A prévia e a gravação correm **um caminho só** — prévia que aprova o que a gravação recusa é pior
+que não ter prévia, porque o operador decide com base nela.
+
+### POR QUE O COMANDO MM NUNCA EXISTIU NOS QAS, e não era o que eu disse
+
+Em 30/11 eu atribuí o "Comando MM não configurado" da tela ao `RetryCommandsEnabled` falso. Era
+**uma** das razões. A outra, anterior e decisiva:
+
+```
+FUGATES_MM_RETRY_POLICY_FILE  →  ausente na unidade de comando dos QAS
+```
+
+E é o **primeiro** teste do `MmRetryCommandComposition.Configure`: sem ela, retorna `false` antes
+de olhar a política. Nenhum script de deploy e nenhum documento mencionavam essa variável.
+
+O DEV110 a tem, e ali o caminho **já rodou** — há 2 linhas em `protocolo_mm_reenvio_comando`. Ele
+funciona por um motivo que não se replica:
+
+| | DEV110 | QAS110 |
+|---|---|---|
+| usuário da unidade de comando | `michael` | `fugates-http` |
+| `FUGATES_MM_RETRY_POLICY_FILE` | `/home/michael/.fugates-mm/config/retry-policy.json` | ausente |
+| `/home/michael` | `750 michael` → atravessa | **`fugates-http` não atravessa** |
+
+O `MmRetryPolicyFile.ReadPolicy` aceita **só dois** caminhos, e nenhum serve ao comando de um QAS:
+
+1. `PolicyPathFor(ambiente)`, em `/home/michael/...` — inalcançável pelo `fugates-http`, barrado
+   pelo diretório pai `750`, não pelo modo do arquivo (que é `400 fugates-http`);
+2. `RuntimeDirectoryFor(ambiente)+"/mm-retry-policy"` — a credencial do **motor** MM. O
+   `ApprovedRuntimeScope` compara o `CREDENTIALS_DIRECTORY` do processo, e o do comando é outro:
+   recusaria com `MM_RETRY_RUNTIME_SCOPE_REJECTED`.
+
+Ou seja: o `MmRetryPolicyFile` previu o motor e previu a unidade do DEV feita à mão. **Não previu o
+serviço de comandos de um ambiente QAS.** Não é configuração faltando — é escopo que não existe.
+
+Para ligar, quando houver decisão: um terceiro escopo aceito, nomeado por ambiente, exigindo que o
+`CREDENTIALS_DIRECTORY` seja exatamente o da unidade de comando daquele ambiente; `LoadCredential`
+do mesmo arquivo na unidade (o systemd lê como root e materializa `400` para o usuário dela); o
+`Environment` apontando para a credencial; os atestados do operador; e republicar. **Não foi feito**,
+por decisão de 01/12/2026 — e ligar isso habilita o botão de **reenvio** junto, que no QAS130
+encontraria 11 linhas com protocolo já existente.
+
+Enquanto isso, conciliar segue possível pelo `conciliar-preso-mm-qas.sh`, que faz as mesmas quatro
+conferências por fora. O endpoint acrescenta tela e auditoria, não capacidade.
