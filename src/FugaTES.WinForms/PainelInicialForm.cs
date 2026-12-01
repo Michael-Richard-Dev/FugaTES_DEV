@@ -123,18 +123,29 @@ public partial class PainelInicialForm : Form
     // igual ao BtnModulo_Click acima, e de proposito: os dois sao menus abertos do painel, e um
     // deles marcar o botao lateral enquanto o outro nao marcasse apareceria como defeito.
     //
-    // Nao passo delegate porque nenhuma das tres areas tem destino hoje; FrmSeguranca ANUNCIA isso
-    // no clique, em vez de ficar muda. O dia em que a primeira tiver destino, ela entra aqui como
-    // o AbrirModulo entrou na de cima.
+    // Usuarios ja tem destino; Perfis e Sessoes ainda nao, e FrmSeguranca ANUNCIA isso no clique
+    // em vez de ficar muda. E por isso que o delegate devolve Form? e nao Form: o nulo E a
+    // resposta "esta area ainda nao existe", e nao um esquecimento.
     private void BtnSeguranca_Click(object? sender, EventArgs e)
     {
         SelecionarBotaoMenu(BtnSeguranca);
         LblTituloConteudo.Text = "Segurança";
         LblResumoConteudo.Text = "Usuários, perfis e permissões, sessões ativas.";
 
-        using var menu = new FrmSeguranca();
+        using var menu = new FrmSeguranca(AbrirAreaSeguranca);
         menu.ShowDialog(this);
     }
+
+    /// <summary>
+    /// Abre a area de seguranca escolhida, ou devolve nulo quando ela ainda nao existe.
+    /// </summary>
+    /// <remarks>
+    /// Sem sessao unificada nao ha leitura, e Usuarios tambem devolve nulo: a tela so faz sentido
+    /// com o caminho de consulta do ambiente. Dizer "destino ainda nao definido" ali e menos
+    /// errado do que abrir uma lista vazia que pareceria um ambiente sem usuarios.
+    /// </remarks>
+    private Form? AbrirAreaSeguranca(AreaSeguranca area)
+        => area == AreaSeguranca.Usuarios ? unified?.CreateUsuarios() : null;
 
     /// <summary>
     /// Destinos dos modulos. Retornar null significa "sem destino" e faz a tela avisar.

@@ -191,6 +191,19 @@ public sealed class UnifiedDesktopSession:IDisposable
         RetryChanged+=Refresh;protocols.FormClosed+=(_,_)=>RetryChanged-=Refresh;
         return protocols;
     }
+    /// <summary>
+    /// A tela de usuarios, ligada a leitura real do ambiente.
+    /// </summary>
+    /// <remarks>
+    /// Mesma postura do CriarAutenticador: se o leitor nao sobe, a tela ABRE mesmo assim e mostra
+    /// o codigo da falha, em vez de nao abrir. Uma tela que nao abre nao diz se o problema e o
+    /// perfil da instalacao, o tunel ou a porta - e e exatamente isso que quem opera precisa saber.
+    /// </remarks>
+    public FrmUsuarios CreateUsuarios()
+    {
+        try{var leitor=GetReader();return new FrmUsuarios(leitor.ReadUsuariosAsync);}
+        catch(Exception erro){return new FrmUsuarios(_=>Task.FromException<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot>(erro));}
+    }
     private Mm.MmRetryController? mmRetryController;
     public FrmPedidosCompraMm CreateMm()
     {

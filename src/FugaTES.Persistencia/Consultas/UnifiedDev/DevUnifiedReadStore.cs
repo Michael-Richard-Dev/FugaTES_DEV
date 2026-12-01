@@ -100,8 +100,31 @@ public sealed class DevUnifiedReadStore(NpgsqlDataSource source,string? roleEspe
                 await new FugaTES.Persistencia.Consultas.RecebimentosToledo.RecebimentosToledoPostgreSqlReadRepository(source,roleEsperada,ambiente).ObterJsonRecebidoAsync(ParseId(selector),ct));
             case "toledo-sap-json":return new DevReadEnvelope<FugaTES.Aplicacao.Consultas.RecebimentosToledo.ToledoSapJsonFonte>(identity,
                 await new FugaTES.Persistencia.Consultas.RecebimentosToledo.RecebimentosToledoPostgreSqlReadRepository(source,roleEsperada,ambiente).ObterFonteJsonSapAsync(ParseId(selector),ct));
+            // A LISTA DE USUARIOS NAO LEVA A SENHA. O select nomeia tres colunas e a senha_texto
+            // nao esta entre elas - de proposito, e nao por esquecimento. Quem confere senha e o
+            // DevUnifiedLoginStore, no servidor, e o que volta de la e um veredito. Listar senha
+            // aqui a poria na memoria de toda estacao que abrisse a tela, e uma captura de tela
+            // vazaria todas de uma vez.
+            case "usuarios":return new DevReadEnvelope<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot>(identity,await UsuariosAsync(ct));
             default:throw new KeyNotFoundException();
         }
+    }
+
+    async Task<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot> UsuariosAsync(CancellationToken ct)
+    {
+        await using var c=await source.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
+        try
+        {
+            await new NpgsqlCommand("set transaction read only; set local statement_timeout='5s'; set local lock_timeout='1s'",c,tx).ExecuteNonQueryAsync(ct);
+            await Guard(c,tx,ct);
+            await using var cmd=new NpgsqlCommand(
+                "select login_usuario,nome_usuario,ativo from fugates.usuario order by lower(login_usuario)",c,tx){CommandTimeout=5};
+            await using var reader=await cmd.ExecuteReaderAsync(ct);
+            var list=new List<FugaTES.Aplicacao.Consultas.Seguranca.UsuarioSistema>();
+            while(await reader.ReadAsync(ct))list.Add(new(reader.GetString(0),reader.GetString(1),reader.GetBoolean(2)));
+            return new(list.Count,list);
+        }
+        finally{await tx.RollbackAsync(CancellationToken.None);}
     }
     static Guid ParseId(string? value)=>Guid.TryParse(value,out var id)&&id!=Guid.Empty?id:throw new ArgumentException("INVALID_INTEGRATION_ID");
     async Task<DevMasterdataSnapshot> MasterdataAsync(string? bp,CancellationToken ct)

@@ -148,6 +148,10 @@ public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAc
     }
     public Task<DevMasterdataSnapshot> ReadMasterdataAsync(string? bp,CancellationToken ct)
         =>ReadUnifiedAsync<DevMasterdataSnapshot>("masterdata",bp,ct);
+
+    /// <summary>Os usuarios do sistema, SEM senha: ela nao atravessa a API (ver UsuarioSistema).</summary>
+    public Task<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot> ReadUsuariosAsync(CancellationToken ct)
+        =>ReadUnifiedAsync<FugaTES.Aplicacao.Consultas.Seguranca.UsuariosSnapshot>("usuarios",null,ct);
     public Task<FugaTES.Aplicacao.Consultas.RecebimentosToledo.RecebimentosToledoSnapshot> ConsultarRecebimentosAsync(string? busca,CancellationToken ct)
         =>ReadUnifiedAsync<FugaTES.Aplicacao.Consultas.RecebimentosToledo.RecebimentosToledoSnapshot>("toledo",FugaTES.Aplicacao.Consultas.RecebimentosToledo.RecebimentosToledoFiltro.Normalizar(busca),ct);
     public async Task<FugaTES.Aplicacao.Consultas.RecebimentosToledo.RecebimentoToledoDocumento> ObterJsonRecebidoAsync(Guid reciboId,CancellationToken ct)
