@@ -69,7 +69,7 @@ public sealed class FrmLogin : Form
         WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(720, 560);
         DoubleBuffered = true;
-        Font = new Font("Segoe UI", 10F);
+        Font = Fonte(10F);
 
         MontarCartao();
         AplicarEstilo();
@@ -124,16 +124,43 @@ public sealed class FrmLogin : Form
         Controls.Add(cartao);
     }
 
+    /// <summary>
+    /// O quanto o cartao e maior do que o desenho original, para se aproximar do FugaPET.
+    /// </summary>
+    /// <remarks>
+    /// MEDIDO NAS DUAS TELAS, a 1920x1080, e nao escolhido no olho:
+    ///   cartao .. 600px no FugaTES contra 712px no FugaPET ... 1,19x
+    ///   titulo .. "Acesso ao Sistema" em 237px contra 412px .. 1,74x
+    ///   rotulo .. "Usuario" em 54px contra 98px ............... 1,81x
+    ///
+    /// Ou seja, o FugaPET NAO e este cartao ampliado: e um cartao pouco maior com tipografia bem
+    /// mais pesada, e portanto com respiro proporcionalmente menor. Copiar os dois numeros
+    /// separados mudaria o desenho, e nao o tamanho dele.
+    ///
+    /// Esta escala e UMA SO, aplicada a geometria e as fontes juntas, de modo que as proporcoes
+    /// do FugaTES continuem as mesmas e so o conjunto cresca. 1,20 poe o cartao nos ~720px do
+    /// FugaPET. Quem quiser a tipografia pesada dele mexe AQUI, num numero so, e tudo acompanha -
+    /// era para evitar catorze constantes fora de sincronia que ela existe.
+    ///
+    /// Ela multiplica o fator de DPI, e nao o substitui: numa estacao a 125% as duas coisas se
+    /// somam, como devem.
+    /// </remarks>
+    private const float EscalaCartao = 1.20f;
+
+    /// <summary>Fonte do cartao, ja na escala. Ninguem aqui cria Font sem passar por ela.</summary>
+    private static Font Fonte(float pontos, FontStyle estilo = FontStyle.Regular)
+        => new("Segoe UI", pontos * EscalaCartao, estilo);
+
     private void AplicarEstilo()
     {
-        titulo.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
+        titulo.Font = Fonte(20F, FontStyle.Bold);
         titulo.ForeColor = IdentidadeVisualFugaTes.Carvao;
-        subtitulo.Font = new Font("Segoe UI", 10.5F);
+        subtitulo.Font = Fonte(10.5F);
         subtitulo.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
 
         foreach (var rotulo in new[] { rotuloUsuario, rotuloSenha })
         {
-            rotulo.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            rotulo.Font = Fonte(10F, FontStyle.Bold);
             rotulo.ForeColor = IdentidadeVisualFugaTes.Carvao;
         }
 
@@ -152,36 +179,36 @@ public sealed class FrmLogin : Form
 
         foreach (var icone in new[] { iconeUsuario, iconeSenha })
         {
-            icone.Font = new Font("Segoe MDL2 Assets", 12F);
+            icone.Font = new Font("Segoe MDL2 Assets", 12F * EscalaCartao);
             icone.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
             icone.BackColor = Color.Transparent;
         }
 
         foreach (var campo in new[] { usuario, senha })
         {
-            campo.Font = new Font("Segoe UI", 12F);
+            campo.Font = Fonte(12F);
             campo.BackColor = IdentidadeVisualFugaTes.FundoCampo;
             campo.ForeColor = IdentidadeVisualFugaTes.Carvao;
             campo.GotFocus += (_, _) => { caixaUsuario.Invalidate(); caixaSenha.Invalidate(); };
             campo.LostFocus += (_, _) => { caixaUsuario.Invalidate(); caixaSenha.Invalidate(); };
         }
 
-        mensagem.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        mensagem.Font = Fonte(9.5F, FontStyle.Bold);
         mensagem.ForeColor = IdentidadeVisualFugaTes.VerdeEscuro;
 
         entrar.BackColor = IdentidadeVisualFugaTes.Verde;
         entrar.ForeColor = Color.White;
-        entrar.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+        entrar.Font = Fonte(11F, FontStyle.Bold);
         entrar.FlatAppearance.BorderSize = 0;
         entrar.FlatAppearance.MouseOverBackColor = IdentidadeVisualFugaTes.VerdeEscuro;
 
         sair.BackColor = Color.White;
         sair.ForeColor = IdentidadeVisualFugaTes.Carvao;
-        sair.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+        sair.Font = Fonte(11F, FontStyle.Bold);
         sair.FlatAppearance.BorderSize = 1;
         sair.FlatAppearance.BorderColor = IdentidadeVisualFugaTes.BordaCampo;
 
-        rodape.Font = new Font("Segoe UI", 9F);
+        rodape.Font = Fonte(9F);
         rodape.ForeColor = IdentidadeVisualFugaTes.TextoSecundario;
     }
 
@@ -205,7 +232,9 @@ public sealed class FrmLogin : Form
 
     private void PosicionarCartao()
     {
-        var fator = DeviceDpi / 96f;
+        // A escala do cartao multiplica o fator de DPI, e nao o substitui: numa estacao a 125% as
+        // duas coisas se somam. As fontes passam pela mesma escala, em Fonte().
+        var fator = DeviceDpi / 96f * EscalaCartao;
         int margem = Arredondar(44 * fator);
         int largura = Math.Max(Arredondar(512 * fator), LarguraDoTextoMaisLargo());
         int larguraCartao = largura + margem * 2;
