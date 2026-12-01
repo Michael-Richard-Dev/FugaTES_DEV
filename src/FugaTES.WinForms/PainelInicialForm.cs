@@ -157,17 +157,77 @@ public partial class PainelInicialForm : Form
         var areas = FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil);
         bool pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso a) => (areas & a) == a;
 
-        BtnConfiguracoes.Visible = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Configuracoes);
-        BtnCadastro.Visible      = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Cadastro);
-        BtnSeguranca.Visible     = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Seguranca);
+        // OS VALORES FICAM EM LOCAIS, e nao sao relidos de botao.Visible depois. No WinForms,
+        // Control.Visible devolve FALSE enquanto a janela nao foi exibida, mesmo logo apos receber
+        // true: a propriedade reflete a cadeia de pais, e no construtor o formulario ainda nao
+        // esta visivel. Reler dali faria o reempilhamento pular TODOS os botoes - e foi
+        // exatamente o que aconteceu na primeira versao deste metodo, com o menu voltando a
+        // mostrar os vaos.
+        var verConfiguracoes = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Configuracoes);
+        var verCadastro      = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Cadastro);
+        var verSeguranca     = pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.Seguranca);
 
         // O Modulo aparece se o perfil alcanca ALGUM dos tres. Quais deles ele abre e decidido
         // dentro do FrmModulos, que recebe as areas - senao um perfil de MM veria o menu de
         // modulos com ACM e SD e descobriria pelo clique.
-        BtnModulo.Visible =
+        var verModulo =
             pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloAcm) ||
             pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloMm) ||
             pode(FugaTES.Aplicacao.Consultas.Seguranca.AreaAcesso.ModuloSd);
+
+        BtnConfiguracoes.Visible = verConfiguracoes;
+        BtnCadastro.Visible      = verCadastro;
+        BtnSeguranca.Visible     = verSeguranca;
+        BtnModulo.Visible        = verModulo;
+
+        Reempilhar(
+        [
+            (BtnInicio,        true),
+            (BtnConfiguracoes, verConfiguracoes),
+            (BtnCadastro,      verCadastro),
+            (BtnModulo,        verModulo),
+            (BtnSeguranca,     verSeguranca),
+        ]);
+    }
+
+    /// <summary>
+    /// Junta os botoes visiveis do menu logo abaixo do Inicio, sem deixar vao.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// O MENU E POSICIONADO EM PIXELS no designer - 74, 114, 154, 194, 234 -, entao esconder um
+    /// botao deixava o buraco dele. E o buraco denuncia: ele diz "havia algo aqui" com a mesma
+    /// clareza que um botao cinza diria, e esconder existe justamente para nao dizer isso.
+    /// </para>
+    /// <para>
+    /// A base e o passo saem das POSICOES ATUAIS, e nao de constantes repetidas aqui: o WinForms
+    /// escala o designer conforme o DPI da estacao, entao 74 e 40 escritos neste metodo estariam
+    /// certos so a 96 DPI e empilhariam torto em qualquer outra. Lendo o Inicio e a distancia ate
+    /// o segundo botao, a conta acompanha a escala sozinha.
+    /// </para>
+    /// <para>
+    /// O Sair nao entra: ele e ancorado embaixo, separado dos demais de proposito.
+    /// </para>
+    /// </remarks>
+    /// <param name="menu">
+    /// Os botoes na ordem do menu, cada um com a visibilidade PRETENDIDA - e nao com o que
+    /// <c>Visible</c> devolveria agora. Ver a nota em <see cref="AplicarPerfil"/>.
+    /// </param>
+    private void Reempilhar((Button Botao, bool Visivel)[] menu)
+    {
+        // A base e o passo saem das POSICOES DE PROJETO dos dois primeiros, lidas antes de mexer
+        // em qualquer uma.
+        var topo = BtnInicio.Top;
+        var passo = BtnConfiguracoes.Top - BtnInicio.Top;
+        if (passo <= 0) passo = BtnInicio.Height;   // defesa: posicoes inesperadas nao viram sobreposicao
+
+        var proximo = topo;
+        foreach (var (botao, visivel) in menu)
+        {
+            if (!visivel) continue;
+            botao.Top = proximo;
+            proximo += passo;
+        }
     }
 
     private void BtnSeguranca_Click(object? sender, EventArgs e)
