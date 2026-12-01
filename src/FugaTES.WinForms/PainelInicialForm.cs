@@ -572,7 +572,9 @@ public partial class PainelInicialForm : Form
                 ForeColor = Color.White,
                 BackColor = IdentidadeVisualFugaTes.Verde,
                 FlatStyle = FlatStyle.Flat,
-                Size = new Size(46, 32),
+                // ALTURA INTEIRA DO CABECALHO, como no FugaPET: o realce vira uma coluna de ponta
+                // a ponta em vez de um quadrado solto no meio da barra.
+                Size = new Size(46, PnlCabecalho.ClientSize.Height),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 TabStop = false,
             };
@@ -588,26 +590,35 @@ public partial class PainelInicialForm : Form
             return botao;
         }
 
-        // O REALCE DE MINIMIZAR E MAXIMIZAR E SUTIL, e nao o verde-escuro da lateral.
+        // O REALCE E O VERDE-ESCURO, NOS TRES, e o botao ocupa a ALTURA INTEIRA do cabecalho.
         //
-        // Usar VerdeEscuro aqui foi erro meu: sobre o verde do cabecalho ele vira um bloco quase
-        // preto, que salta aos olhos e nao se parece nada com o FugaPET - onde o realce e apenas
-        // um tom do proprio cabecalho. Botao de janela nao deve chamar atencao: ele some no fundo
-        // ate a mao chegar nele.
+        // MEDIDO NAS DUAS CAPTURAS, em 01/12/2026, depois de eu errar duas vezes:
         //
-        // O FECHAR CONTINUA VERMELHO, e a assimetria e proposital: e a convencao do Windows, e
-        // aqui pesa mais, porque fechar o painel encerra a sessao de quem entrou.
-        var realceSuave = Color.FromArgb(0x76, 0x89, 0x52);   // o Verde #869A5F, um tom abaixo
+        //                   largura  altura   fundo -> realce
+        //   FugaTES (antes)   46       32     #869A5F -> #768952
+        //   FugaPET           48       60     #C84E0A -> #A03705
+        //
+        // O do FugaPET preenche o cabecalho e escurece bastante; o meu tinha 32px num cabecalho de
+        // 74 e ficava um quadrado FLUTUANDO no meio da barra - e um quadrado solto chama mais
+        // atencao do que uma coluna que vai de ponta a ponta, por menos contraste que tenha.
+        //
+        // Primeiro eu usei VerdeEscuro e achei que o problema fosse a cor; troquei por um tom
+        // suave e o problema continuou, porque nunca tinha sido a cor: era a ALTURA. So medindo
+        // os dois lado a lado isso apareceu.
+        //
+        // O FECHAR USA A MESMA COR, sem vermelho. O vermelho era convencao do Windows, mas aqui a
+        // barra e da marca e a decisao e de quem opera.
+        var realce = IdentidadeVisualFugaTes.VerdeEscuro;
 
-        Criar("", 1, Color.FromArgb(0xC4, 0x2B, 0x1C), (_, _) => Close());
-        btnRestaurar = Criar("", 2, realceSuave, (_, _) =>
+        Criar("", 1, realce, (_, _) => Close());
+        btnRestaurar = Criar("", 2, realce, (_, _) =>
         {
             WindowState = WindowState == FormWindowState.Maximized
                 ? FormWindowState.Normal
                 : FormWindowState.Maximized;
             AtualizarGlifoRestaurar();
         });
-        Criar("", 3, realceSuave, (_, _) => WindowState = FormWindowState.Minimized);
+        Criar("", 3, realce, (_, _) => WindowState = FormWindowState.Minimized);
         AtualizarGlifoRestaurar();
     }
 
