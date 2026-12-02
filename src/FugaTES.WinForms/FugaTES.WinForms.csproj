@@ -13,7 +13,10 @@
       faz (IconeJanelaHelper.AplicarIconePadrao em cada formulario) e que depende de ninguem
       esquecer a linha na proxima tela.
 
-      O arquivo tambem vai solto para a pasta publicada por Recursos\**\*, ao lado do logotipo.
+      O MESMO ARQUIVO VAI EMBUTIDO NA DLL logo abaixo, e nao e desperdicio: o publicador troca so
+      "*.dll", "*.exe" e "*.pdb", entao um arquivo NOVO em Recursos nao chega as pastas instaladas
+      - o que deixaria as janelas no icone generico em todos os ambientes. Medido: depois de
+      publicar, o .exe tinha o icone e Recursos\fugates.ico nao existia em nenhuma das quatro.
     -->
     <ApplicationIcon>Recursos\fugates.ico</ApplicationIcon>
     <FugaTESAcmMonitorR165M>true</FugaTESAcmMonitorR165M>
@@ -38,6 +41,9 @@
     <Compile Remove="Runtime\DesktopStartupException.cs" />
     <None Update="AcmMonitor.R165M.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Recursos\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- O icone das janelas, lido de dentro do binario por IconeDaJanela. Nome logico fixo: o
+         padrao derivaria do RootNamespace, e renomear o projeto levaria o icone junto. -->
+    <EmbeddedResource Include="Recursos\fugates.ico" LogicalName="FugaTES.icone" />
   </ItemGroup>
   <PropertyGroup>
     <AssemblyName>FugaTES</AssemblyName>

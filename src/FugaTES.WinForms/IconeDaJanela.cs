@@ -19,30 +19,41 @@ namespace FugaTES.WinForms;
 /// forem criadas depois, por qualquer frente, sem que ninguem precise lembrar desta classe.
 /// </para>
 /// <para>
-/// O ARQUIVO PODE FALTAR, e nesse caso nao acontece nada: a janela abre com o icone generico, que
-/// e feio, enquanto uma excecao aqui seria um sistema que nao abre por causa de uma imagem. E a
-/// mesma escolha de <see cref="IdentidadeVisualFugaTes.CarregarLogo"/>.
+/// O ICONE VEM DE DENTRO DO BINARIO, e nao de um arquivo ao lado dele. A primeira versao lia
+/// Recursos\fugates.ico da pasta do executavel, como o FugaPET faz, e a publicacao mostrou por que
+/// isso nao serve aqui: o nosso publicador troca so "*.dll", "*.exe" e "*.pdb", entao um arquivo
+/// NOVO em Recursos nao chega as pastas instaladas. Depois de publicar, o .exe dos quatro
+/// ambientes tinha o icone e o arquivo nao existia em nenhum deles - as janelas teriam ficado no
+/// icone generico, em silencio, porque a falta de arquivo e tratada como "sem icone".
+/// </para>
+/// <para>
+/// MESMO ASSIM A AUSENCIA NAO DERRUBA NADA: se o recurso nao estiver la, a janela abre com o
+/// icone generico, que e feio, enquanto uma excecao aqui seria um sistema que nao abre por causa
+/// de uma imagem. E a mesma escolha de <see cref="IdentidadeVisualFugaTes.CarregarLogo"/>.
 /// </para>
 /// </remarks>
 internal static class IconeDaJanela
 {
-    /// <summary>O arquivo, relativo a pasta do executavel. O mesmo que o .csproj embute no .exe.</summary>
-    internal const string CaminhoIcone = @"Recursos\fugates.ico";
+    /// <summary>O nome logico do recurso embutido, fixado no .csproj.</summary>
+    internal const string NomeDoRecurso = "FugaTES.icone";
 
     private static Icon? icone;
     private static bool carregado;
     private static bool vigiando;
 
-    /// <summary>O icone do sistema, ou null quando o arquivo nao foi distribuido.</summary>
+    /// <summary>O icone do sistema, ou null quando o recurso nao esta no binario.</summary>
     internal static Icon? Icone
     {
         get
         {
             if (carregado) return icone;
             carregado = true;
-            var caminho = Path.Combine(AppContext.BaseDirectory, CaminhoIcone);
-            if (!File.Exists(caminho)) return icone = null;
-            try { icone = new Icon(caminho); } catch { icone = null; }
+            try
+            {
+                using var fluxo = typeof(IconeDaJanela).Assembly.GetManifestResourceStream(NomeDoRecurso);
+                icone = fluxo is null ? null : new Icon(fluxo);
+            }
+            catch { icone = null; }
             return icone;
         }
     }
