@@ -114,6 +114,46 @@ public sealed class TextoNfeSdProtocoloTests
     public void Protocolo_sozinho_conta_como_complemento()
         => Assert.True(new ComplementoTextoNfeSd(Protocolo: "198").TemAlgo);
 
+    // ----------------------------------------------------------------------------------------
+    // O pedido do cliente sai da REFERENCIA que nos mesmos montamos e que volta na devolutiva.
+    // O operador mostrou a tela do Guardian em 02/12/2026: "OV216-10-TESTE MICHAEL", e so a
+    // ultima parte e o pedido.
+    // ----------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("OV216-10-TESTE MICHAEL", "216", "10", "TESTE MICHAEL")]
+    [InlineData("OV4274-10-49580", "4274", "10", "49580")]
+    // O pedido do cliente e texto livre e pode ter hifen: quebrar a referencia em hifens perderia
+    // metade dele. Por isso o prefixo e reconstruido, e nao procurado.
+    [InlineData("OV216-10-NF-1234", "216", "10", "NF-1234")]
+    // Referencia que para na linha nao tem pedido - ou a ordem nao trazia, ou ele nao coube nos
+    // 33 caracteres do Guardian.
+    [InlineData("OV216-10", "216", "10", null)]
+    [InlineData("", "216", "10", null)]
+    [InlineData(null, "216", "10", null)]
+    public void Pedido_do_cliente_sai_da_referencia(string? referencia, string ordem, string linha, string? esperado)
+        => Assert.Equal(esperado,
+            MapeadorTextoNfeSd.PedidoDoClienteNaReferenciaTexto(referencia, ordem, linha));
+
+    /// <summary>
+    /// Sem ordem e linha em maos vale a forma generica: "OV", ate o segundo hifen, resto e pedido.
+    /// </summary>
+    [Fact]
+    public void Sem_ordem_e_linha_vale_a_forma_da_referencia()
+        => Assert.Equal("TESTE MICHAEL",
+            MapeadorTextoNfeSd.PedidoDoClienteNaReferenciaTexto("OV216-10-TESTE MICHAEL", null, null));
+
+    /// <summary>
+    /// Referencia de OUTRA linha nao e aproveitada pelo prefixo - cai no plano B, que le o
+    /// formato. O que ela NAO pode fazer e devolver pedaco do prefixo como se fosse pedido.
+    /// </summary>
+    [Fact]
+    public void Referencia_fora_do_formato_nao_vira_pedido()
+    {
+        Assert.Null(MapeadorTextoNfeSd.PedidoDoClienteNaReferenciaTexto("216-10-TESTE", "216", "10"));
+        Assert.Null(MapeadorTextoNfeSd.PedidoDoClienteNaReferenciaTexto("OV216", "216", "10"));
+    }
+
     private static int Vezes(string texto, string trecho)
     {
         var n = 0;

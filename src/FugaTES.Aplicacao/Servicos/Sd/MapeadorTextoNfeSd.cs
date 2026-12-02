@@ -426,6 +426,79 @@ public static class MapeadorTextoNfeSd
     /// Um dado do complemento, procurado nas tres formas do contrato acima. A primeira que
     /// responder vence; nao achar devolve nulo, e nulo apenas nao entra no texto.
     /// </summary>
+    /// <summary>
+    /// Nomes pelos quais a referencia do protocolo pode voltar do Guardian.
+    /// </summary>
+    private static readonly string[] NomesReferencia =
+        ["NumeroReferencia", "numeroReferencia", "NumeroDeReferencia", "Referencia",
+         "NumeroReferência", "Número de Referência", "Numero de Referencia"];
+
+    /// <summary>
+    /// O PEDIDO DO CLIENTE, extraido da REFERENCIA que nos mesmos montamos.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A referencia do protocolo e "OV" + ordem + "-" + linha + "-" + pedido do cliente (ver
+    /// <see cref="MapeadorProtocoloSd.Referencia"/>), e e ela que volta na devolutiva - o operador
+    /// mostrou isso na tela do Guardian em 02/12/2026: "OV216-10-TESTE MICHAEL", onde so a ultima
+    /// parte e o pedido. Entao o dado ja esta na nossa mao, e nao precisa de leitura no SAP nem de
+    /// coluna nova no banco.
+    /// </para>
+    /// <para>
+    /// O PREFIXO E RECONSTRUIDO, e a referencia NAO e quebrada em hifens: o pedido do cliente e
+    /// texto livre e pode conter hifen ("OV216-10-NF-1234" tem quatro partes, e o pedido e
+    /// "NF-1234"). Tirando o prefixo conhecido, o que sobra e o pedido inteiro, qualquer que seja
+    /// a forma dele.
+    /// </para>
+    /// <para>
+    /// SEM ORDEM E LINHA EM MAOS, cai na forma generica - "OV", ate o segundo hifen, e o resto e o
+    /// pedido. E menos seguro que o prefixo reconstruido, e por isso e so o plano B.
+    /// </para>
+    /// <para>
+    /// Referencia que para na linha ("OV216-10") NAO tem pedido: ou a ordem nao trazia, ou ele nao
+    /// coube nos 33 caracteres do Guardian. Nos dois casos o certo e devolver nulo e deixar o
+    /// espaco da nota em branco - inventar ali seria pior do que o branco.
+    /// </para>
+    /// </remarks>
+    public static string? PedidoDoClienteNaReferencia(string? payloadJson, string? ordem, string? linha)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+
+        string? referencia;
+        try
+        {
+            using var doc = JsonDocument.Parse(JsonDoGuardian.Sanear(payloadJson));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+            referencia = Complemento(doc.RootElement, numero: -1, NomesReferencia);
+        }
+        catch (JsonException) { return null; }
+
+        return PedidoDoClienteNaReferenciaTexto(referencia, ordem, linha);
+    }
+
+    /// <summary>A extracao em si, separada para poder ser conferida sem montar um payload.</summary>
+    public static string? PedidoDoClienteNaReferenciaTexto(string? referencia, string? ordem, string? linha)
+    {
+        var texto = Limpar(referencia);
+        if (texto is null) return null;
+
+        var ordemLimpa = Limpar(ordem);
+        var linhaLimpa = Limpar(linha);
+        if (ordemLimpa is not null && linhaLimpa is not null)
+        {
+            var prefixo = "OV" + ordemLimpa + "-" + linhaLimpa + "-";
+            if (texto.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase))
+                return Limpar(texto[prefixo.Length..]);
+        }
+
+        // Plano B: o formato, sem conferir de qual linha ele fala.
+        if (!texto.StartsWith("OV", StringComparison.OrdinalIgnoreCase)) return null;
+        var primeiro = texto.IndexOf('-');
+        if (primeiro < 0) return null;
+        var segundo = texto.IndexOf('-', primeiro + 1);
+        return segundo < 0 ? null : Limpar(texto[(segundo + 1)..]);
+    }
+
     private static string? Complemento(JsonElement raiz, int numero, string[] nomes)
     {
         if (SemZero(CampoAdicionalPorNumero(raiz, numero)) is string porNumero) return porNumero;

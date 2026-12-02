@@ -754,6 +754,8 @@ public partial class FrmDevolutivasSd : Form
         var complemento = MapeadorTextoNfeSd.LerComplemento(linha.PayloadJson) with
         {
             Protocolo = linha.ProtocoloId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            PedidoCliente = MapeadorTextoNfeSd.PedidoDoClienteNaReferencia(
+                linha.PayloadJson, linha.OrdemVenda, linha.LinhaOrdem),
         };
 
         TextoNfeSdAtual atual;

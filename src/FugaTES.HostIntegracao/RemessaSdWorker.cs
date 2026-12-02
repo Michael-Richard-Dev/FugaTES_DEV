@@ -253,6 +253,10 @@ public sealed class RemessaSdWorker(
         var complemento = MapeadorTextoNfeSd.LerComplemento(pesagem.PayloadJson) with
         {
             Protocolo = pesagem.ProtocoloId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            // O pedido do cliente vem da REFERENCIA que nos mesmos montamos e que volta na
+            // devolutiva - "OV216-10-TESTE MICHAEL". So a ultima parte e o pedido.
+            PedidoCliente = MapeadorTextoNfeSd.PedidoDoClienteNaReferencia(
+                pesagem.PayloadJson, pesagem.OrdemVenda, pesagem.LinhaOrdem),
         };
         if (!complemento.TemAlgo)
         {
