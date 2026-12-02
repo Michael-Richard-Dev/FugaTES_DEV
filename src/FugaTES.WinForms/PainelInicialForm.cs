@@ -270,10 +270,10 @@ public partial class PainelInicialForm : Form
     // igual ao BtnModulo_Click acima, e de proposito: os dois sao menus abertos do painel, e um
     // deles marcar o botao lateral enquanto o outro nao marcasse apareceria como defeito.
     //
-    // As duas areas tem destino. O delegate continua devolvendo Form? porque CreateUsuarios
-    // devolve nulo sem sessao unificada, e nesse caso FrmSeguranca ANUNCIA isso no clique
-    // em vez de ficar muda. E por isso que o delegate devolve Form? e nao Form: o nulo E a
-    // resposta "esta area ainda nao existe", e nao um esquecimento.
+    // AbrirAreaSeguranca continua devolvendo Form? porque CreateUsuarios devolve nulo sem sessao
+    // unificada. O nulo E a resposta "esta area ainda nao existe", e nao um esquecimento: desde
+    // 02/12/2026 o cartao ja mostra isso no selo, antes do clique, e o aviso depois do clique
+    // ficou como ultima linha de defesa.
     /// <summary>
     /// Esconde do menu lateral as areas que o perfil nao alcanca.
     /// </summary>
@@ -375,13 +375,52 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnSeguranca);
         LblTituloConteudo.Text = "Segurança";
-        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
-        // atrapalha a leitura em vez de ajudar.
-        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "Usuários, perfis e permissões.";
+        // A tela de cartoes traz o proprio titulo e cobre a area inteira - ver BtnModulo_Click.
+        LblTituloConteudo.Visible = false; LblResumoConteudo.Visible = false;
+        mostrarMarcaDagua = false; MostrarConexao(false, 0); PnlConteudo.Invalidate();
 
-        using var menu = new FrmSeguranca(AbrirAreaSeguranca);
-        menu.ShowDialog(this);
+        var cartoes = Seguranca.CartoesDeSeguranca.Criar(AreaSegurancaTemDestino);
+        cartoes.CartaoEscolhido += (_, area) => AbrirAreaDeSeguranca(area);
+        MostrarNoConteudo(cartoes);
+    }
+
+    /// <summary>
+    /// A area tem destino AGORA? E o que o selo de cada cartao mostra.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// SAO DUAS LISTAS SOBRE O MESMO ENUM, esta e a de <see cref="AbrirAreaSeguranca"/>, e isso foi
+    /// deliberado. O caminho obvio - perguntar ao proprio AbrirAreaSeguranca se ele devolve nulo -
+    /// significaria CONSTRUIR a tela de usuarios so para descartar: o construtor dela monta a
+    /// janela inteira e pode abrir a conexao do ambiente. Montar e jogar fora uma janela que
+    /// ninguem vai ver, a cada vez que o menu abre, e pior do que a repeticao de uma linha.
+    /// </para>
+    /// <para>
+    /// Elas ficam coladas de proposito, e a regra e uma so: Usuarios depende da sessao unificada,
+    /// que e quem abre a leitura do ambiente. Mexeu em uma, mexa na outra.
+    /// </para>
+    /// </remarks>
+    private bool AreaSegurancaTemDestino(AreaSeguranca area)
+        => area switch
+        {
+            AreaSeguranca.Usuarios => unified is not null,
+            AreaSeguranca.Perfis => true,
+            _ => false,
+        };
+
+    /// <summary>Abre a area do cartao escolhido, ou anuncia que ela ainda nao tem destino.</summary>
+    private void AbrirAreaDeSeguranca(AreaSeguranca area)
+    {
+        using var destino = AbrirAreaSeguranca(area);
+        if (destino is not null)
+        {
+            destino.ShowDialog(this);
+            return;
+        }
+
+        MessageBox.Show(this, $"{AreasSeguranca.Nome(area)}: destino ainda não definido.",
+            "Segurança", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     /// <summary>
