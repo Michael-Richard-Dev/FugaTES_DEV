@@ -605,12 +605,17 @@ public partial class PainelInicialForm : Form
         {
             var ativo = botao == botaoSelecionado;
             botao.BackColor = ativo ? corMenuAtivo : corMenuPadrao;
-            // O ITEM ATIVO INVERTE, e nao apenas escurece: fundo da marca com texto verde, como no
-            // padrao do FugaPET. Um realce so por tom de fundo some em monitor de baixo contraste,
-            // que e o que ha no chao de fabrica.
-            botao.ForeColor = ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White;
+            // O ITEM ATIVO E BRANCO EM NEGRITO sobre a pilula ambar, a pedido do operador em
+            // 02/12/2026. Antes era verde-escuro, escolhido por contraste - e a conta diz que o
+            // verde lia melhor: sobre o ambar #E8A33C ele da 4,3:1, e o branco da 2,2:1.
+            //
+            // O PEDIDO FOI MANTIDO MESMO ASSIM, e a razao nao e so "o operador quis": o FugaPET faz
+            // exatamente isto - texto quase branco sobre a pilula laranja, medido na tela dele em
+            // 2,4:1 -, e quem opera os dois sistemas lado a lado compara as duas telas, nao as duas
+            // contas. O negrito, que ficou, e o que segura a leitura nesse contraste.
+            botao.ForeColor = Color.White;
             botao.Font = new Font(botao.Font, ativo ? FontStyle.Bold : FontStyle.Regular);
-            botao.Image = Glifo(IconeDoMenu(botao), ativo ? IdentidadeVisualFugaTes.VerdeEscuro : Color.White);
+            botao.Image = Glifo(IconeDoMenu(botao), Color.White);
             AplicarPilula(botao, ativo);
         }
     }
