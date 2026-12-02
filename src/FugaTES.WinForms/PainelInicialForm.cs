@@ -615,7 +615,7 @@ public partial class PainelInicialForm : Form
             // contas. O negrito, que ficou, e o que segura a leitura nesse contraste.
             botao.ForeColor = Color.White;
             botao.Font = new Font(botao.Font, ativo ? FontStyle.Bold : FontStyle.Regular);
-            botao.Image = Glifo(IconeDoMenu(botao), Color.White);
+            botao.Image = Glifo(IconeDoMenu(botao), Color.White, negrito: ativo);
             AplicarPilula(botao, ativo);
         }
     }
@@ -936,19 +936,51 @@ public partial class PainelInicialForm : Form
     /// Desenha um glifo como imagem, para entrar no <c>Image</c> do botao.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// POR QUE IMAGEM, e nao texto. Um botao so tem UMA fonte, e Segoe MDL2 Assets nao tem letras
     /// latinas: por o icone no Text faria o rotulo virar quadradinhos. Um Label filho com a fonte
     /// de icones comeria o clique naquela area. Como imagem, o icone convive com o texto na fonte
     /// normal e o botao inteiro continua clicavel.
+    /// </para>
+    /// <para>
+    /// POR QUE CONTORNO, e nao DrawString. Ate 02/12/2026 isto desenhava o glifo com
+    /// ClearTypeGridFit num mapa TRANSPARENTE - e o ClearType exige fundo opaco. Sem ele o GDI+
+    /// compoe contra preto e devolve franja colorida: dos 112 pixels do glifo da casa, apenas 12
+    /// eram realmente brancos; o resto era vermelho, azul e preto. Sobre o verde-escuro aquilo
+    /// passava por serrilhado; sobre o ambar do item ativo ficou visivel, e foi o que o operador
+    /// chamou de "nao esta bem branco". Enchendo o CONTORNO do glifo, todo pixel sai na cor pedida.
+    /// </para>
+    /// <para>
+    /// O NEGRITO E FALSO, porque a fonte de icones nao tem negrito: o contorno e engrossado por
+    /// fora, com junta arredondada para o traco nao ganhar bico. As espessuras sairam de medicao, e
+    /// nao de gosto - 0,8 reproduz o peso que o ClearType dava (113 contra 112 na casa, 162 contra
+    /// 162 na engrenagem), e 1,8 pesa cerca de 40% mais, que e o que da para ver de longe.
+    /// </para>
+    /// <para>
+    /// O DESLOCAMENTO DE 2px EM X tambem e medido: GenericTypographic nao inclui o avanco lateral
+    /// que o DrawString usava, e sem ele o icone andaria 2px para a esquerda - desalinhado dos
+    /// outros cinco.
+    /// </para>
     /// </remarks>
-    private static Image Glifo(char glifo, Color cor)
+    private static Image Glifo(char glifo, Color cor, bool negrito = false)
     {
         var mapa = new Bitmap(22, 22);
         using var g = Graphics.FromImage(mapa);
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        using var fonte = new Font("Segoe MDL2 Assets", 13F);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+        using var familia = new FontFamily("Segoe MDL2 Assets");
+        using var caminho = new System.Drawing.Drawing2D.GraphicsPath();
+        caminho.AddString(glifo.ToString(), familia, (int)FontStyle.Regular, 13F * g.DpiY / 72F,
+            new PointF(2, 0), StringFormat.GenericTypographic);
+
         using var pincel = new SolidBrush(cor);
-        g.DrawString(glifo.ToString(), fonte, pincel, new PointF(0, 1));
+        g.FillPath(pincel, caminho);
+
+        using var caneta = new Pen(cor, negrito ? 1.8F : 0.8F)
+        {
+            LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+        };
+        g.DrawPath(caneta, caminho);
         return mapa;
     }
 }
