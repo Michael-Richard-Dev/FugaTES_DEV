@@ -28,7 +28,24 @@ public partial class FrmCadastros : Form
         Transportadoras.SafeDemoReadOnlySessionR50? demo,
         Func<FrmTransportadoraMasterdata>? carriersRead,
         bool somenteLeitura)
-        => new(categoria =>
+        => new(DestinoDaCategoria(lifecycle, demo, carriersRead, somenteLeitura));
+
+    /// <summary>
+    /// A REGRA DE ORIGEM de cada categoria, sem a janela em volta.
+    /// </summary>
+    /// <remarks>
+    /// Separada de <see cref="CriarMenu"/> em 02/12/2026, quando o painel passou a mostrar os
+    /// cadastros em CARTOES e nao mais abrindo este formulario: sem isto, o painel teria de
+    /// construir um menu inteiro - com os seis botoes - so para perguntar a ele qual tela abrir, ou
+    /// teria uma segunda copia da regra. As duas saidas eram piores que mover a decisao para um
+    /// metodo. O menu continua existindo e continua usando exatamente esta regra.
+    /// </remarks>
+    internal static Func<CategoriaMasterdataR3,Form> DestinoDaCategoria(
+        Transportadoras.CarrierDesktopLifecycle? lifecycle,
+        Transportadoras.SafeDemoReadOnlySessionR50? demo,
+        Func<FrmTransportadoraMasterdata>? carriersRead,
+        bool somenteLeitura)
+        => categoria =>
         {
             if(categoria==CategoriaMasterdataR3.Emissores&&demo is null)
                 return Cadastros.EmissoresSapComposition.Criar();
@@ -41,7 +58,7 @@ public partial class FrmCadastros : Form
                     ?new FrmCadastrosGuardianR3(lifecycle?.Masterdata,lifecycle,demo,categoria)
                     :carriersRead?.Invoke()??new FrmTransportadoraMasterdata(readOnly:somenteLeitura);
             return new FrmCadastrosGuardianR3(lifecycle?.Masterdata,lifecycle,demo,categoria);
-        });
+        };
 
     private void Abrir(CategoriaMasterdataR3 categoria)
     {

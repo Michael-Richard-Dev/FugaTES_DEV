@@ -126,17 +126,35 @@ public partial class PainelInicialForm : Form
     {
         SelecionarBotaoMenu(BtnCadastro);
         LblTituloConteudo.Text = "Cadastro";
-        // Fora do Inicio o titulo volta e a marca d'agua sai: atras de tabela ou formulario ela
-        // atrapalha a leitura em vez de ajudar.
-        LblTituloConteudo.Visible = true; mostrarMarcaDagua = false; PnlConteudo.Invalidate();
         LblResumoConteudo.Text = "Emissores, materiais, motoristas, transportadoras e veículos.";
+        // A tela de cartoes traz o proprio titulo e cobre a area inteira - ver BtnModulo_Click.
+        LblTituloConteudo.Visible = false; LblResumoConteudo.Visible = false;
+        mostrarMarcaDagua = false; MostrarConexao(false, 0); PnlConteudo.Invalidate();
 
-        using var menu = FrmCadastros.CriarMenu(
+        var cartoes = Cadastros.CartoesDeCadastro.Criar();
+        cartoes.CartaoEscolhido += (_, categoria) => AbrirCategoriaDeCadastro(categoria);
+        MostrarNoConteudo(cartoes);
+    }
+
+    /// <summary>
+    /// Abre a categoria do cartao escolhido, pelo MESMO menu de sempre.
+    /// </summary>
+    /// <remarks>
+    /// A REGRA DE ORIGEM NAO FOI COPIADA PARA CA: quem decide se a categoria abre a tela do SAP, a
+    /// do Guardian ou a de transportadoras em somente-leitura continua sendo
+    /// <see cref="FrmCadastros.CriarMenu"/>, que existe justamente para essa decisao viver num
+    /// lugar so. O menu e construido, consultado e descartado sem nunca aparecer - os cartoes
+    /// tomaram o lugar dele na tela, e nao no raciocinio.
+    /// </remarks>
+    private void AbrirCategoriaDeCadastro(Transportadoras.MasterdataR3.CategoriaMasterdataR3 categoria)
+    {
+        var destinoDa = FrmCadastros.DestinoDaCategoria(
             carrier,
             demo,
             unified is null ? null : new Func<Transportadoras.MasterdataR3.FrmTransportadoraMasterdata>(unified.CreateCarriers),
             somenteLeitura: unified is not null);
-        menu.ShowDialog(this);
+        using var destino = destinoDa(categoria);
+        destino.ShowDialog(this);
     }
 
     /// <summary>
@@ -146,7 +164,7 @@ public partial class PainelInicialForm : Form
     /// <para>
     /// ATE 01/12/2026 ISTO ABRIA UMA CAIXA DE DIALOGO (<see cref="FrmModulos"/>) com tres botoes
     /// empilhados por cima do painel. O operador pediu o padrao do FugaPET, onde a area de
-    /// conteudo troca e a lateral continua a vista - ver <see cref="Modulos.TelaModulosEmCartoes"/>.
+    /// conteudo troca e a lateral continua a vista - ver <see cref="Modulos.CartoesDeModulos"/>.
     /// </para>
     /// <para>
     /// O QUE ABRE CADA MODULO NAO MUDOU DE LUGAR: ACM e SD tem submenu proprio, e so o MM abre uma
@@ -166,10 +184,10 @@ public partial class PainelInicialForm : Form
 
         // sdDisponivel espelha o que Integracoes fazia: os botoes de SD ficavam desabilitados em
         // sessao de demonstracao. Aqui isso vira o selo do cartao.
-        var cartoes = new Modulos.TelaModulosEmCartoes(
+        var cartoes = Modulos.CartoesDeModulos.Criar(
             FugaTES.Aplicacao.Consultas.Seguranca.PerfisAcesso.Areas(perfil),
             modulo => modulo == ModuloFugaTes.Acm || demo is null);
-        cartoes.ModuloEscolhido += (_, modulo) => AbrirModuloEscolhido(modulo);
+        cartoes.CartaoEscolhido += (_, modulo) => AbrirModuloEscolhido(modulo);
         MostrarNoConteudo(cartoes);
     }
 
@@ -243,7 +261,7 @@ public partial class PainelInicialForm : Form
     /// </remarks>
     protected override bool ProcessCmdKey(ref Message mensagem, Keys tecla)
     {
-        if (vistaDoConteudo is Modulos.TelaModulosEmCartoes cartoes && cartoes.TentarAtalho(tecla))
+        if (vistaDoConteudo is Controles.TelaDeCartoes cartoes && cartoes.TentarAtalho(tecla))
             return true;
         return base.ProcessCmdKey(ref mensagem, tecla);
     }
