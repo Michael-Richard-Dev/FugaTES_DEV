@@ -8,6 +8,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // O ICONE DE TODAS AS JANELAS, ligado antes de qualquer caminho desta funcao - sao varios,
+        // e cada um abre uma tela diferente. Ver IconeDaJanela: o icone do executavel, que o
+        // .csproj embute, NAO alcanca os formularios por si so.
+        IconeDaJanela.Vigiar();
+
         // Abre SO a tela de login, para conferencia visual: sem autenticador e sem abrir o painel.
         // Existe porque ligar o login na partida antes de haver caminho de consulta aos usuarios
         // trancaria a estacao inteira; assim da para avaliar o desenho sem esse risco.

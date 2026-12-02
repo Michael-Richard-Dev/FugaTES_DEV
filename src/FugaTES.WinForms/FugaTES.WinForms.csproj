@@ -3,6 +3,19 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!--
+      O ICONE DO EXECUTAVEL, e com ele o de TODAS as janelas.
+
+      Nenhum formulario do FugaTES define Icon proprio, e no WinForms um formulario sem Icon usa
+      Form.DefaultIcon, que e lido do icone do EXECUTAVEL que esta rodando. Entao esta linha
+      resolve as duas coisas que o operador pediu - o icone do .exe no Explorer e o icone de cada
+      tela na barra de tarefas - sem uma chamada em cada uma das 28 telas, que e como o FugaPET
+      faz (IconeJanelaHelper.AplicarIconePadrao em cada formulario) e que depende de ninguem
+      esquecer a linha na proxima tela.
+
+      O arquivo tambem vai solto para a pasta publicada por Recursos\**\*, ao lado do logotipo.
+    -->
+    <ApplicationIcon>Recursos\fugates.ico</ApplicationIcon>
     <FugaTESAcmMonitorR165M>true</FugaTESAcmMonitorR165M>
   </PropertyGroup>
   <PropertyGroup Condition="'$(FugaTESDemoR50)' == 'true'">
