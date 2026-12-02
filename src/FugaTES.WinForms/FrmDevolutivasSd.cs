@@ -750,7 +750,11 @@ public partial class FrmDevolutivasSd : Form
         }
 
         var numero = registrada!.NumeroRemessa!;
-        var complemento = MapeadorTextoNfeSd.LerComplemento(linha.PayloadJson);
+        // O protocolo vem do registro, e nao do Guardian - ver a mesma nota em RemessaSdWorker.
+        var complemento = MapeadorTextoNfeSd.LerComplemento(linha.PayloadJson) with
+        {
+            Protocolo = linha.ProtocoloId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
 
         TextoNfeSdAtual atual;
         try { atual = await textos!.LerAsync(numero, cancelamento.Token); }

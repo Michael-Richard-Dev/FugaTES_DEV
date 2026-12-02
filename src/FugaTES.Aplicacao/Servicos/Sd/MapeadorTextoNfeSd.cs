@@ -20,17 +20,28 @@ public static class MapeadorTextoNfeSd
 
     // Cada dado aceita mais de um rotulo, porque existem dois modelos de texto no cadastro. O
     // primeiro da lista e o canonico: e o que vai ao texto quando nenhum deles existe.
-    private static readonly (string[] Rotulos, Func<ComplementoTextoNfeSd, string?> Valor)[] Campos =
+    //
+    // AoFim diz o que fazer quando NENHUM rotulo existe no texto. Verdadeiro e a regra 3 - o dado
+    // vai numa linha ao fim, visivel, em vez de se perder. Falso e para os campos que o PROPRIO
+    // CADASTRO decide se existem: ver PreencherProtocolo e o pedido do cliente abaixo.
+    private static readonly (string[] Rotulos, Func<ComplementoTextoNfeSd, string?> Valor, bool AoFim)[] Campos =
     [
-        (TextoNfeSd.RotulosLacre, c => c.Lacre),
+        (TextoNfeSd.RotulosLacre, c => c.Lacre, true),
         // O segundo tipo de lacre, com rotulo proprio. Vem logo depois do de carga, que e a ordem
         // em que os dois aparecem na nota.
-        (TextoNfeSd.RotulosTestemunha, c => c.Testemunha),
+        (TextoNfeSd.RotulosTestemunha, c => c.Testemunha, true),
         // As DUAS placas no mesmo rotulo, que ja nasce no plural num dos modelos.
-        (TextoNfeSd.RotulosPlaca, c => c.Placas),
-        (TextoNfeSd.RotulosMotorista, c => c.Motorista),
-        (TextoNfeSd.RotulosCpf, c => c.Cpf),
-        (TextoNfeSd.RotulosTransportadora, c => c.Transportadora)
+        (TextoNfeSd.RotulosPlaca, c => c.Placas, true),
+        (TextoNfeSd.RotulosMotorista, c => c.Motorista, true),
+        (TextoNfeSd.RotulosCpf, c => c.Cpf, true),
+        (TextoNfeSd.RotulosTransportadora, c => c.Transportadora, true),
+
+        // O PEDIDO DO CLIENTE NAO VAI AO FIM, e e aqui que o FLUXO aparece no texto. O documento
+        // de textos da Fuga mostra o rotulo so em parte dos fluxos: casca, fibra, glicerina,
+        // biodiesel e exportacao indireta o tem; acido graxo e borra, nao. Quem decide nao somos
+        // nos - e o modelo de texto que vem da ordem daquele fluxo. Acrescentar o rotulo ao fim de
+        // uma nota que nao o preve seria inventar linha em nota fiscal.
+        (TextoNfeSd.RotulosPedidoCliente, c => c.PedidoCliente, false)
     ];
 
     /// <summary>
@@ -46,21 +57,23 @@ public static class MapeadorTextoNfeSd
 
         if (string.IsNullOrWhiteSpace(textoAtual))
             return string.Join("\n", Campos
+                .Where(c => c.AoFim)   // sem texto da ordem nao ha cadastro que preveja os outros
                 .Select(c => (Rotulo: c.Rotulos[0], Valor: Limpar(c.Valor(complemento))))
                 .Where(c => c.Valor is not null)
                 .Select(c => c.Rotulo + " " + c.Valor));
 
-        var texto = textoAtual;
+        var texto = PreencherProtocolo(textoAtual, Limpar(complemento.Protocolo));
         var pendentes = new List<string>();
 
-        foreach (var (rotulos, obter) in Campos)
+        foreach (var (rotulos, obter, aoFim) in Campos)
         {
             var valor = Limpar(obter(complemento));
             if (valor is null) continue;
 
             var posicao = PosicaoDoEspaco(texto, rotulos);
-            // Nenhum dos rotulos existe no texto: o dado vai ao fim, com o canonico.
-            if (posicao is null) { pendentes.Add(rotulos[0] + " " + valor); continue; }
+            // Nenhum dos rotulos existe no texto: o dado vai ao fim, com o canonico - ou nao vai a
+            // lugar nenhum, quando o campo e daqueles que so existem se o cadastro os previu.
+            if (posicao is null) { if (aoFim) pendentes.Add(rotulos[0] + " " + valor); continue; }
 
             var (inicio, fim) = posicao.Value;
             // Ja preenchido pela ordem: nao se toca. Regra 2.
@@ -73,6 +86,53 @@ public static class MapeadorTextoNfeSd
         }
 
         return pendentes.Count == 0 ? texto : texto.TrimEnd() + "\n" + string.Join("\n", pendentes);
+    }
+
+    /// <summary>
+    /// O numero do protocolo do Guardian no espaco do agendamento.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// TEM PASSO PROPRIO porque o VALOR muda conforme o rotulo que o cadastro trouxe, e isso o
+    /// laco generico nao sabe fazer:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>o cadastro ja traz "Numero do Protocolo:" - entra so o numero, depois dele;</item>
+    /// <item>o cadastro traz so "Agendamento:" (e o caso do texto real da remessa 80003849) -
+    /// entra "Numero do Protocolo: 198", que e como o documento da Fuga mostra a nota pronta;</item>
+    /// <item>o cadastro nao traz nenhum dos dois - NAO entra nada, e nao vai ao fim.</item>
+    /// </list>
+    /// <para>
+    /// O TERCEIRO CASO E O FLUXO. No documento da Fuga, a exportacao indireta e o unico bloco sem
+    /// linha de agendamento: ela nao tem protocolo na nota. Quem sabe disso e o modelo de texto da
+    /// ordem daquele fluxo, nao o FugaTES - e por isso a ausencia do rotulo e tratada como
+    /// "este fluxo nao quer o protocolo", e nao como "faltou espaco, joga ao fim".
+    /// </para>
+    /// <para>
+    /// Espaco JA preenchido continua intocado, como todo o resto: regra 2.
+    /// </para>
+    /// </remarks>
+    private static string PreencherProtocolo(string texto, string? protocolo)
+    {
+        if (protocolo is null) return texto;
+
+        // O rotulo aninhado vence, quando existe: e o espaco mais especifico.
+        var posicao = PosicaoDoEspaco(texto, TextoNfeSd.RotulosProtocolo);
+        var valor = protocolo;
+
+        if (posicao is null)
+        {
+            posicao = PosicaoDoEspaco(texto, [TextoNfeSd.RotuloAgendamento]);
+            valor = TextoNfeSd.RotuloProtocolo + " " + protocolo;
+        }
+
+        if (posicao is not { } espaco) return texto;
+
+        var (inicio, fim) = espaco;
+        if (texto[inicio..fim].Trim().Length > 0) return texto;
+
+        var separa = fim < texto.Length && texto[fim] != '\n';
+        return texto[..inicio] + " " + valor + (separa ? " " : "") + texto[fim..];
     }
 
     /// <summary>

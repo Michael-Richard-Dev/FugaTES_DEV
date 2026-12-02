@@ -247,7 +247,13 @@ public sealed class RemessaSdWorker(
 
     private async Task<bool> TextoAsync(DevolutivaSdLinha pesagem, string numero, CancellationToken ct)
     {
-        var complemento = MapeadorTextoNfeSd.LerComplemento(pesagem.PayloadJson);
+        // O PROTOCOLO NAO VEM DO GUARDIAN, vem do nosso registro: a devolutiva traz a ordem e a
+        // linha, e o numero do protocolo e o que o Guardian nos devolveu quando o pre-cadastro
+        // daquela linha foi criado. Por isso ele entra aqui, e nao em LerComplemento.
+        var complemento = MapeadorTextoNfeSd.LerComplemento(pesagem.PayloadJson) with
+        {
+            Protocolo = pesagem.ProtocoloId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
         if (!complemento.TemAlgo)
         {
             // Sem nada a acrescentar nao ha texto a gravar, e isso nao e falha.

@@ -25,6 +25,15 @@ public static class TextoNfeSd
     public static readonly string[] Rotulos =
     [
         "VENDEDOR:", "BANCO:", "PEDIDO(S):", "Contrato Nro:", "Agendamento:",
+        // O PEDIDO DO CLIENTE tem rotulo PROPRIO, e nao e o "PEDIDO(S):" acima: um e o pedido na
+        // Fuga, o outro e o numero que o cliente da ao mesmo pedido. Os dois aparecem no mesmo
+        // texto, e por isso os dois precisam delimitar espaco - sem este aqui, o espaco de
+        // "PEDIDO(S):" se estenderia por cima da palavra "Cliente".
+        RotuloPedidoCliente,
+        // O rotulo ANINHADO do protocolo, quando o cadastro ja o traz escrito dentro do espaco do
+        // agendamento. Precisa estar aqui para delimitar o espaco de "Agendamento:" - ver
+        // MapeadorTextoNfeSd.PreencherProtocolo, que escolhe entre os dois.
+        RotuloProtocolo, "Número do Protocolo:",
         "Temperatura do CT:", "Temperatura:", "Densidade a 20 C:", "Densidade:",
         "Fator Correcao:", "LAUDO DE CERTIFICACAO:", "Lacres:",
         // "amostras testemunhas", separado. Estava grudado aqui, e o texto do SAP traz com espaco:
@@ -83,12 +92,46 @@ public static class TextoNfeSd
     /// </summary>
     public const string RotuloTestemunha = "N dos envelopes de seguranca das amostras testemunhas:";
 
+    /// <summary>
+    /// O numero do protocolo do Guardian, pedido pelo operador em 02/12/2026 junto com o pedido do
+    /// cliente. Os dois sao os ultimos campos pintados do documento de textos da nota.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// DOIS FORMATOS DE CADASTRO, e os dois foram vistos. O texto da remessa 80003849 traz so
+    /// "Agendamento:" com o espaco vazio ate o fim da linha; o documento da Fuga mostra o
+    /// resultado como "Agendamento: Numero do Protocolo: 198", ou seja, o rotulo aninhado e
+    /// DIGITADO dentro daquele espaco. Entao este rotulo pode ja existir no texto ou nao, e a
+    /// composicao tem de servir aos dois casos - ver MapeadorTextoNfeSd.PreencherProtocolo.
+    /// </para>
+    /// <para>
+    /// A FORMA SEM ACENTO E A CANONICA porque e a que aparece nos textos de verdade; a acentuada
+    /// entra na lista de delimitadores para o caso de alguem cadastrar assim. A comparacao ignora
+    /// caixa, mas NAO ignora acento.
+    /// </para>
+    /// </remarks>
+    public const string RotuloProtocolo = "Numero do Protocolo:";
+
+    /// <summary>
+    /// O pedido do cliente: o numero que o CLIENTE da ao pedido (A_SalesOrderItem.
+    /// PurchaseOrderByCustomer), diferente do "PEDIDO(S):" da Fuga.
+    /// </summary>
+    public const string RotuloPedidoCliente = "PEDIDO(S) Cliente:";
+
     public static readonly string[] RotulosLacre = [RotuloLacre, "Lacre:"];
     public static readonly string[] RotulosTestemunha = [RotuloTestemunha];
     public static readonly string[] RotulosPlaca = [RotuloPlaca, "Placa:"];
     public static readonly string[] RotulosMotorista = [RotuloMotorista, "Motorista:"];
     public static readonly string[] RotulosCpf = [RotuloCpf];
     public static readonly string[] RotulosTransportadora = [RotuloTransportadora];
+
+    /// <summary>O rotulo aninhado do protocolo, nas duas grafias. Ver <see cref="RotuloProtocolo"/>.</summary>
+    public static readonly string[] RotulosProtocolo = [RotuloProtocolo, "Número do Protocolo:"];
+
+    /// <summary>O espaco onde o protocolo entra quando o rotulo aninhado nao existe no cadastro.</summary>
+    public const string RotuloAgendamento = "Agendamento:";
+
+    public static readonly string[] RotulosPedidoCliente = [RotuloPedidoCliente];
 
     /// <summary>
     /// Transportadora, pedida pelo operador em 05/11/2026. Diferente dos quatro acima, este
@@ -110,12 +153,19 @@ public sealed record ComplementoTextoNfeSd(
     // Transportadora, pedida em 05/11/2026: CODIGO E NOME, os dois no mesmo rotulo proprio -
     // "14300001 - Transporte Jabuti". O Guardian manda os dois campos separados.
     string? TransportadoraCodigo = null,
-    string? TransportadoraNome = null)
+    string? TransportadoraNome = null,
+    // Protocolo do Guardian e pedido do cliente, pedidos em 02/12/2026. NAO vem da balanca como os
+    // de cima: o protocolo e nosso - esta no registro de protocolos do SD - e o pedido do cliente e
+    // da ordem de venda. Por isso quem compoe os passa explicitamente, em vez de sairem do payload
+    // do Guardian (que traz, destes, apenas a ordem e a linha).
+    string? Protocolo = null,
+    string? PedidoCliente = null)
 {
     public bool TemAlgo => !string.IsNullOrWhiteSpace(Lacre) || !string.IsNullOrWhiteSpace(Placa)
         || !string.IsNullOrWhiteSpace(Motorista) || !string.IsNullOrWhiteSpace(Cpf)
         || !string.IsNullOrWhiteSpace(PlacaCarreta) || !string.IsNullOrWhiteSpace(Transportadora)
-        || !string.IsNullOrWhiteSpace(Testemunha);
+        || !string.IsNullOrWhiteSpace(Testemunha)
+        || !string.IsNullOrWhiteSpace(Protocolo) || !string.IsNullOrWhiteSpace(PedidoCliente);
 
     /// <summary>
     /// A transportadora como vai para o texto: "codigo - nome". So um deles, vai sozinho - perder

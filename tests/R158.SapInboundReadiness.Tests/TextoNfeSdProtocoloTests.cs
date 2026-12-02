@@ -1,0 +1,124 @@
+using FugaTES.Aplicacao.Modelos.Sd;
+using FugaTES.Aplicacao.Servicos.Sd;
+
+namespace R158.SapInboundReadiness.Tests;
+
+/// <summary>
+/// O numero do protocolo e o pedido do cliente no texto ZNFE, pedidos pelo operador em
+/// 02/12/2026 com o documento "TEXTOS NOTAS FISCAIS".
+/// </summary>
+/// <remarks>
+/// <para>
+/// O QUE ESTES TESTES PROTEGEM e a diferenca entre os dois campos novos e os seis da balanca:
+/// estes NAO VAO AO FIM do texto quando nao acham o seu rotulo. O rotulo ausente nao e falta de
+/// espaco - e o fluxo dizendo que aquela nota nao leva aquele campo. No documento da Fuga, a
+/// exportacao indireta e o unico bloco sem linha de agendamento, e acido graxo e borra sao os
+/// unicos sem pedido do cliente.
+/// </para>
+/// <para>
+/// Acrescentar a linha ao fim nesses casos poria, numa nota fiscal, um campo que o modelo daquele
+/// fluxo nao preve - e ninguem reportaria isso como defeito: a nota simplesmente sairia com uma
+/// linha a mais.
+/// </para>
+/// </remarks>
+public sealed class TextoNfeSdProtocoloTests
+{
+    /// <summary>Texto real da remessa 80003849: so "Agendamento:", sem o rotulo aninhado.</summary>
+    private const string ComAgendamento =
+        "VENDEDOR: BIOFUGA BANCO: ABC BANCO\n"
+        + "PEDIDO(S):01.1112.25\n"
+        + "Contrato Nro: 01.1112.25 Agendamento:\n"
+        + "Placas:";
+
+    /// <summary>Cadastro que ja traz o rotulo aninhado, como o documento da Fuga mostra a nota.</summary>
+    private const string ComRotuloAninhado =
+        "VENDEDOR: BIOFUGA BANCO: ITAU - MARAU\n"
+        + "Agendamento: Numero do Protocolo:\n"
+        + "PLACAS:";
+
+    /// <summary>Exportacao indireta: nao ha linha de agendamento nenhuma.</summary>
+    private const string SemAgendamento =
+        "VENDEDOR: BIOFUGA\n"
+        + "BANCO: CARTEIRA\n"
+        + "PEDIDO(S) Cliente:\n"
+        + "PLACAS:\n"
+        + "MOTORISTA: CPF:";
+
+    [Fact]
+    public void Sem_o_rotulo_aninhado_o_protocolo_entra_no_espaco_do_agendamento()
+    {
+        var final = MapeadorTextoNfeSd.Compor(ComAgendamento, new(Protocolo: "198"));
+        Assert.Contains("Agendamento: Numero do Protocolo: 198", final, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Com_o_rotulo_aninhado_entra_so_o_numero()
+    {
+        var final = MapeadorTextoNfeSd.Compor(ComRotuloAninhado, new(Protocolo: "198"));
+        Assert.Contains("Numero do Protocolo: 198", final, StringComparison.Ordinal);
+        // E uma vez so: o rotulo nao e reescrito dentro do espaco que ja o tem.
+        Assert.Equal(1, Vezes(final, "Numero do Protocolo:"));
+    }
+
+    [Fact]
+    public void Sem_agendamento_o_protocolo_nao_entra_nem_vai_ao_fim()
+    {
+        var final = MapeadorTextoNfeSd.Compor(SemAgendamento, new(Protocolo: "198"));
+        Assert.DoesNotContain("198", final, StringComparison.Ordinal);
+        Assert.DoesNotContain("Protocolo", final, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Agendamento_ja_preenchido_pela_ordem_nao_e_tocado()
+    {
+        const string jaTem = "Contrato Nro: 01.1112.25 Agendamento: combinado com o cliente\nPlacas:";
+        var final = MapeadorTextoNfeSd.Compor(jaTem, new(Protocolo: "198"));
+        Assert.Contains("Agendamento: combinado com o cliente", final, StringComparison.Ordinal);
+        Assert.DoesNotContain("198", final, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pedido_do_cliente_entra_no_rotulo_proprio_e_nao_no_da_Fuga()
+    {
+        const string dosDois = "PEDIDO(S):01.1112.25 PEDIDO(S) Cliente:\nPlacas:";
+        var final = MapeadorTextoNfeSd.Compor(dosDois, new(PedidoCliente: "TESTE MICHAEL"));
+        Assert.Contains("PEDIDO(S) Cliente: TESTE MICHAEL", final, StringComparison.Ordinal);
+        // O pedido da Fuga, que ja vinha preenchido, continua como estava.
+        Assert.Contains("PEDIDO(S):01.1112.25", final, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sem_o_rotulo_do_pedido_do_cliente_o_valor_nao_vai_ao_fim()
+    {
+        var final = MapeadorTextoNfeSd.Compor(ComAgendamento, new(PedidoCliente: "TESTE MICHAEL"));
+        Assert.DoesNotContain("TESTE MICHAEL", final, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Os seis campos da balanca continuam indo ao fim quando nao acham rotulo - a regra 3 nao
+    /// mudou para eles. Este teste existe para a distincao nao se perder numa limpeza futura.
+    /// </summary>
+    [Fact]
+    public void Os_campos_da_balanca_continuam_indo_ao_fim()
+    {
+        var final = MapeadorTextoNfeSd.Compor("VENDEDOR: BIOFUGA\n", new(Lacre: "77881"));
+        Assert.EndsWith("Lacres: 77881", final, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Protocolo e pedido do cliente sozinhos JA SAO "algo a acrescentar": antes de 02/12/2026 uma
+    /// pesagem sem lacre, placa, motorista nem CPF era recusada com SD_TEXTO_SEM_COMPLEMENTO, e
+    /// agora ela pode ter protocolo a gravar.
+    /// </summary>
+    [Fact]
+    public void Protocolo_sozinho_conta_como_complemento()
+        => Assert.True(new ComplementoTextoNfeSd(Protocolo: "198").TemAlgo);
+
+    private static int Vezes(string texto, string trecho)
+    {
+        var n = 0;
+        for (var i = texto.IndexOf(trecho, StringComparison.Ordinal); i >= 0;
+             i = texto.IndexOf(trecho, i + trecho.Length, StringComparison.Ordinal)) n++;
+        return n;
+    }
+}
