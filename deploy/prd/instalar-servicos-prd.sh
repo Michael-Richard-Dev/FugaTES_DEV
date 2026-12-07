@@ -68,7 +68,14 @@ REL_MT="${REL_MT:-$REL_RAIZ/FugaTES.HostIntegracao}"
 
 ENV_PRD="${ENV_PRD:-$DIR_PADRAO}"
 UNIDADES="${UNIDADES:-/etc/systemd/system}"
-USUARIO_SERVICO="${USUARIO_SERVICO:-michael}"
+# A CONTA DE SERVICO E DEDICADA, E NAO A DO OPERADOR.
+#
+# Isto era "michael" ate 07/12/2026, e nasceu errado. As tres unidades do QAS na vm-fugatesbio
+# rodam como fugates-http; so as do PRD rodavam como a conta de login do operador - que esta no
+# grupo sudo. Um servico de producao exposto numa porta HTTP nao roda com privilegio de
+# administrador, e nao escreve no home de ninguem. O nome tem de ser o mesmo do QAS, porque a
+# conferir-paridade-ambientes compara os dois lados.
+USUARIO_SERVICO="${USUARIO_SERVICO:-fugates-http}"
 
 # ------------------------------------------------------------------------ o que para o script
 
@@ -215,6 +222,15 @@ mostrar_estado() {
   echo "  receptor ......... porta $PORTA_RECEPTOR     banco $BANCO / $PAPEL_ACM"
   echo "  motor do SD ...... banco $BANCO / $PAPEL_SD"
   echo "  rota de retorno .. $ROTA_RETORNO_SD"
+  if id -u "$USUARIO_SERVICO" >/dev/null 2>&1; then
+    if id -nG "$USUARIO_SERVICO" 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+      echo "  conta ............ $USUARIO_SERVICO NO GRUPO SUDO - o preparar vai recusar"
+    else
+      echo "  conta ............ $USUARIO_SERVICO (uid $(id -u "$USUARIO_SERVICO")), fora do sudo"
+    fi
+  else
+    echo "  conta ............ $USUARIO_SERVICO ainda nao existe - o preparar cria"
+  fi
   if [ -z "$SAP_CLI" ] && [ -z "$SAP_URL" ]; then
     echo "  par SAP .......... AUSENTE, de proposito (AmbientesSap.AguardandoPar)"
   else
@@ -316,6 +332,20 @@ preparar)
   echo "marca ... $MARCA"
   echo
 
+  # A CONTA DE SERVICO EXISTE ANTES DA RELEASE, senao a unidade falha no primeiro restart com
+  # "Failed to determine user credentials" - erro que nao diz que falta criar o usuario. Conta de
+  # sistema: sem senha, sem shell, sem home. Nada roda como o operador.
+  echo "== conta de servico"
+  if id -u "$USUARIO_SERVICO" >/dev/null 2>&1; then
+    echo "   $USUARIO_SERVICO ja existe (uid $(id -u "$USUARIO_SERVICO"))"
+  else
+    useradd --system --no-create-home --shell /usr/sbin/nologin "$USUARIO_SERVICO"
+    echo "   $USUARIO_SERVICO criado (uid $(id -u "$USUARIO_SERVICO")), sem shell e sem home"
+  fi
+  if id -nG "$USUARIO_SERVICO" 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+    parar "$USUARIO_SERVICO esta no grupo sudo. Uma conta de servico de producao nao pode estar."
+  fi
+
   # O ESTADO ANTERIOR FICA ONDE ESTA. preparar nao mexe em unidade nem reinicia nada: ele so monta
   # a release nova ao lado da que roda, para o aplicar poder trocar - e poder voltar.
   echo "== desempacotando"
@@ -338,6 +368,16 @@ preparar)
       chmod 755 "$destino/FugaTES.HostIntegracao"
       echo "   apphost executavel: $(stat -c '%a' "$destino/FugaTES.HostIntegracao")"
     fi
+
+    # O DONO DOS ARQUIVOS E A CONTA DE SERVICO, e nao o que veio dentro do tar.
+    #
+    # tar -xzf como root preserva o dono gravado no arquivo. Os pacotes sao montados no Windows,
+    # onde nao ha uid de Linux: medido em 07/12/2026, a release nasceu com uid 197609, que nao
+    # existe nesta maquina. Os modos 644/755 deixam o servico ler de qualquer jeito, entao isso
+    # nao quebra nada hoje e por isso passaria batido - mas um dono inexistente no diretorio de
+    # producao e so divida.
+    chown -R "$USUARIO_SERVICO" "$destino"
+    echo "   dono: $(stat -c '%U' "$destino")"
   done
 
   echo "== modelos de ambiente"
