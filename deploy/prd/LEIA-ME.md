@@ -36,12 +36,35 @@ entrar, o nome `PRD` tem de sair de `AguardandoPar` na mesma mudança — o test
 
 ### 1. O cluster PostgreSQL (nesta máquina, ainda não instalado)
 
+O `postgresql-18` **não existe nos repositórios do Ubuntu 24.04** — medido na
+`vmfugatesprodfbc` em 07/12/2026: `apt-cache policy postgresql-18` não devolve candidato
+nenhum. Instalar direto dá um `Unable to locate package`, que se lê como erro de digitação
+e é falta de repositório. O PGDG tem de entrar antes, e é dele que vem o 18.6 que a
+`vm-fugatesbio` roda hoje.
+
 ```
 sudo apt-get update
+sudo apt-get install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
 sudo apt-get install -y postgresql-18
 sudo -u postgres psql -c 'show server_version'
 sudo -u postgres pg_lsclusters
 ```
+
+### 1-A. O runtime do .NET (nesta máquina, ainda não instalado)
+
+Vem do próprio Ubuntu, do `noble-updates` — **não precisa do repositório da Microsoft**.
+O `aspnetcore-runtime-10.0` arrasta o `dotnet-runtime-10.0` e o `dotnet-host-10.0`, que é
+quem põe o `/usr/bin/dotnet` que a unidade do receptor chama pelo caminho absoluto.
+
+```
+sudo apt-get install -y aspnetcore-runtime-10.0
+dotnet --list-runtimes
+```
+
+A `vm-fugatesbio` roda `10.0.15-0ubuntu1~24.04.1` nos dois runtimes. Confira que a versão
+daqui é a mesma antes de seguir: os binários são *framework-dependent*, logo é o runtime
+da máquina que decide, e não o pacote.
 
 Os scripts **não fixam a porta**: eles procuram cluster na 5433 e na 5432, e se houver dúvida param
 pedindo `PORTA=`. Os quatro ambientes de homologação moram na 5433; o `apt` instala na 5432. Repetir
