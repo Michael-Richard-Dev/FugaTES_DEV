@@ -146,26 +146,112 @@ public sealed class ToledoSapHttpTransport:IDisposable
 }
 
 // This is an adapter around MotorIntegracaoServico.ExecutarPorIdAsync, never its global polling cycle.
-public sealed class ToledoSapReturnWorker(IServiceScopeFactory factory,ToledoSapAdmissionWindow window):BackgroundService
+/// <summary>
+/// O laco que recupera leases e despacha os retornos admitidos.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A QUEDA DO BANCO NAO DERRUBA MAIS O RECEPTOR, e e por isso que este laco tem duas voltas em
+/// vez de uma. Em 02/12/2026, as 06:31:18 UTC, o PostgreSQL encerrou as conexoes
+/// (57P01, "terminating connection due to administrator command"). A excecao subiu por
+/// <c>ExecuteAsync</c>, o BackgroundService faltou e o
+/// <c>HostOptions.BackgroundServiceExceptionBehavior</c>, que vale <c>StopHost</c> por padrao
+/// desde o .NET 6, DERRUBOU O HOST INTEIRO - inclusive o endpoint HTTP que recebe as pesagens do
+/// Guardian e que nao tem relacao nenhuma com este worker.
+/// </para>
+/// <para>
+/// E FICOU ASSIM 31 HORAS. Depois do StopHost o processo encerra limpo, com codigo 0, entao para
+/// o systemd o servico cumpriu o trabalho e terminou: um <c>Restart=on-failure</c> nao traria de
+/// volta, porque falha nao houve. Os tres receptores da VM - DEV110, QAS110 e QAS130 - morreram
+/// no mesmo segundo, 24s depois de subirem, pelo mesmo reinicio de banco. A pesagem da ordem 235
+/// bateu num 502 do nginx no dia seguinte.
+/// </para>
+/// <para>
+/// SO A QUEDA DE CONEXAO E RETENTADA. Erro de permissao, de esquema ou de regra continua subindo
+/// e derrubando o host como antes: esses nao passam com o tempo, e um laco que os engole viraria
+/// um servico "no ar" que nao processa nada - que e pior do que um servico parado, porque ninguem
+/// vai olhar.
+/// </para>
+/// <para>
+/// O LOCK E RETOMADO A CADA RECONEXAO. O <c>pg_advisory_lock</c> mora na conexao e morre com ela;
+/// reabrir sem pedi-lo de novo abriria espaco para dois iniciadores ao mesmo tempo.
+/// </para>
+/// </remarks>
+public sealed class ToledoSapReturnWorker(IServiceScopeFactory factory,ToledoSapAdmissionWindow window,ILogger<ToledoSapReturnWorker> log):BackgroundService
 {
+    private static readonly TimeSpan EsperaInicial=TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan EsperaMaxima=TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Se o erro e o banco tendo ido embora - e nao algo que vai doer de novo igual na proxima
+    /// tentativa.
+    /// <para>
+    /// Pela CLASSE do SQLSTATE, nao por uma lista de codigos: 08 e falha de conexao, 57 e
+    /// intervencao do operador (57P01 encerramento administrativo, 57P02 queda do servidor,
+    /// 57P03 ainda subindo) e 53300 e o servidor sem conexoes sobrando. Um
+    /// <c>NpgsqlException</c> que nao traz SQLSTATE nem chegou a falar com o servidor - socket
+    /// recusado, nome que nao resolve -, e tambem e queda.
+    /// </para>
+    /// </summary>
+    public static bool EhQuedaDoBanco(Exception erro)=>erro switch
+    {
+        PostgresException pg=>pg.SqlState.StartsWith("08",StringComparison.Ordinal)
+            ||pg.SqlState.StartsWith("57",StringComparison.Ordinal)
+            ||pg.SqlState=="53300",
+        NpgsqlException=>true,
+        _=>false,
+    };
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while(!stoppingToken.IsCancellationRequested&&DateTimeOffset.UtcNow<window.InicioUtc)await Task.Delay(500,stoppingToken);
         await using var scope=factory.CreateAsyncScope();
         var db=scope.ServiceProvider.GetRequiredKeyedService<NpgsqlDataSource>(ToledoCallbackComposition.DataSourceKey);
-        await using var exclusive=await db.OpenConnectionAsync(stoppingToken);
-        await using(var gate=new NpgsqlCommand("select pg_try_advisory_lock(165165,2801);",exclusive))
-            if(await gate.ExecuteScalarAsync(stoppingToken) is not true)return; // No competing initiator.
+
+        NpgsqlConnection? exclusive=null;
+        var espera=EsperaInicial;
+
         while(!stoppingToken.IsCancellationRequested)
         {
-            await ToledoSapLeaseRecovery.RecuperarAsync(db,window,stoppingToken);
-            if(!window.ContinuoAutorizado&&DateTimeOffset.UtcNow>=window.FimUtc)
+            try
             {
-                if(DateTimeOffset.UtcNow>=window.FimUtc.AddSeconds(100))return;
-                await Task.Delay(1000,stoppingToken);continue; // Metadata recovery only; NO business dispatch after the window.
+                exclusive=await db.OpenConnectionAsync(stoppingToken);
+                await using(var gate=new NpgsqlCommand("select pg_try_advisory_lock(165165,2801);",exclusive))
+                    if(await gate.ExecuteScalarAsync(stoppingToken) is not true)return; // No competing initiator.
+                // Reconectou E tomou o lock: a conta da espera recomeca. Sem isto, uma queda de
+                // manha deixaria a espera no teto pelo resto do dia.
+                espera=EsperaInicial;
+                while(!stoppingToken.IsCancellationRequested)
+                {
+                    await ToledoSapLeaseRecovery.RecuperarAsync(db,window,stoppingToken);
+                    if(!window.ContinuoAutorizado&&DateTimeOffset.UtcNow>=window.FimUtc)
+                    {
+                        if(DateTimeOffset.UtcNow>=window.FimUtc.AddSeconds(100))return;
+                        await Task.Delay(1000,stoppingToken);continue; // Metadata recovery only; NO business dispatch after the window.
+                    }
+                    await ProcessOneAsync();
+                }
+                return;
             }
-            await ProcessOneAsync();
+            catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){return;}
+            catch(Exception erro) when(EhQuedaDoBanco(erro))
+            {
+                log.LogWarning(erro,
+                    "TOLEDO_SAP_RETORNO_BANCO_CAIU: reconectando em {Espera}s. O receptor HTTP continua no ar.",
+                    espera.TotalSeconds);
+            }
+            finally
+            {
+                if(exclusive is not null){await exclusive.DisposeAsync();exclusive=null;}
+            }
+
+            // So se chega aqui pelo catch da queda de conexao: o caminho feliz e os outros erros
+            // saem pelo return ou propagam.
+            try{await Task.Delay(espera,stoppingToken);}
+            catch(OperationCanceledException){return;}
+            espera=espera>=EsperaMaxima?EsperaMaxima:TimeSpan.FromTicks(Math.Min(espera.Ticks*2,EsperaMaxima.Ticks));
         }
+
         async Task ProcessOneAsync()
         {
             const string sql="""
