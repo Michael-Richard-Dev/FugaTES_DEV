@@ -385,8 +385,11 @@ preparar)
     # existe nesta maquina. Os modos 644/755 deixam o servico ler de qualquer jeito, entao isso
     # nao quebra nada hoje e por isso passaria batido - mas um dono inexistente no diretorio de
     # producao e so divida.
-    chown -R "$USUARIO_SERVICO" "$destino"
-    echo "   dono: $(stat -c '%U' "$destino")"
+    # USUARIO E GRUPO, nao so o usuario. "chown -R nome" deixa o GRUPO como estava, e o grupo que
+    # veio no tar e o gid do Windows: medido em 07/12/2026, a release ficou fugates-http:UNKNOWN
+    # depois do primeiro chown, que e metade do conserto.
+    chown -R "$USUARIO_SERVICO:$USUARIO_SERVICO" "$destino"
+    echo "   dono: $(stat -c '%U:%G' "$destino")"
   done
 
   echo "== modelos de ambiente"
