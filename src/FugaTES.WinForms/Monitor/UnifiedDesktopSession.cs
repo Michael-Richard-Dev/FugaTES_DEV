@@ -129,6 +129,19 @@ public sealed class UnifiedDesktopSession:IDisposable
     {
         try
         {
+            var current=GetReader();
+            var form=new FrmMonitorMvp(new MonitorOperacionalConsulta(current),current.PreviewSource,lerAcm:current.DetalharAcmAsync,
+                leituraExportada:true,estadoFonte:()=>current.Connection.Display,protocolClient:current)
+                {Text=Runtime.AmbienteDesktop.Titulo(profile.UnifiedDatabaseReadback?"Monitor ACM — POSTGRESQL REAL — SOMENTE LEITURA":"Monitor ACM — POSTGRESQL REAL / GUARDIAN SIMULADO — SOMENTE LEITURA")};
+            void Refresh(){if(!form.IsDisposed&&form.IsHandleCreated)form.BeginInvoke(async()=>await form.RefreshReadbackAsync());}
+            RetryChanged+=Refresh;form.FormClosed+=(_,_)=>RetryChanged-=Refresh;return form;
+        }
+        catch
+        {
+            return new(new MonitorOperacionalConsulta(new Unavailable()),Runtime.AmbienteDesktop.Nome+" — readback físico indisponível; binding privado requerido")
+                {Text=Runtime.AmbienteDesktop.Titulo("Monitor ACM — LEITURA FÍSICA NÃO DISPONÍVEL")};
+        }
+    }
     /// <summary>
     /// Quem confere o login desta instalacao: o BANCO do FugaTES, direto.
     /// </summary>
@@ -165,19 +178,6 @@ public sealed class UnifiedDesktopSession:IDisposable
         // Nao ha try/catch aqui porque o AutenticadorUsuarioBanco nao lanca: ele devolve o MOTIVO
         // na mensagem, que e o que o operador precisa ler para saber o que falta.
         return new Seguranca.AutenticadorUsuarioBanco();
-    }
-            var current=GetReader();
-            var form=new FrmMonitorMvp(new MonitorOperacionalConsulta(current),current.PreviewSource,lerAcm:current.DetalharAcmAsync,
-                leituraExportada:true,estadoFonte:()=>current.Connection.Display,protocolClient:current)
-                {Text=Runtime.AmbienteDesktop.Titulo(profile.UnifiedDatabaseReadback?"Monitor ACM — POSTGRESQL REAL — SOMENTE LEITURA":"Monitor ACM — POSTGRESQL REAL / GUARDIAN SIMULADO — SOMENTE LEITURA")};
-            void Refresh(){if(!form.IsDisposed&&form.IsHandleCreated)form.BeginInvoke(async()=>await form.RefreshReadbackAsync());}
-            RetryChanged+=Refresh;form.FormClosed+=(_,_)=>RetryChanged-=Refresh;return form;
-        }
-        catch
-        {
-            return new(new MonitorOperacionalConsulta(new Unavailable()),Runtime.AmbienteDesktop.Nome+" — readback físico indisponível; binding privado requerido")
-                {Text=Runtime.AmbienteDesktop.Titulo("Monitor ACM — LEITURA FÍSICA NÃO DISPONÍVEL")};
-        }
     }
     public FrmContratosAcm CreateContracts()=>CreateContractsScoped(null);
     public FrmContratosAcm CreateContracts(Guid integrationId)=>CreateContractsScoped(integrationId);
