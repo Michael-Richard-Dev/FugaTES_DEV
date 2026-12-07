@@ -56,6 +56,8 @@ public static class MmRetryPolicyFile
   (AmbientesBanco.Qas120,"/run/credentials/fugates-mm-qas-purchase-orders.service","/home/michael/.fugates-mm-qas/config/retry-policy.json","/etc/fugates/qas120/mm-runtime.json","/var/lib/fugates-mm-qas"),
   (AmbientesBanco.Qas130,"/run/credentials/fugates-mm-qas130-purchase-orders.service","/home/michael/.fugates-mm-qas130/config/retry-policy.json","/etc/fugates/qas130/mm-runtime.json","/var/lib/fugates-mm-qas130"),
   (AmbientesBanco.Qas110,"/run/credentials/fugates-mm-qas110-purchase-orders.service","/home/michael/.fugates-mm-qas110/config/retry-policy.json","/etc/fugates/qas110/mm-runtime.json","/var/lib/fugates-mm-qas110"),
+  // Producao, 07/12/2026. O sufixo e "-prd", seguindo o nome do ambiente, como nos tres de QAS.
+  (AmbientesBanco.Prd,"/run/credentials/fugates-mm-prd-purchase-orders.service","/home/michael/.fugates-mm-prd/config/retry-policy.json","/etc/fugates/prd/mm-runtime.json","/var/lib/fugates-mm-prd"),
  ];
  static (AmbienteBanco Ambiente,string Runtime,string Politica,string ConfigJson,string Observacao) Caminho(AmbienteBanco ambiente)
   =>Array.Find(Caminhos,c=>c.Ambiente==ambiente) is {Ambiente:not null} achado?achado
@@ -80,7 +82,7 @@ public static class MmRetryPolicyFile
    &&(directory==(UnixFileMode.UserRead|UnixFileMode.UserExecute)||directory==(UnixFileMode.UserRead|UnixFileMode.UserExecute|UnixFileMode.GroupRead|UnixFileMode.GroupExecute));
  static byte[] Read(string path,int limit,AmbienteBanco ambiente)
  {
-  if(!OperatingSystem.IsLinux()||Environment.MachineName!="vm-fugatesbio"||!Path.IsPathFullyQualified(path))throw new InvalidOperationException("MM_RETRY_PRIVATE_HOST_REQUIRED");
+  if(!OperatingSystem.IsLinux()||!MaquinasAprovadas.EhMaquinaDe(ambiente,Environment.MachineName)||!Path.IsPathFullyQualified(path))throw new InvalidOperationException("MM_RETRY_PRIVATE_HOST_REQUIRED");
   var file=new FileInfo(path);if(!file.Exists||file.Length is <=0||file.Length>limit)throw new InvalidOperationException("MM_RETRY_PRIVATE_FILE_INVALID");
   var directory=RuntimeDirectoryFor(ambiente);var runtime=path==directory+"/mm-retry-policy";
   if(runtime&&!ApprovedRuntimeScope(path,Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY"),File.GetUnixFileMode(path),File.GetUnixFileMode(directory),file.LinkTarget is not null||(file.Attributes&FileAttributes.ReparsePoint)!=0,ambiente))throw new InvalidOperationException("MM_RETRY_RUNTIME_SCOPE_REJECTED");

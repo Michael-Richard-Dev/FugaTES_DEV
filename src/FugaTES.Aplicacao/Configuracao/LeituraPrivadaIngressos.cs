@@ -60,7 +60,10 @@ public static class LeituraPrivadaIngressos
     public static readonly LeituraPrivadaIngresso Qas110 =
         new("QAS110", "FUGATES-UNIFIED-POSTGRESQL-QAS110", 18768);
 
-    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
+    public static readonly LeituraPrivadaIngresso Prd =
+        new("PRD", "FUGATES-UNIFIED-POSTGRESQL-PRD", 18770);
+
+    public static readonly LeituraPrivadaIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     /// <summary>O canal deste par, ou nulo quando a frase não é a daquele ambiente.</summary>
     public static LeituraPrivadaIngresso? Por(string? ambiente, string? aprovacao)

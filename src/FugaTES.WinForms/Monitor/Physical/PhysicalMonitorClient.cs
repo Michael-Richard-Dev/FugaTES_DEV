@@ -1,5 +1,7 @@
 using FugaTES.Aplicacao.Configuracao;
 using System.Text.Json;
+using FugaTES.Aplicacao.Transportadoras.Catalogo;
+using FugaTES.Aplicacao.Emissores.Catalogo;
 using System.Net.Http.Json;
 using FugaTES.Aplicacao.Consultas.Monitor;
 using FugaTES.Persistencia.Consultas.Monitor;
@@ -10,7 +12,7 @@ using FugaTES.Persistencia.Consultas.UnifiedDev;
 namespace R165AL.Desktop;
 
 // Read connector only. Guardian credentials, adapters and write routes stay off Windows.
-public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAcmReadRepository, IGuardianProtocolClient, FugaTES.Aplicacao.Consultas.RecebimentosToledo.IRecebimentosToledoReadRepository, FugaTES.Aplicacao.Consultas.RecebimentosToledo.IToledoSapJsonReadRepository, IDisposable
+public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAcmReadRepository, IGuardianProtocolClient, FugaTES.Aplicacao.Consultas.RecebimentosToledo.IRecebimentosToledoReadRepository, FugaTES.Aplicacao.Consultas.RecebimentosToledo.IToledoSapJsonReadRepository, ICarrierCatalogReadClient, IEmitterCatalogReadClient, IDisposable
 {
     private readonly HttpClient http;
     private readonly PilotPlan plan;
@@ -142,7 +144,7 @@ public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAc
         try { FugaTES.Infraestrutura.Mm.MmFileSnapshotStore.Validate(view.Snapshot); }
         catch(Exception error) when(error is InvalidOperationException or System.Text.Json.JsonException or ArgumentException or NullReferenceException)
         { throw new PhysicalConnectionException("MM_VM_OBSERVATION_DOCUMENT_REJECTED",resourceOnly:true); }
-        if(AmbientesSap.Por(view.Snapshot.Origin,view.Snapshot.Client)?.Nome!=ambiente.Nome||view.Provenance!="VM_SNAPSHOT_NOT_JOURNAL"||view.Snapshot.RuntimeMode!="VM"||view.Snapshot.Host!="vm-fugatesbio"||view.Snapshot.IntervalSeconds!=180||view.ReadAtUtc>DateTimeOffset.UtcNow.AddSeconds(5)||DateTimeOffset.UtcNow-view.ReadAtUtc>TimeSpan.FromSeconds(30))
+        if(AmbientesSap.Por(view.Snapshot.Origin,view.Snapshot.Client)?.Nome!=ambiente.Nome||view.Provenance!="VM_SNAPSHOT_NOT_JOURNAL"||view.Snapshot.RuntimeMode!="VM"||!MaquinasAprovadas.EhMaquinaDe(ambiente,view.Snapshot.Host)||view.Snapshot.IntervalSeconds!=180||view.ReadAtUtc>DateTimeOffset.UtcNow.AddSeconds(5)||DateTimeOffset.UtcNow-view.ReadAtUtc>TimeSpan.FromSeconds(30))
             throw new PhysicalConnectionException("MM_VM_OBSERVATION_SCOPE_REJECTED",resourceOnly:true);
         return view;
     }
@@ -173,15 +175,74 @@ public sealed class PhysicalMonitorClient : IMonitorReadRepository, IContratosAc
         if(data.Original.ReciboId!=reciboId)throw new InvalidOperationException("TOLEDO_READ_FOREIGN_RECEIPT");
         return data;
     }
+    Task<CarrierCatalogSnapshot> ICarrierCatalogReadClient.ReadAsync(CancellationToken ct)=>ReadCarrierCatalogAsync(ct);
+    public async Task<CarrierCatalogSnapshot> ReadCarrierCatalogAsync(CancellationToken ct)
+    {
+        RequireCarrierCatalogScope();
+        var snapshot=await ReadUnifiedAsync<CarrierCatalogSnapshot>("carriers",null,ct);
+        if(snapshot.Environment!="QAS130"||snapshot.SapOrigin!=AmbientesSap.Qas130.Origem||snapshot.SapClient!="130"||snapshot.IntervalSeconds!=180)
+            throw new PhysicalConnectionException("CARRIER_CATALOG_SCOPE_REJECTED",resourceOnly:true);
+        return snapshot;
+    }
+    public async Task<CarrierCatalogRow?> ReadDetailAsync(string businessPartner,CancellationToken ct)
+    {
+        RequireCarrierCatalogScope();
+        if(string.IsNullOrEmpty(businessPartner)||businessPartner.Length>10||!businessPartner.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-'))
+            throw new ArgumentException("CARRIER_BP_INVALID",nameof(businessPartner));
+        var row=await ReadUnifiedAsync<CarrierCatalogRow?>("carrier-detail",businessPartner,ct,allowNull:true);
+        if(row is not null&&row.BusinessPartner!=businessPartner)throw new PhysicalConnectionException("CARRIER_DETAIL_IDENTITY_MISMATCH",resourceOnly:true);
+        return row;
+    }
+    Task<EmitterCatalogSnapshot> IEmitterCatalogReadClient.ReadAsync(CancellationToken ct)=>ReadEmitterCatalogAsync(ct);
+    public async Task<EmitterCatalogSnapshot> ReadEmitterCatalogAsync(CancellationToken ct)
+    {
+        RequireEmitterCatalogScope();
+        var snapshot=await ReadUnifiedAsync<EmitterCatalogSnapshot>("emitters",null,ct);
+        if(snapshot.Environment!="QAS130"||snapshot.SapOrigin!=AmbientesSap.Qas130.Origem||snapshot.SapClient!="130"||
+            snapshot.IntervalSeconds!=180||snapshot.Rows is null||snapshot.Rows.Count>10000||
+            snapshot.Rows.Any(r=>r is null||!ValidEmitterBp(r.BusinessPartner))||
+            snapshot.Rows.Select(r=>r.BusinessPartner).Distinct(StringComparer.Ordinal).Count()!=snapshot.Rows.Count)
+            throw new PhysicalConnectionException("EMITTER_CATALOG_SCOPE_REJECTED",resourceOnly:true);
+        if(DateTimeOffset.UtcNow-snapshot.CapturedUtc>TimeSpan.FromMinutes(10))
+            snapshot=snapshot with{WorkerEnabled=false,PublicationEnabled=false,SourceComplete=false,ErrorCode="EMITTER_CATALOG_STALE"};
+        return snapshot;
+    }
+    async Task<EmitterCatalogRow?> IEmitterCatalogReadClient.ReadDetailAsync(string businessPartner,CancellationToken ct)
+    {
+        RequireEmitterCatalogScope();
+        if(!ValidEmitterBp(businessPartner))throw new ArgumentException("EMITTER_BP_INVALID",nameof(businessPartner));
+        var row=await ReadUnifiedAsync<EmitterCatalogRow?>("emitter-detail",businessPartner,ct,allowNull:true);
+        if(row is not null&&row.BusinessPartner!=businessPartner)
+            throw new PhysicalConnectionException("EMITTER_DETAIL_IDENTITY_MISMATCH",resourceOnly:true);
+        return row;
+    }
+    static bool ValidEmitterBp(string? bp)=>bp is {Length:>0 and <=10}&&bp.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-');
+    void RequireEmitterCatalogScope()
+    {
+        if(!unified||ambiente!=AmbientesBanco.Qas130)throw new PhysicalConnectionException("EMITTER_CATALOG_QAS130_REQUIRED",resourceOnly:true);
+    }
+    void RequireCarrierCatalogScope()
+    {
+        if(!unified||ambiente!=AmbientesBanco.Qas130)throw new PhysicalConnectionException("CARRIER_CATALOG_QAS130_REQUIRED",resourceOnly:true);
+    }
+    /// <summary>
+    /// Confere login e senha no banco DESTE ambiente, pela mesma API privada e pelo mesmo tunel de
+    /// todas as leituras. A credencial vai no CORPO, nunca na rota; a resposta traz o veredito e a
+    /// identidade do banco, e <see cref="ReadUnifiedAsync"/> recusa envelope de outro ambiente.
+    /// </summary>
+    public Task<VerificacaoLogin> VerificarLoginAsync(string login,string senha,CancellationToken ct)
+        =>ReadUnifiedAsync<VerificacaoLogin>("login",null,ct,corpo:new{login,senha});
     private sealed record MmReadFailure(string? Scope,string? Code,DevDatabaseIdentity? Identity);
-    async Task<T> ReadUnifiedAsync<T>(string resource,string? selector,CancellationToken ct)
+    async Task<T> ReadUnifiedAsync<T>(string resource,string? selector,CancellationToken ct,bool allowNull=false,object? corpo=null)
     {
         if(!unified)throw new PhysicalConnectionException("UNIFIED_DEV_ROUTE_UNAVAILABLE");
         try
         {
             if(prepareRead is not null)await prepareRead(ct);
             var path="/dev/read/"+resource+(selector is null?"":"?selector="+Uri.EscapeDataString(selector));
-            using var response=await http.GetAsync(path,ct);
+            // Corpo nulo mantem o GET de sempre. Com corpo, vai POST - e so a verificacao de login
+            // manda corpo, justamente para a senha nao andar na rota.
+            using var response=corpo is null?await http.GetAsync(path,ct):await http.PostAsJsonAsync(path,corpo,ct);
             if(response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)throw new PhysicalConnectionException("READ_KEY_REJECTED");
             if(response.StatusCode==System.Net.HttpStatusCode.NotFound)throw new PhysicalConnectionException("UNIFIED_DEV_ROUTE_UNAVAILABLE");
             if(resource=="mm"&&response.StatusCode==System.Net.HttpStatusCode.ServiceUnavailable)

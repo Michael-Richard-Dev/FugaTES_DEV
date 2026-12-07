@@ -68,7 +68,11 @@ public static class UnidadesSystemd
         "QAS110", "fugates-callback-qas110.service", "fugates-sd-protocolo-qas110.service",
         "fugates-acm-manual-retry-qas110.service");
 
-    public static readonly UnidadesDoAmbiente[] Aprovadas = [Dev110, Qas120, Qas130, Qas110];
+    public static readonly UnidadesDoAmbiente Prd = new(
+        "PRD", "fugates-callback-prd.service", "fugates-sd-protocolo-prd.service",
+        "fugates-acm-manual-retry-prd.service");
+
+    public static readonly UnidadesDoAmbiente[] Aprovadas = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     public static readonly IReadOnlyList<string> Receptores =
         [.. Aprovadas.Select(u => u.Receptor)];

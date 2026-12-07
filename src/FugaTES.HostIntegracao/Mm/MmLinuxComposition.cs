@@ -90,7 +90,7 @@ public sealed class MmLinuxRuntime:IAsyncDisposable,IMmGuardianDispatcher
  }
  public static async Task<MmLinuxRuntime> CreateAsync(MmLinuxOptions options,CancellationToken ct)
  {
-  options.Validate();if(!options.Enabled||!OperatingSystem.IsLinux()||Environment.MachineName!="vm-fugatesbio")throw new InvalidOperationException("MM_VM_HOST_REJECTED");
+  options.Validate();if(!options.Enabled||!OperatingSystem.IsLinux()||!MaquinasAprovadas.EhMaquinaDe(options.AmbienteBanco,Environment.MachineName))throw new InvalidOperationException("MM_VM_HOST_REJECTED");
   var dir=MmRetryPolicyFile.RuntimeDirectoryFor(options.AmbienteBanco);
   if(Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY")!=dir)throw new InvalidOperationException("MM_SYSTEMD_SCOPE_REJECTED");
   var retryPolicy=options.MasterdataValidationEnabled?MmRetryPolicyFile.ReadPolicy(dir+"/mm-retry-policy",options.AmbienteBanco):new MmRetryOptions();
@@ -111,7 +111,7 @@ public sealed class MmLinuxRuntime:IAsyncDisposable,IMmGuardianDispatcher
    var store=new MmFileSnapshotStore(options.StateDirectory,ambiente:options.AmbienteSap);
    var records=await new RegistroProtocolosMmPostgreSql(source,options.AmbienteBanco).LerAsync(ct);
    store.Read();
-   store.Write(new(){Origin=options.SapOrigin,Client=options.SapClient,RuntimeMode="VM",Host="vm-fugatesbio",State="MM_NOT_STARTED",GuardianState="MM_GUARDIAN_PRONTO",GuardianCallback=options.CallbackUrl,GuardianRecords=records,RegistryReadUtc=DateTimeOffset.UtcNow});
+   store.Write(new(){Origin=options.SapOrigin,Client=options.SapClient,RuntimeMode="VM",Host=MaquinasAprovadas.Exigir(options.AmbienteBanco.Nome).Host,State="MM_NOT_STARTED",GuardianState="MM_GUARDIAN_PRONTO",GuardianCallback=options.CallbackUrl,GuardianRecords=records,RegistryReadUtc=DateTimeOffset.UtcNow});
    return new(options,source,lease,sap,guardian,store,token,retryPolicy);
   }
   catch{sap?.Dispose();guardian?.Dispose();if(lease is not null)await lease.DisposeAsync();if(source is not null)await source.DisposeAsync();throw;}

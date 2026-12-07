@@ -54,7 +54,16 @@ public static class RotasRetornoSd
     public static readonly RotaRetornoSd Qas110 =
         new("QAS110", "/api/guardian/set26/callback/venda-qas110");
 
-    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120, Qas130, Qas110];
+    /// <summary>
+    /// Producao, na forma LONGA que o QAS110 inaugurou. Este caminho e NOSSO - o do nginx da
+    /// maquina de producao -, e nao do SAP: por isso ele pode ser definido antes de o par SAP
+    /// existir. O que ainda falta e o Guardian apontar para ele, e o guarda compara o caminho byte
+    /// a byte, entao se o combinado com o Guardian for outro, e ESTA linha que muda.
+    /// </summary>
+    public static readonly RotaRetornoSd Prd =
+        new("PRD", "/api/guardian/set26/callback/venda-prd");
+
+    public static readonly RotaRetornoSd[] Aprovadas = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     public static RotaRetornoSd? PorAmbiente(string? nome)
         => nome is null ? null

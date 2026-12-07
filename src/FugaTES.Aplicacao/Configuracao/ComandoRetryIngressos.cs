@@ -47,7 +47,9 @@ public static class ComandoRetryIngressos
     /// </remarks>
     public static readonly ComandoRetryIngresso Qas110 = new("QAS110", 18769);
 
-    public static readonly ComandoRetryIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
+    public static readonly ComandoRetryIngresso Prd = new("PRD", 18771);
+
+    public static readonly ComandoRetryIngresso[] Aprovados = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     /// <summary>
     /// O canal de um ambiente, ou nulo quando o nome nao e de ambiente aprovado.

@@ -71,7 +71,11 @@ public sealed class DiretorioDeEstadoMmTests
     [Fact]
     public void O_diretorio_exigido_e_o_da_tabela()
     {
-        foreach (var banco in AmbientesBanco.Aprovados)
+        // SO OS QUE JA TEM PAR SAP. O Opcoes monta MmLinuxOptions, que exige origem e client, e
+        // o PRD ainda nao tem par (AmbientesSap.AguardandoPar). Isto nao afrouxa o teste: o
+        // caminho de observacao do PRD continua coberto por CaminhosMmPorAmbienteTests, que nao
+        // precisa do SAP. Quando o par produtivo entrar, o PRD cai aqui sozinho.
+        foreach (var banco in AmbientesBanco.Aprovados.Where(b => AmbientesSap.TemPar(b.Nome)))
             Opcoes(banco, MmRetryPolicyFile.ObservationDirectoryFor(banco)).Validate();
     }
 

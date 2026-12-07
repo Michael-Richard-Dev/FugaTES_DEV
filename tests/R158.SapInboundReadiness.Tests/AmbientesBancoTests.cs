@@ -22,12 +22,16 @@ public sealed class AmbientesBancoTests
 {
     /// <summary>
     /// A CONTA E PROPOSITAL: acrescentar ambiente tem de ser ato consciente, nao descuido. Passou
-    /// de dois para tres em 09/11/2026, com o QAS130, e de tres para quatro em 26/11/2026, com o
-    /// QAS110.
+    /// de dois para tres em 09/11/2026, com o QAS130, de tres para quatro em 26/11/2026, com o
+    /// QAS110, e de quatro para cinco em 07/12/2026, com o PRD.
+    ///
+    /// O PRD ENTROU SEM PAR SAP, e a conta aqui nao espera por ele: banco, papeis, portas,
+    /// unidades, rota e maquina sao deste ambiente e existem desde ja. Ver
+    /// AmbientesSap.AguardandoPar.
     /// </summary>
     [Fact]
-    public void Sao_quatro_ambientes_e_nem_um_a_mais()
-        => Assert.Equal(4, AmbientesBanco.Aprovados.Length);
+    public void Sao_cinco_ambientes_e_nem_um_a_mais()
+        => Assert.Equal(5, AmbientesBanco.Aprovados.Length);
 
     /// <summary>
     /// O QAS110 esta na lista COM BANCO E PAPEIS PROPRIOS, e isto nao e redundante com a conta

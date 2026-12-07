@@ -135,7 +135,35 @@ public static class AmbientesBanco
         PapelDesktop: "fugates_qas110_app",
         PapelUsuario: "fugates_qas110_usuario_app");
 
-    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
+    /// <summary>
+    /// Producao, criada em 07/12/2026 em MAQUINA PROPRIA - vmfugatesprodfbc, 192.168.17.237 (ver
+    /// <see cref="MaquinasAprovadas"/>). Primeiro ambiente que nao divide VM com os outros.
+    ///
+    /// ELE ENTRA AQUI ANTES DE TER PAR SAP, e isso e deliberado. O par produtivo (origem e client)
+    /// ainda nao foi publicado pelo time do SAP, entao <see cref="AmbientesSap"/> NAO tem linha de
+    /// PRD - ver <see cref="AmbientesSap.AguardandoPar"/>. O efeito e o desejado: banco, papeis,
+    /// portas, unidades e maquina ja existem e podem ser instalados e conferidos, e qualquer
+    /// caminho que fale com o SAP recusa este ambiente, porque o par dele nao e aprovado. Um
+    /// ambiente de producao que ainda nao alcanca o SAP e exatamente o que se quer enquanto o
+    /// endereco nao esta confirmado.
+    ///
+    /// O NOME NAO CODIFICA O CLIENT, ao contrario dos outros quatro. Nao e descuido: o client
+    /// vive no par SAP, que e justamente o que falta, e renomear depois custaria o banco, os sete
+    /// papeis, as unidades, as rotas do nginx e o campo 1006 do Guardian. Decidido com o operador
+    /// em 07/12/2026.
+    /// </summary>
+    public static readonly AmbienteBanco Prd = new(
+        Nome: "PRD",
+        Banco: "fugates_prd",
+        PapelAcm: "fugates_prd_acm_app",
+        PapelSd: "fugates_prd_sd_app",
+        PapelLeitura: "fugates_prd_read_app",
+        PapelSapInbound: "fugates_prd_sap_inbound_app",
+        PapelMm: "fugates_prd_mm_app",
+        PapelDesktop: "fugates_prd_app",
+        PapelUsuario: "fugates_prd_usuario_app");
+
+    public static readonly AmbienteBanco[] Aprovados = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     /// <summary>
     /// O ambiente deste par, entre os que o chamador ACEITA - e nulo quando o par nao e de nenhum

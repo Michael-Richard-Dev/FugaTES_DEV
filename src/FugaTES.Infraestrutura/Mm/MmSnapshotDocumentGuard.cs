@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using FugaTES.Aplicacao.Configuracao;
 using FugaTES.Aplicacao.Modelos.Mm;
 using FugaTES.Aplicacao.Servicos.Mm;
 namespace FugaTES.Infraestrutura.Mm;
@@ -114,7 +115,12 @@ public static class MmSnapshotDocumentGuard
  public static void Validate(MmPurchaseOrderSnapshot value)
  {
   var now=DateTimeOffset.UtcNow;
-  if(value.Host!="vm-fugatesbio")Reject(Motivos.Host);
+  // A PERGUNTA FRACA, de proposito: este guarda ve o DOCUMENTO, nao o perfil do processo, e
+  // nao tem como saber de que ambiente ele deveria ser - Validate nao confere origem nem client.
+  // Quem tem o ambiente em maos faz a pergunta forte: o MmSnapshotReadSource e o
+  // PhysicalMonitorClient chamam EhMaquinaDe, e e la que "ambiente de QAS na maquina de producao"
+  // e recusado. Ver MaquinasAprovadas.
+  if(!MaquinasAprovadas.EhHostAprovado(value.Host))Reject(Motivos.Host);
   if(value.IntervalSeconds!=180)Reject(Motivos.Intervalo);
   if(!States.Contains(value.State))Reject(Motivos.Estado);
   if(!GuardianStates.Contains(value.GuardianState))Reject(Motivos.EstadoGuardian);

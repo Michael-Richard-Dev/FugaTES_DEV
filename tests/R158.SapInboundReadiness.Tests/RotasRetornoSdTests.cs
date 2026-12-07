@@ -114,9 +114,15 @@ public sealed class RotasRetornoSdTests
     public void Barra_no_fim_nao_muda_a_rota()
         => Assert.Null(RotasRetornoSd.Motivo(Host + "/venda/", "DEV110"));
 
-    [Fact]
-    public void Ambiente_fora_dos_aprovados_nao_tem_rota()
-        => Assert.Equal("SD_RETORNO_AMBIENTE_NAO_APROVADO", RotasRetornoSd.Motivo(Host + "/venda", "PRD"));
+    /// <summary>
+    /// O exemplo era "PRD" ate 07/12/2026, quando o ambiente de producao foi criado e passou a ter
+    /// rota propria. Trocado por um nome que nao existe - e e para continuar nao existindo.
+    /// </summary>
+    [Theory]
+    [InlineData("QAS140")]
+    [InlineData("PRODUCAO")]
+    public void Ambiente_fora_dos_aprovados_nao_tem_rota(string ambiente)
+        => Assert.Equal("SD_RETORNO_AMBIENTE_NAO_APROVADO", RotasRetornoSd.Motivo(Host + "/venda", ambiente));
 
     /// <summary>Todo motivo tem explicacao propria: um codigo sem texto nao ajuda quem le a tela.</summary>
     [Fact]

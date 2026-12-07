@@ -85,6 +85,32 @@ public static class AmbientesSap
     public static readonly AmbienteSap[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
 
     /// <summary>
+    /// Ambientes que existem em <see cref="AmbientesBanco"/> mas AINDA NAO TEM PAR SAP.
+    ///
+    /// POR QUE ESTA LISTA EXISTE. Em 07/12/2026 o ambiente de producao foi criado com banco,
+    /// papeis, portas, unidades, rota e maquina proprios, mas o par produtivo - origem e client -
+    /// ainda nao havia sido publicado pelo time do SAP. Poderia ter sido posto aqui um valor
+    /// provisorio; seria a pior escolha possivel, porque um par PROVISORIO e um par APROVADO:
+    /// passaria o <see cref="EhAprovado"/> e o processo escreveria, confiante, no endereco errado.
+    /// A ausencia e mais segura que um palpite, e e ela que esta registrada aqui.
+    ///
+    /// O QUE ISSO CAUSA, de proposito: todo caminho que fale com o SAP recusa o PRD, porque o par
+    /// dele nao e aprovado. Banco, instalacao, portas e unidades podem ser criados e conferidos
+    /// desde ja; o SAP so entra quando houver endereco confirmado.
+    ///
+    /// E QUANDO ENTRAR, esta lista tem de ser esvaziada na MESMA mudanca - o teste
+    /// <c>Nenhum_ambiente_aguardando_ja_tem_par</c> falha se o nome ficar nos dois lugares. Sem
+    /// isso a lista envelheceria dizendo "falta configurar" sobre um ambiente ja configurado, que
+    /// e pior do que nao dizer nada.
+    /// </summary>
+    public static readonly string[] AguardandoPar = ["PRD"];
+
+    /// <summary>Se este ambiente ja tem par SAP. Falso para quem esta em <see cref="AguardandoPar"/>.</summary>
+    public static bool TemPar(string? ambiente)
+        => ambiente is not null && Array.Exists(Aprovados,
+            a => string.Equals(a.Nome, ambiente.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// O ambiente deste par, ou nulo quando o par nao e de nenhum ambiente aprovado - inclusive
     /// quando origem e client existem mas pertencem a ambientes diferentes.
     /// </summary>

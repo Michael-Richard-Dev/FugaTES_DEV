@@ -68,7 +68,15 @@ public static class IngressosPrivadosReceptor
     public static readonly IngressoPrivadoReceptor Qas110 =
         new("QAS110", 18089, AmbientesBanco.Qas110);
 
-    public static readonly IngressoPrivadoReceptor[] Aprovados = [Dev110, Qas120, Qas130, Qas110];
+    /// <summary>
+    /// Producao. A porta e PROPRIA e nao reaproveita a do DEV110, apesar de ser outra maquina e
+    /// nao haver colisao real: a tabela casa porta com ambiente, e um numero compartilhado faria o
+    /// par (rotulo, porta) fechar para dois ambientes. Decidido com o operador em 07/12/2026.
+    /// </summary>
+    public static readonly IngressoPrivadoReceptor Prd =
+        new("PRD", 18090, AmbientesBanco.Prd);
+
+    public static readonly IngressoPrivadoReceptor[] Aprovados = [Dev110, Qas120, Qas130, Qas110, Prd];
 
     /// <summary>
     /// O ingresso deste par, ou nulo quando o par nao e de nenhum ingresso aprovado - inclusive

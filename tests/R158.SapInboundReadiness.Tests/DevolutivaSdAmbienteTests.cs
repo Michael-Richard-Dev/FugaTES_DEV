@@ -105,7 +105,8 @@ public sealed class DevolutivaSdAmbienteTests
     /// </summary>
     [Theory]
     [InlineData("DEV")]
-    [InlineData("PRD")]
+    // "PRD" saiu daqui em 07/12/2026: virou ambiente aprovado, com banco e papeis proprios.
+    [InlineData("QAS140")]
     [InlineData("0")]
     public void Nome_fora_dos_aprovados_e_recusado(string nome)
     {

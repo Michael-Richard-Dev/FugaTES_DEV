@@ -1,3 +1,4 @@
+using FugaTES.Aplicacao.Configuracao;
 using FugaTES.Aplicacao.Modelos.Mm;
 using FugaTES.WinForms.Mm;
 
@@ -58,7 +59,7 @@ public partial class FrmPedidosCompraMm : Form
         {
             var view=await remoteRead(readingLifetime.Token);
             if(IsDisposed||readingLifetime.IsCancellationRequested)return;
-            if(view.Provenance!="VM_SNAPSHOT_NOT_JOURNAL"||view.Snapshot.RuntimeMode!="VM"||view.Snapshot.Host!="vm-fugatesbio")throw new InvalidOperationException("MM_VM_SCOPE_REJECTED");
+            if(view.Provenance!="VM_SNAPSHOT_NOT_JOURNAL"||view.Snapshot.RuntimeMode!="VM"||!MaquinasAprovadas.EhHostAprovado(view.Snapshot.Host))throw new InvalidOperationException("MM_VM_SCOPE_REJECTED");
             remoteView=view;ApplySnapshot(view.Snapshot);await RefreshRetryStatusAsync();
         }
         catch(OperationCanceledException) when(readingLifetime.IsCancellationRequested){}
@@ -88,7 +89,7 @@ public partial class FrmPedidosCompraMm : Form
                 +$"{Descrever(current.State)} · HTTP {current.Http?.ToString()??"não consultado"} · {current.Pages} página(s) · ciclo {current.Cycles}.\r\nEnvio automático Guardian: {current.GuardianState}.";
             if(displayedSuccess!=current.LastSuccessUtc||displayedGuardianRevision!=current.GuardianRevision||grid.DataSource is null){displayedSuccess=current.LastSuccessUtc;displayedGuardianRevision=current.GuardianRevision;ExibirItens();}
             rodape.Text=$"{current.Items.Select(x=>x.Pedido).Distinct().Count()} pedido(s), {current.Items.Count} item(ns). Último ciclo completo: {current.NewItems} novo(s), {current.ChangedItems} alterado(s). "
-                +(remoteRead is null?"Coletor Windows · intervalo de 3 minutos.":"Motor na VM vm-fugatesbio · intervalo de 3 minutos · pedidos criados desde 01/11/2026. Última leitura da API: "+Local(remoteView?.ReadAtUtc)+". ")+" Guardian: "+current.GuardianState+". Observação do serviço; resultados copiados do registro durável MM, não é uma nova consulta SAP/Guardian da tela.";
+                +(remoteRead is null?"Coletor Windows · intervalo de 3 minutos.":"Motor na VM "+current.Host+" · intervalo de 3 minutos · pedidos criados desde 01/11/2026. Última leitura da API: "+Local(remoteView?.ReadAtUtc)+". ")+" Guardian: "+current.GuardianState+". Observação do serviço; resultados copiados do registro durável MM, não é uma nova consulta SAP/Guardian da tela.";
     }
     private void ExibirItens()
     {

@@ -442,7 +442,24 @@ public sealed class Inc005MotorIntegracaoOfflineTests
             // and the UPDATE that would record it was refused inside a mute catch - leaving twenty
             // rows asserting "Reservado antes do POST" about results that existed. See
             // AMBIENTE_QAS110.md.
-            [Path.Combine("Mm", "MmLinuxComposition.cs")] = "A87FB7D96603FDAD4B579FAE82DF55E416B2939D0E0B220299BB85795F064D8B",
+            //
+            // RE-PINNED 07/12/2026 for the production machine. The host guard stopped being the
+            // literal Environment.MachineName!="vm-fugatesbio" and became
+            // MaquinasAprovadas.EhMaquinaDe(options.AmbienteBanco, Environment.MachineName), and
+            // the snapshot it writes now carries the host of ITS OWN environment instead of that
+            // same literal. No transport, credential or capability is added, and the guard did not
+            // get weaker: it got STRONGER. The literal accepted any environment on the one machine
+            // we had; EhMaquinaDe accepts only the pair, so a QAS process on the production machine
+            // - where it would reach the productive SAP - is now refused where before nothing
+            // refused it. All the other checks of CreateAsync are untouched and in the same order.
+            //
+            // WHY THE PAIR AND NOT A LIST OF MACHINES. With one VM serving four environments,
+            // "is it one of our machines" and "is it the machine of THIS environment" were the same
+            // sentence. The production environment created on 07/12/2026 runs on another machine,
+            // and there the two sentences part: a list would have let a homologation process run
+            // where the productive SAP is reachable. See MaquinasAprovadas, which keeps the weak
+            // question too, for the guards that see a document instead of a profile.
+            [Path.Combine("Mm", "MmLinuxComposition.cs")] = "AD3368F94191001A25573E42870FDA5EA69AEE4C254B9221C8EBE153265D4610",
             // Existing MM scope validation: environment/DB/role/state binding and fixed
             // collection policy; enabled mode requires cutover references and HTTPS callback.
             [Path.Combine("Mm", "MmLinuxOptions.cs")] = "6D382FB173004E9E6E9CEABE38191671A3007EAC555A7755F674A3A3D213D618",

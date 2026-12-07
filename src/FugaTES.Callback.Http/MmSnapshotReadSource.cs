@@ -11,7 +11,7 @@ public sealed class MmSnapshotReadSource(string directory,AmbienteSap? ambiente=
  {
   ct.ThrowIfCancellationRequested();
   var value=MmSnapshotDocumentGuard.ForRead(new MmFileSnapshotStore(directory,readOnly:true,ambiente:ambiente??AmbientesSap.Dev110).Read());
-  if(value.RuntimeMode!="VM"||value.Host!="vm-fugatesbio"||value.IntervalSeconds!=180||value.CreationCutoff!=MmCollectionPolicy.CreationCutoff)
+  if(value.RuntimeMode!="VM"||!MaquinasAprovadas.EhMaquinaDe(ambiente??AmbientesSap.Dev110,value.Host)||value.IntervalSeconds!=180||value.CreationCutoff!=MmCollectionPolicy.CreationCutoff)
    throw new InvalidOperationException("MM_VM_OBSERVATION_SCOPE_REJECTED");
   var now=DateTimeOffset.UtcNow;
   return Task.FromResult(new MmRemoteReadback(value,"VM_SNAPSHOT_NOT_JOURNAL",now,value.IsFresh(now)));
