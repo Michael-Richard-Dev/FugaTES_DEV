@@ -13,6 +13,8 @@ public sealed record AcmManualRetryCommandProfile
     public string OperatorSid { get; init; } = "";
     public string WorkerIdentity { get; init; } = "";
     public string? NormalConfigurationFile { get; init; }
+    // Optional read-and-reconcile surface; never authorizes Guardian business writes.
+    public string? GuardianReconciliationFile { get; init; }
     // Explicit administrative wake-up of one already committed command.
     public Guid? ResumeCommittedCommandId { get; init; }
 
