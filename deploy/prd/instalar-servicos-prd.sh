@@ -51,10 +51,15 @@ TABELA="$(dirname "$0")/ambiente-prd.sh"
 # shellcheck source=ambiente-prd.sh
 . "$TABELA"
 
-# OS PINOS DOS PACOTES. Vazios de proposito - ver o cabecalho. Preencha depois do "conferir", que
-# imprime o sha256 do que achou, ou passe por variavel numa invocacao so.
-SHA_CB="${SHA_CB:-}"
-SHA_MT="${SHA_MT:-}"
+# OS PINOS DOS PACOTES, dos dois .tgz montados em 07/12/2026 a partir de bc5ea31.
+#
+# O NUMERO CERTO E ESTE, e nao uma copia no remetente. Em 06/11/2026 um remetente levava o SHA
+# esperado escrito dentro dele, o pacote foi reconstruido, os dois numeros divergiram e a
+# publicacao instalou o PACOTE ANTIGO duas vezes, dizendo sucesso nas duas.
+#
+# Refez o pacote? Troque o pino aqui. A sobreposicao por variavel continua, para um ensaio.
+SHA_CB="${SHA_CB:-0ec84d0b7dbaea8a5310a8f088070902616d3f8c4eeefda84594d48c95acc969}"
+SHA_MT="${SHA_MT:-c8683bbde2dd280eed7a2b007dad469388a160c6ad5d93d0e33c8b4da3abd353}"
 
 PACOTE_CB="${PACOTE_CB:-/home/michael/fugates-callback-prd.tgz}"
 PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor-prd.tgz}"
@@ -321,6 +326,18 @@ preparar)
     mkdir -p "$destino"
     tar -xzf "$arq" -C "$destino"
     echo "   $destino  ($(find "$destino" -type f | wc -l) arquivo(s))"
+
+    # O APPHOST TEM DE SER EXECUTAVEL, E NAO SE SUPOE QUE O PACOTE TRAGA O BIT.
+    #
+    # Medido em 07/12/2026, montando o pacote do PRD: o tgz gravou o FugaTES.HostIntegracao
+    # como 644. O chmod local nao pega no NTFS, logo o bit se perde em qualquer pacote feito
+    # no Windows, sem aviso. A unidade do motor chama o apphost direto, sem dotnet, entao 644
+    # nao atrapalha nem o desempacotar nem o conferir: aparece como "Permission denied" so no
+    # restart, com a release nova ja no lugar da que rodava. Aqui custa uma linha.
+    if [ -f "$destino/FugaTES.HostIntegracao" ]; then
+      chmod 755 "$destino/FugaTES.HostIntegracao"
+      echo "   apphost executavel: $(stat -c '%a' "$destino/FugaTES.HostIntegracao")"
+    fi
   done
 
   echo "== modelos de ambiente"
