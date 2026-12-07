@@ -294,7 +294,16 @@ mostrar_estado() {
     local venceu
     venceu="$(dropin_que_vence "$u")"
     printf '    %-36s %s\n' "$u" "$(binario_da_release "$(argv_efetivo "$u")")"
-    [ -n "$venceu" ] && printf '    %-36s   vence o drop-in %s\n' "" "$venceu"
+    # IF EXPLICITO, E NAO "[ ... ] && printf".
+    #
+    # Sendo a ULTIMA instrucao do laco, um && que curto-circuita devolve 1, esse 1 vira o retorno
+    # da funcao e o set -e derruba o script inteiro - depois de imprimir tudo, o que faz parecer
+    # defeito de outra coisa. Medido em 07/12/2026 no conferir do PRD: a falha so apareceu quando
+    # as unidades passaram a existir sem drop-in, porque antes o "continue" fechava o laco com 0.
+    # Mesma familia do && solto que matou onze instaladores em 30/11/2026 - ver ambiente-prd.sh.
+    if [ -n "$venceu" ]; then
+      printf '    %-36s   vence o drop-in %s\n' "" "$venceu"
+    fi
   done
 }
 
