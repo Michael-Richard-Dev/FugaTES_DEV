@@ -308,31 +308,39 @@ echo "=============================================================="
 # diferem de proposito, porque ele DERIVA a release do receptor em vez de escolhe-la.
 echo
 echo "=============================================================="
-echo " as tres copias da guarda nao divergiram"
+echo " as quatro copias da guarda nao divergiram"
 echo "=============================================================="
 (
   FALHAS=0
   A="$AQUI/instalar-servicos-qas.sh"
   B="$AQUI/instalar-leitura-qas.sh"
   C="$AQUI/../dev-read-api-todos/instalar-leitura-dev.sh"
+  # A QUARTA, de 07/12/2026: o ambiente de PRODUCAO. Ela nao esta dentro de um instalador, e sim na
+  # TABELA do PRD - que e o que o comentario da copia A recomenda ("se um dia consolidar, o lugar e
+  # o ambiente-qas.sh, que os dois ja carregam"). No lado do PRD ha uma copia so, e os
+  # instaladores de la a recebem por source. Ela entra nesta comparacao no mesmo dia em que nasce:
+  # copia nao conferida e exatamente o que este ensaio acusou na primeira corrida.
+  D="$AQUI/../prd/ambiente-prd.sh"
   fn_de() { sed -n "/^$2()/,/^}/p" "$1"; }
 
-  # Os tres primitivos existem nos tres arquivos e tem de bater nos tres.
+  # Os tres primitivos existem nos quatro arquivos e tem de bater nos quatro.
   for f in binario_da_release argv_efetivo dropin_que_vence; do
-    if [ "$(fn_de "$A" "$f")" = "$(fn_de "$B" "$f")" ] && [ "$(fn_de "$A" "$f")" = "$(fn_de "$C" "$f")" ]; then
-      ok "$f identico nos tres"
+    if [ "$(fn_de "$A" "$f")" = "$(fn_de "$B" "$f")" ] && [ "$(fn_de "$A" "$f")" = "$(fn_de "$C" "$f")" ] \
+       && [ "$(fn_de "$A" "$f")" = "$(fn_de "$D" "$f")" ]; then
+      ok "$f identico nos quatro"
     else
-      ruim "$f identico nos tres" "divergiu - compare os tres arquivos"
+      ruim "$f identico nos quatro" "divergiu - compare os quatro arquivos"
     fi
   done
 
-  # Estas duas existem no instalar-servicos e no instalar-leitura-dev, que ESCOLHEM a release. O
-  # instalar-leitura-qas.sh nao as tem: ele deriva, e por isso tem dizer_origem_da_release.
+  # Estas duas existem em quem ESCOLHE a release: o instalar-servicos, o instalar-leitura-dev e a
+  # tabela do PRD. O instalar-leitura-qas.sh nao as tem: ele deriva, e por isso tem
+  # dizer_origem_da_release.
   for f in conferir_release_efetiva provar_release_em_execucao; do
-    if [ "$(fn_de "$A" "$f")" = "$(fn_de "$C" "$f")" ]; then
-      ok "$f identico entre servicos-qas e leitura-dev"
+    if [ "$(fn_de "$A" "$f")" = "$(fn_de "$C" "$f")" ] && [ "$(fn_de "$A" "$f")" = "$(fn_de "$D" "$f")" ]; then
+      ok "$f identico entre servicos-qas, leitura-dev e ambiente-prd"
     else
-      ruim "$f identico entre servicos-qas e leitura-dev" "divergiu"
+      ruim "$f identico entre servicos-qas, leitura-dev e ambiente-prd" "divergiu"
     fi
   done
 

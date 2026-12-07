@@ -67,6 +67,33 @@ $marcadores = @(
     # Guardian, e a guarda compara byte a byte. Ver RotasRetornoSd.Qas110.
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = '/api/guardian/set26/callback/venda-qas110'; Porque = 'a rota de retorno do QAS110 existe, na forma longa' },
     @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'IngressosPrivadosReceptor'; Porque = 'a porta do receptor vem de uma lista, e nao de tres copias' },
+    # 07/12/2026: o QUINTO ambiente, e o primeiro de PRODUCAO. Mesma licao escrita duas vezes
+    # acima - a primeira publicacao do QAS130 e a do QAS110 passaram em vinte marcadores sem
+    # conferir o unico que era novo. Aqui errar custa mais: um desktop de producao que nao conhece
+    # o PRD recusaria o par (banco, papel) na abertura, e o erro apareceria como problema de
+    # credencial, longe da causa.
+    #
+    # "PRD" NAO ENTRA COMO MARCADOR, e vale dizer por que, porque o motivo nao e o obvio. Ele FOI
+    # medido: contra o C:\FugaTES_QAS130\FugaTES.Aplicacao.dll de 02/12/2026, compilado antes de
+    # este ambiente existir, "PRD" da AUSENTE - ou seja, hoje ele discriminaria. O que ele nao da
+    # e garantia para a frente: tres letras casam dentro de qualquer palavra ou token futuro que
+    # as contenha, e no dia em que casarem o marcador passa a aprovar binario que nunca ouviu
+    # falar do PRD. Marcador que sempre casa reprova nada, o que e tao ruim como o que nunca casa
+    # (ver a nota do "loteRemessa" e a do "ambiente nao identificado"). Os quatro abaixo sao
+    # longos o bastante para so existirem se o ambiente existir, e os quatro foram conferidos
+    # PRESENTES num binario deste branch e AUSENTES no de 02/12/2026 - as duas metades da prova.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'fugates_prd_sd_app';        Porque = 'o par banco+papel do PRD e conhecido' },
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = '/api/guardian/set26/callback/venda-prd'; Porque = 'a rota de retorno do PRD existe, na forma longa' },
+    # A MAQUINA, que no PRD e outra - e foi o que forcou a tabela MaquinasAprovadas a existir.
+    # Enquanto os quatro ambientes dividiam a vm-fugatesbio, "maquina aprovada" e "maquina deste
+    # ambiente" eram a mesma pergunta; com duas maquinas elas se separam, e um desktop sem esta
+    # tabela abriria tunel para o host errado.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'vmfugatesprodfbc';          Porque = 'a maquina de producao esta na tabela de maquinas' },
+    # E A AUSENCIA DO PAR SAP, que e uma decisao e nao uma falta: enquanto o SAP produtivo nao for
+    # liberado, o PRD fica em AguardandoPar. Um par provisorio seria um par APROVADO, e gravaria no
+    # endereco errado com toda a confianca. Quando o par entrar, este marcador continua valendo -
+    # a lista some, mas o nome do campo fica no assembly.
+    @{ Arquivo = 'FugaTES.Aplicacao.dll';      Marca = 'AguardandoPar';             Porque = 'o PRD sabe que ainda nao tem par SAP, em vez de inventar um' },
     # SO ASCII NOS MARCADORES. A primeira versao deste usava "ambiente nao identificado" COM til,
     # e o PowerShell 5.1 leu este arquivo (UTF-8 sem BOM) como ANSI: o marcador virou outra
     # sequencia de bytes e deu AUSENTE num binario que tem a correcao. Marcador que nunca casa
