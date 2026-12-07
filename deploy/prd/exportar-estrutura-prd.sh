@@ -204,6 +204,21 @@ gerar)
   } > "$SAIDA/MANIFESTO.txt"
   ( cd "$SAIDA" && sha256sum estrutura.sql privilegios.tsv retrato.env > MANIFESTO.sha256 )
 
+  # O RETRATO TEM DE SER LEGIVEL POR QUEM CHAMOU, e nao so por root.
+  #
+  # Este script roda com sudo, entao tudo aqui nasce root:root. Mas o retrato existe para
+  # ATRAVESSAR para a outra maquina: o passo seguinte do roteiro e copia-lo para a VM de
+  # producao, e quem copia e o usuario comum. Sem isto o scp recusa um arquivo que acabou de ser
+  # gerado com sucesso, dizendo "Permission denied" - que se le como problema de chave ou de
+  # rede, e e de dono. Depois do manifesto, de proposito: antes dele os arquivos ainda nao
+  # existiam, e um chown no mkdir pegaria so o diretorio.
+  # A guarda do id -u e necessaria: chown so funciona como root. Sem ela, uma chamada sem sudo
+  # abortaria aqui pelo set -e, no fim, com o retrato inteiro ja escrito e correto.
+  if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    chown -R "$SUDO_USER" "$SAIDA"
+    echo "   dono do retrato: $SUDO_USER  (e quem vai copiar para a producao)"
+  fi
+
   echo
   echo "== a origem continua intocada?"
   DEPOIS_TABELAS="$(pg_q "$DB_ORIGEM" "$Q_TABELAS")"
