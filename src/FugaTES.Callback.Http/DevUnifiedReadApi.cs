@@ -124,7 +124,14 @@ public static class DevUnifiedReadApi
                 // No exception text, document, path or credential crosses the diagnostic boundary.
                 var code=error is System.Text.Json.JsonException?"MM_VM_OBSERVATION_DOCUMENT_REJECTED":
                     error is InvalidOperationException {Message:"MM_VM_OBSERVATION_SCOPE_REJECTED"}?"MM_VM_OBSERVATION_SCOPE_REJECTED":
-                    error is InvalidOperationException {Message:"MM_VM_OBSERVATION_DOCUMENT_REJECTED" or "MM_CACHE_POLICY_INVALID" or "MM_CACHE_IDENTITY_INVALID" or "MM_CACHE_SCOPE_INVALID" or "MM_GUARDIAN_CACHE_INVALID" or "MM_CACHE_INVALID" or "MM_CACHE_SIZE_LIMIT"}?"MM_VM_OBSERVATION_DOCUMENT_REJECTED":
+                    // POR PREFIXO, e nao por igualdade: desde 04/12/2026 a recusa do guarda leva o
+                    // MOTIVO colado ao codigo ("..._REJECTED_CENTRO_FORA_DO_ESCOPO"), para o journal
+                    // do motor poder dizer QUAL condicao falhou. O codigo que sai daqui continua
+                    // sendo o curto - o motivo nao atravessa a fronteira de leitura, e o monitor e
+                    // os testes casam com o curto.
+                    error is InvalidOperationException invalido
+                        &&(invalido.Message.StartsWith(FugaTES.Infraestrutura.Mm.MmSnapshotDocumentGuard.Codigo,StringComparison.Ordinal)
+                           ||invalido.Message is "MM_CACHE_POLICY_INVALID" or "MM_CACHE_IDENTITY_INVALID" or "MM_CACHE_SCOPE_INVALID" or "MM_GUARDIAN_CACHE_INVALID" or "MM_CACHE_INVALID" or "MM_CACHE_SIZE_LIMIT")?"MM_VM_OBSERVATION_DOCUMENT_REJECTED":
                     "MM_VM_OBSERVATION_UNAVAILABLE";
                 return Results.Json(new{scope="mm",code,identity},statusCode:503);
             }
