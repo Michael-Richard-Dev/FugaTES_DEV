@@ -77,8 +77,10 @@ PACOTE_MT="${PACOTE_MT:-/home/michael/fugates-motor.tgz}"
 # tabelas de ambiente vivem no binario, entao um servico daquele ambiente subiria com aqueles
 # pacotes e recusaria toda requisicao - para ele o QAS110 nao existe. A lista de arquivos dos dois
 # pacotes continua identica a dos anteriores, conferida entrada por entrada.
-SHA_CB='495bbc904543e7846c91c6c61abaf374dcb09c3056105074d08c9a7897da1b44'
-SHA_MT='cf61ea53292dac4d1fbdd01a76a9cf2d93e985f37d6cce50acad5ce5b5c4c6ff'
+# 03/12/2026: pacotes refeitos com o conserto do ToledoSapReturnWorker (queda de banco nao derruba
+# mais o receptor) e com o texto ZNFE saindo sem os nossos dois rotulos de lacre.
+SHA_CB='6510fc2bc864f44c70f34b8475ae474e4992885902a5ec9bd42b2a81c39fc0d9'
+SHA_MT='2fe0da684c0563ab65d09c22aa1d5f5d9bd69671f0fd10cce57d4a0100ced51f'
 
 DEV_CB=fugates-toledo-callback
 DEV_MT=fugates-sd-protocolo
