@@ -59,10 +59,22 @@ public static class TextoNfeSd
         "Placa Transportadora:", "Placa Transportador:"
     ];
 
-    /// <summary>Rotulo de cada dado da balanca, na ordem em que sao acrescentados ao fim.</summary>
+    /// <summary>
+    /// Rotulo de cada dado da balanca, na ordem em que sao acrescentados ao fim.
+    /// </summary>
+    /// <remarks>
+    /// EM CAIXA ALTA desde 04/12/2026, a pedido do operador, junto com o valor - ver
+    /// <c>MapeadorTextoNfeSd.Limpar</c>. E "MOTORISTA:" por extenso, no lugar da abreviacao
+    /// "Mot.:" que saia antes.
+    ///
+    /// ISTO E SO O QUE NOS ESCREVEMOS. Quando a ordem traz o rotulo pronto no molde, aquele
+    /// rotulo e DELE e continua como esta: regra 1 da composicao - nada do texto existente e
+    /// reescrito. E "Mot.:" segue reconhecido (ver <see cref="RotulosMotorista"/>), senao uma
+    /// ordem que o traga ficaria com o campo vazio em cima e a nossa linha embaixo.
+    /// </remarks>
     public const string RotuloLacre = "Lacres:";
-    public const string RotuloPlaca = "Placas:";
-    public const string RotuloMotorista = "Mot.:";
+    public const string RotuloPlaca = "PLACAS:";
+    public const string RotuloMotorista = "MOTORISTA:";
     public const string RotuloCpf = "CPF:";
 
     /// <summary>
@@ -120,8 +132,15 @@ public static class TextoNfeSd
 
     public static readonly string[] RotulosLacre = [RotuloLacre, "Lacre:"];
     public static readonly string[] RotulosTestemunha = [RotuloTestemunha];
+    // "Placa:" no singular e OUTRA palavra, e por isso precisa de entrada propria; "Placas:" ja
+    // esta coberto por "PLACAS:", porque a comparacao ignora caixa.
     public static readonly string[] RotulosPlaca = [RotuloPlaca, "Placa:"];
-    public static readonly string[] RotulosMotorista = [RotuloMotorista, "Motorista:"];
+    // "Mot.:" FICA, mesmo o canonico tendo virado "MOTORISTA:" em 04/12/2026: ele e a abreviacao
+    // que parte dos moldes usa, e tirar daqui faria o espaco dela deixar de ser encontrado - a
+    // nota sairia com "Mot.:" vazio em cima e "MOTORISTA: FULANO" numa linha ao fim, que foi
+    // exatamente o defeito da remessa 80003917 em 05/11/2026. "Motorista:" nao precisa de entrada:
+    // a comparacao ignora caixa e "MOTORISTA:" ja o cobre.
+    public static readonly string[] RotulosMotorista = [RotuloMotorista, "Mot.:"];
     public static readonly string[] RotulosCpf = [RotuloCpf];
     public static readonly string[] RotulosTransportadora = [RotuloTransportadora];
 
@@ -138,7 +157,7 @@ public static class TextoNfeSd
     /// rotulo pode NAO existir no texto que vem da ordem - e tudo bem: quem nao acha o seu espaco
     /// vai numa linha ao fim, que e a regra 3 da composicao. O dado nao se perde.
     /// </summary>
-    public const string RotuloTransportadora = "Transportadora:";
+    public const string RotuloTransportadora = "TRANSPORTADORA:";
 }
 
 /// <summary>O que a balanca tem a acrescentar. Campo nulo ou vazio significa "nao tenho".</summary>

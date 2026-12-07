@@ -89,16 +89,26 @@ public sealed class TextoNfeSdTests
         Assert.Equal(uma, MapeadorTextoNfeSd.Compor(uma, DaBalanca));
     }
 
+    /// <summary>
+    /// A regra 3 continua valendo: o dado que nao acha rotulo NAO SOME - vai numa linha ao fim.
+    /// O que mudou em 03/12/2026 e so a forma da linha do LACRE, que vai sem o nosso rotulo
+    /// porque o operador ja o digita na observacao do Guardian.
+    /// </summary>
     [Fact]
     public void Rotulo_ausente_vira_linha_ao_fim_em_vez_de_sumir()
     {
         var final = MapeadorTextoNfeSd.Compor("Contrato Nro: 01.1112.25", new(Lacre: "77881"));
-        Assert.Equal("Contrato Nro: 01.1112.25\nLacres: 77881", final);
+        Assert.Equal("Contrato Nro: 01.1112.25\n77881", final);
     }
 
+    /// <summary>
+    /// A DISTINCAO, num teste so: o lacre vem da observacao e vai sem rotulo; a placa e campo
+    /// proprio da pesagem e vai COM rotulo, senao "COF7595" ficaria solto na nota sem dizer o
+    /// que e.
+    /// </summary>
     [Fact]
     public void Sem_texto_na_remessa_escreve_so_o_da_balanca()
-        => Assert.Equal("Lacres: 77881\nPlacas: COF7595",
+        => Assert.Equal("77881\nPLACAS: COF7595",
             MapeadorTextoNfeSd.Compor(null, new(Lacre: "77881", Placa: "COF7595")));
 
     [Fact]
@@ -283,7 +293,7 @@ public sealed class PlacaDaCarretaNoTextoSdTests
     {
         var texto = MapeadorTextoNfeSd.Compor(null,
             new ComplementoTextoNfeSd(Placa: "ABC1234", PlacaCarreta: "XYZ5678"));
-        Assert.Contains("Placas: ABC1234 / XYZ5678", texto, StringComparison.Ordinal);
+        Assert.Contains("PLACAS: ABC1234 / XYZ5678", texto, StringComparison.Ordinal);
     }
 
     [Fact]

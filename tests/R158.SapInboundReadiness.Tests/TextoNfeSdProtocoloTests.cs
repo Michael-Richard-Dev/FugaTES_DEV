@@ -101,8 +101,10 @@ public sealed class TextoNfeSdProtocoloTests
     [Fact]
     public void Os_campos_da_balanca_continuam_indo_ao_fim()
     {
+        // Sem rotulo nosso na frente desde 03/12/2026, mas IR AO FIM e o que este teste guarda:
+        // o campo da balanca nao pode seguir o pedido do cliente e simplesmente nao entrar.
         var final = MapeadorTextoNfeSd.Compor("VENDEDOR: BIOFUGA\n", new(Lacre: "77881"));
-        Assert.EndsWith("Lacres: 77881", final, StringComparison.Ordinal);
+        Assert.EndsWith("\n77881", final, StringComparison.Ordinal);
     }
 
     /// <summary>

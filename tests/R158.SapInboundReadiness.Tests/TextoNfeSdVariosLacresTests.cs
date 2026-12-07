@@ -197,13 +197,20 @@ public sealed class TextoNfeSdVariosLacresTests
 
     // --- como sai no texto da nota -----------------------------------------------------------
 
+    /// <summary>
+    /// Sem texto anterior, cada tipo sai na SUA linha - e sem o nosso rotulo, desde 03/12/2026.
+    /// O que este teste protege nao e o rotulo: e a SEPARACAO. Carga e testemunha nao podem sair
+    /// na mesma linha, porque a linha e a unica coisa que distingue um do outro aqui.
+    /// </summary>
     [Fact]
-    public void Cada_tipo_sai_no_rotulo_dele_quando_nao_ha_texto_anterior()
+    public void Cada_tipo_sai_na_sua_linha_quando_nao_ha_texto_anterior()
     {
         var texto = MapeadorTextoNfeSd.Compor(null, Ler(Linhas("0150059", "0150060")));
 
-        Assert.Contains("Lacres: 0150059", texto);
-        Assert.Contains(TextoNfeSd.RotuloTestemunha + " 0150060", texto);
+        Assert.Equal("0150059\n0150060", texto);
+        // E sem o nosso rotulo na frente: o operador ja digita o dele na observacao.
+        Assert.DoesNotContain("Lacres:", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain(TextoNfeSd.RotuloTestemunha, texto, StringComparison.Ordinal);
     }
 
     /// <summary>

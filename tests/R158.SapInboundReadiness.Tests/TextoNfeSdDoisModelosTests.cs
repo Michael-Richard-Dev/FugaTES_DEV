@@ -62,7 +62,7 @@ public sealed class TextoNfeSdDoisModelosTests
     [Fact]
     public void O_que_nao_tem_rotulo_continua_indo_ao_fim()
     {
-        Assert.EndsWith("Transportadora: 14300001 - Transporte Jabuti",
+        Assert.EndsWith("TRANSPORTADORA: 14300001 - TRANSPORTE JABUTI",
             MapeadorTextoNfeSd.Compor(Modelo2, Complemento()));
         // O modelo 2 nao tem CPF: ele tambem vai ao fim, com o rotulo canonico.
         Assert.Contains("CPF: 00412322080", MapeadorTextoNfeSd.Compor(Modelo2, Complemento()));

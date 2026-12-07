@@ -304,10 +304,15 @@ public sealed class TextoNfeSdComplementoTests
             { "Observacao": "{{QuatroLacres}}" }
             """).Lacre);
 
+    /// <summary>
+    /// INTEIROS e o que importa: as virgulas nao separam, nao truncam e nao viram lista. Desde
+    /// 03/12/2026 a linha vai sem o nosso rotulo, mas o valor continua chegando como veio.
+    /// </summary>
     [Fact]
     public void Varios_lacres_entram_inteiros_no_texto_novo()
-        => Assert.Contains($"Lacres: {QuatroLacres}",
-            MapeadorTextoNfeSd.Compor(null, new ComplementoTextoNfeSd(Lacre: QuatroLacres)));
+        => Assert.Contains(QuatroLacres,
+            MapeadorTextoNfeSd.Compor(null, new ComplementoTextoNfeSd(Lacre: QuatroLacres)),
+            StringComparison.Ordinal);
 
     /// <summary>
     /// O caso que importa de verdade: o texto JA existe, vindo da ordem, com o rotulo "Lacres:"
@@ -330,7 +335,7 @@ public sealed class TextoNfeSdComplementoTests
         Assert.Contains("65593", texto);
         Assert.Contains("VENDEDOR: JOSE", texto);
         Assert.Contains("Placas: GVD3489 / ADV9874", texto);
-        Assert.EndsWith("Transportadora: 14300001 - Transporte Jabuti", texto);
+        Assert.EndsWith("TRANSPORTADORA: 14300001 - TRANSPORTE JABUTI", texto);
     }
 
     // Separador nao importa: ponto e virgula, barra ou espaco passam iguais.
@@ -353,9 +358,12 @@ public sealed class TextoNfeSdComplementoTests
             Lacre: "65593", Placa: "ABC1D23", Motorista: "FULANO", Cpf: "12345678909",
             PlacaCarreta: "XYZ9W87", TransportadoraNome: "SAO JORGE"));
 
-        Assert.Contains("Lacres: 65593", texto);
-        Assert.Contains("Placas: ABC1D23 / XYZ9W87", texto);
-        Assert.Contains("Transportadora: SAO JORGE", texto);
+        // O lacre vem da observacao: entra sem o nosso rotulo, desde 03/12/2026.
+        Assert.Contains("65593", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain("Lacres: 65593", texto, StringComparison.Ordinal);
+        // Os automaticos mantem o rotulo - sem ele ninguem saberia o que o valor e.
+        Assert.Contains("PLACAS: ABC1D23 / XYZ9W87", texto);
+        Assert.Contains("TRANSPORTADORA: SAO JORGE", texto);
     }
 
     // A transportadora pode nao ter espaco no texto que vem da ordem. Nesse caso ela vai numa
@@ -368,7 +376,7 @@ public sealed class TextoNfeSdComplementoTests
             new ComplementoTextoNfeSd(TransportadoraNome: "SAO JORGE"));
 
         Assert.StartsWith("VENDEDOR: JOSE", texto);
-        Assert.EndsWith("Transportadora: SAO JORGE", texto);
+        Assert.EndsWith("TRANSPORTADORA: SAO JORGE", texto);
     }
 
     // Regra 2 da composicao, que vale para o campo novo como para os antigos: o que a ordem ja

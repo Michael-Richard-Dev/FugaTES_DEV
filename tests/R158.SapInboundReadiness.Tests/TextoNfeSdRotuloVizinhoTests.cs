@@ -62,7 +62,7 @@ public sealed class TextoNfeSdRotuloVizinhoTests
     /// </summary>
     [Fact]
     public void A_transportadora_vai_para_o_fim_quando_nao_ha_rotulo_proprio()
-        => Assert.Contains("Transportadora: 14300001 - Transporte Jabuti",
+        => Assert.Contains("TRANSPORTADORA: 14300001 - TRANSPORTE JABUTI",
             Texto().Split('\n')[^1], StringComparison.Ordinal);
 
     /// <summary>
@@ -75,7 +75,7 @@ public sealed class TextoNfeSdRotuloVizinhoTests
         var texto = MapeadorTextoNfeSd.Compor(
             "Mot.:  CPF:  Placas:  Transportadora: ", Complemento());
 
-        Assert.Contains("Transportadora: 14300001 - Transporte Jabuti", texto, StringComparison.Ordinal);
+        Assert.Contains("Transportadora: 14300001 - TRANSPORTE JABUTI", texto, StringComparison.Ordinal);
         Assert.Contains("Placas: MLH4G82 / JAO0G12", texto, StringComparison.Ordinal);
     }
 

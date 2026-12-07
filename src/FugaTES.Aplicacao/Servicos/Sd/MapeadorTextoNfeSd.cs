@@ -18,31 +18,65 @@ public static class MapeadorTextoNfeSd
 
     public static string Serializar<T>(T corpo) => JsonSerializer.Serialize(corpo, JsonOpcoes);
 
+    /// <summary>
+    /// O que fazer com um dado quando NENHUM dos seus rotulos existe no texto que veio da ordem.
+    /// Sao tres casos, e nao dois: ate 03/12/2026 isto era um booleano, e o terceiro caso nao
+    /// cabia nele.
+    /// </summary>
+    private enum SemEspacoNoTexto
+    {
+        /// <summary>
+        /// Nao entra. Para o campo que o PROPRIO CADASTRO decide se existe - ver
+        /// <see cref="PreencherProtocolo"/> e o pedido do cliente.
+        /// </summary>
+        NaoEntra,
+
+        /// <summary>Linha ao fim com o rotulo canonico na frente. A regra 3.</summary>
+        LinhaComRotulo,
+
+        /// <summary>
+        /// Linha ao fim com SO O VALOR. Para o dado que ja chega rotulado pelo operador: por o
+        /// nosso rotulo na frente produziria "Lacres: LACRES: 123654".
+        /// </summary>
+        LinhaSoComValor,
+    }
+
     // Cada dado aceita mais de um rotulo, porque existem dois modelos de texto no cadastro. O
     // primeiro da lista e o canonico: e o que vai ao texto quando nenhum deles existe.
-    //
-    // AoFim diz o que fazer quando NENHUM rotulo existe no texto. Verdadeiro e a regra 3 - o dado
-    // vai numa linha ao fim, visivel, em vez de se perder. Falso e para os campos que o PROPRIO
-    // CADASTRO decide se existem: ver PreencherProtocolo e o pedido do cliente abaixo.
-    private static readonly (string[] Rotulos, Func<ComplementoTextoNfeSd, string?> Valor, bool AoFim)[] Campos =
+    private static readonly (string[] Rotulos, Func<ComplementoTextoNfeSd, string?> Valor, SemEspacoNoTexto SemEspaco)[] Campos =
     [
-        (TextoNfeSd.RotulosLacre, c => c.Lacre, true),
+        // OS DOIS LACRES VAO SEM O NOSSO ROTULO quando nao ha espaco para eles, decisao do
+        // operador em 03/12/2026, na remessa 80000347. A razao e que estes dois - e so estes - vem
+        // da "Observacao" do Guardian, que e texto livre: o operador ja digita "LACRES:",
+        // "LACRE:" ou o nome que o caso pedir. O nosso rotulo na frente duplicava o dele, e a nota
+        // saia com "Lacres: LACRES: 123654,123654,123654.".
+        //
+        // NO ESPACO DA ORDEM NADA MUDA. Quando o cadastro traz "Lacres:" pronto no texto, e o
+        // rotulo DELE, e continua valendo - este caso so vale para a linha que nos acrescentamos.
+        (TextoNfeSd.RotulosLacre, c => c.Lacre, SemEspacoNoTexto.LinhaSoComValor),
         // O segundo tipo de lacre, com rotulo proprio. Vem logo depois do de carga, que e a ordem
         // em que os dois aparecem na nota.
-        (TextoNfeSd.RotulosTestemunha, c => c.Testemunha, true),
-        // As DUAS placas no mesmo rotulo, que ja nasce no plural num dos modelos.
-        (TextoNfeSd.RotulosPlaca, c => c.Placas, true),
-        (TextoNfeSd.RotulosMotorista, c => c.Motorista, true),
-        (TextoNfeSd.RotulosCpf, c => c.Cpf, true),
-        (TextoNfeSd.RotulosTransportadora, c => c.Transportadora, true),
+        (TextoNfeSd.RotulosTestemunha, c => c.Testemunha, SemEspacoNoTexto.LinhaSoComValor),
+
+        // OS AUTOMATICOS MANTEM O ROTULO. Placa, motorista, CPF e transportadora nao passam pela
+        // observacao: sao campos proprios da pesagem e chegam como valor puro. Sem o rotulo, a
+        // nota teria "MIGUEL JUAREZ CLARO" e "65912373053" soltos, sem dizer o que sao.
+        (TextoNfeSd.RotulosPlaca, c => c.Placas, SemEspacoNoTexto.LinhaComRotulo),
+        (TextoNfeSd.RotulosMotorista, c => c.Motorista, SemEspacoNoTexto.LinhaComRotulo),
+        (TextoNfeSd.RotulosCpf, c => c.Cpf, SemEspacoNoTexto.LinhaComRotulo),
+        (TextoNfeSd.RotulosTransportadora, c => c.Transportadora, SemEspacoNoTexto.LinhaComRotulo),
 
         // O PEDIDO DO CLIENTE NAO VAI AO FIM, e e aqui que o FLUXO aparece no texto. O documento
         // de textos da Fuga mostra o rotulo so em parte dos fluxos: casca, fibra, glicerina,
         // biodiesel e exportacao indireta o tem; acido graxo e borra, nao. Quem decide nao somos
         // nos - e o modelo de texto que vem da ordem daquele fluxo. Acrescentar o rotulo ao fim de
         // uma nota que nao o preve seria inventar linha em nota fiscal.
-        (TextoNfeSd.RotulosPedidoCliente, c => c.PedidoCliente, false)
+        (TextoNfeSd.RotulosPedidoCliente, c => c.PedidoCliente, SemEspacoNoTexto.NaoEntra)
     ];
+
+    /// <summary>A linha que vai ao fim: com o rotulo canonico ou so o valor, conforme o campo.</summary>
+    private static string LinhaDoFim(SemEspacoNoTexto semEspaco, string[] rotulos, string valor)
+        => semEspaco == SemEspacoNoTexto.LinhaComRotulo ? rotulos[0] + " " + valor : valor;
 
     /// <summary>
     /// Texto final. Com <paramref name="textoAtual"/> nulo ou vazio (remessa sem texto ainda),
@@ -57,23 +91,30 @@ public static class MapeadorTextoNfeSd
 
         if (string.IsNullOrWhiteSpace(textoAtual))
             return string.Join("\n", Campos
-                .Where(c => c.AoFim)   // sem texto da ordem nao ha cadastro que preveja os outros
-                .Select(c => (Rotulo: c.Rotulos[0], Valor: Limpar(c.Valor(complemento))))
+                // Sem texto da ordem nao ha cadastro que preveja os campos do NaoEntra.
+                .Where(c => c.SemEspaco != SemEspacoNoTexto.NaoEntra)
+                .Select(c => (c.SemEspaco, c.Rotulos, Valor: Limpar(c.Valor(complemento))))
                 .Where(c => c.Valor is not null)
-                .Select(c => c.Rotulo + " " + c.Valor));
+                .Select(c => LinhaDoFim(c.SemEspaco, c.Rotulos, c.Valor!)));
 
         var texto = PreencherProtocolo(textoAtual, Limpar(complemento.Protocolo));
         var pendentes = new List<string>();
 
-        foreach (var (rotulos, obter, aoFim) in Campos)
+        foreach (var (rotulos, obter, semEspaco) in Campos)
         {
             var valor = Limpar(obter(complemento));
             if (valor is null) continue;
 
             var posicao = PosicaoDoEspaco(texto, rotulos);
-            // Nenhum dos rotulos existe no texto: o dado vai ao fim, com o canonico - ou nao vai a
-            // lugar nenhum, quando o campo e daqueles que so existem se o cadastro os previu.
-            if (posicao is null) { if (aoFim) pendentes.Add(rotulos[0] + " " + valor); continue; }
+            // Nenhum dos rotulos existe no texto: o dado vai ao fim - com o rotulo canonico, ou so
+            // o valor quando ele ja vem rotulado -, ou nao vai a lugar nenhum, quando o campo e
+            // daqueles que so existem se o cadastro os previu.
+            if (posicao is null)
+            {
+                if (semEspaco != SemEspacoNoTexto.NaoEntra)
+                    pendentes.Add(LinhaDoFim(semEspaco, rotulos, valor));
+                continue;
+            }
 
             var (inicio, fim) = posicao.Value;
             // Ja preenchido pela ordem: nao se toca. Regra 2.
@@ -241,10 +282,33 @@ public static class MapeadorTextoNfeSd
         return t - inicio;
     }
 
+    /// <summary>
+    /// O funil por onde passa TODO valor que escrevemos no texto - nos dois caminhos, o do espaco
+    /// pronto da ordem e o da linha ao fim. Apara o branco e devolve nulo quando nao sobra nada.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// CAIXA ALTA desde 04/12/2026, a pedido do operador. Vale inclusive para o que vem da
+    /// "Observacao" do Guardian, que e texto livre: digitado "Lacre", vai "LACRE". Era o ponto do
+    /// pedido - o rotulo do lacre agora e o que o operador digita, e ele precisa sair uniforme na
+    /// nota, nao do jeito que cada um escreveu na balanca.
+    /// </para>
+    /// <para>
+    /// INVARIANTE, e nao a cultura corrente: o processo roda como servico no Linux, e a conversao
+    /// de caixa dependente de cultura muda letra conforme o idioma do sistema - o "i" turco e o
+    /// caso classico. A nota nao pode sair diferente porque a locale do servidor mudou.
+    /// </para>
+    /// <para>
+    /// SO O QUE E NOSSO. O texto que veio da ordem nao passa por aqui e continua como o negocio o
+    /// escreveu: regra 1 da composicao. Passar o documento inteiro por caixa alta reescreveria
+    /// vendedor, contrato e laudo - e "nada do texto existente e removido ou reescrito" e a regra
+    /// que impede o PATCH do passo 5 de estragar a nota.
+    /// </para>
+    /// </remarks>
     private static string? Limpar(string? valor)
     {
         var limpo = valor?.Trim();
-        return string.IsNullOrEmpty(limpo) ? null : limpo;
+        return string.IsNullOrEmpty(limpo) ? null : limpo.ToUpperInvariant();
     }
 
     /// <summary>

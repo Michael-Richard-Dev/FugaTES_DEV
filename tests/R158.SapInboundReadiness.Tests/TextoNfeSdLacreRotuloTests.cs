@@ -61,6 +61,6 @@ public sealed class TextoNfeSdLacreRotuloTests
         var texto = MapeadorTextoNfeSd.Compor(TextoDaOrdem, Complemento());
         Assert.Contains("Mot.: MARCOS RIBEIRO DA SILVA", texto);
         Assert.Contains("Placas: MLH4G82 / MLH4G85", texto);
-        Assert.Contains("Transportadora: 14300001 - Transporte Jabuti", texto);
+        Assert.Contains("TRANSPORTADORA: 14300001 - TRANSPORTE JABUTI", texto);
     }
 }
